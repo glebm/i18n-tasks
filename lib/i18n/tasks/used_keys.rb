@@ -192,22 +192,22 @@ module I18n::Tasks
     # @param replacement [String]
     # @return [String]
     def replace_key_exp(key, replacement)
-      scanner = StringScanner.new(key)
       braces = []
       result = []
-      while (match_until = scanner.scan_until(/(?:#?\{|})/))
-        case scanner.matched
+      key.split(/(#\{|[{}])/).each_slice(2) do |text, brace|
+        case brace
         when '#{'
-          braces << scanner.matched
-          result << match_until[0..-3] if braces.length == 1
+          braces << brace
+          result << text if braces.length == 1
         when "}"
           prev_brace = braces.pop
           result << replacement if braces.empty? && prev_brace == '#{'
-        else
-          braces << "{"
+        when "{"
+          braces << brace
+        when nil
+          result << text
         end
       end
-      result << key[scanner.pos..] unless scanner.eos?
       result.join
     end
   end
