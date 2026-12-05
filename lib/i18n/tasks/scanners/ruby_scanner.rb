@@ -244,7 +244,7 @@ module I18n::Tasks::Scanners
         finder = @file_finder_provider.get(**config.slice(:paths, :exclude), only: %w[*.rb])
         finder.find_files.each do |file_path|
           source = read_file(file_path)
-          next unless source.include?("class ")
+          next unless source.match?(/\bclass\b/)
 
           hierarchy.add_ast(Prism.parse(source).value)
         end
