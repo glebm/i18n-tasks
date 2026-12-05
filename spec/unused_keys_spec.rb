@@ -234,4 +234,49 @@ RSpec.describe "Unused keys" do
       expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.category.nested.title")
     end
   end
+
+  # https://github.com/glebm/i18n-tasks/issues/739
+  describe "issue #739: STI parent model keys with Prism scanner (rails)" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          base_locale: "en",
+          locales: %w[en],
+          search: {paths: %w[app/], prism: "rails"}
+        }.to_yaml,
+        "app/models/location.rb" => <<~RUBY,
+          class Location < ApplicationRecord
+          end
+        RUBY
+        "app/models/datacenter.rb" => <<~RUBY,
+          class Datacenter < Location
+          end
+        RUBY
+        "app/views/datacenters/show.html.erb" => <<~ERB,
+          <%= Datacenter.human_attribute_name(:identifier) %>
+          <%= Datacenter.human_attribute_name(:name) %>
+          <%= Datacenter.model_name.human %>
+        ERB
+        "config/locales/en.yml" => {
+          "en" => {
+            "activerecord" => {
+              "models" => {
+                "location" => {"one" => "Location", "other" => "Locations"}
+              },
+              "attributes" => {
+                "location" => {"identifier" => "Identifier", "name" => "Parent Name"},
+                "datacenter" => {"name" => "Datacenter Name"}
+              }
+            }
+          }
+        }.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "marks parent translations used via STI fallback as used while keeping shadowed parent keys unused" do
+      expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
+    end
+  end
 end

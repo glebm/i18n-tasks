@@ -19,6 +19,7 @@ module I18n::Tasks::Scanners
     )
       super()
       @config = config
+      @file_finder_provider = file_finder_provider
       @file_reader = file_reader
       @parse_cache = parse_cache
       @file_finder = file_finder_provider.get(**config.slice(:paths, :only, :exclude))

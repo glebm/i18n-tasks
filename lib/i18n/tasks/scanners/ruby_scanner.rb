@@ -8,6 +8,7 @@ require "i18n/tasks/scanners/ruby_parser_factory"
 require "i18n/tasks/scanners/ast_matchers/default_i18n_subject_matcher"
 require "i18n/tasks/scanners/ast_matchers/message_receivers_matcher"
 require "i18n/tasks/scanners/ast_matchers/rails_model_matcher"
+require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "i18n/tasks/scanners/prism_scanners/visitor"
 require "prism"
 
@@ -193,7 +194,8 @@ module I18n::Tasks::Scanners
 
       visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(
         rails: config[:prism] != "ruby",
-        file_path: path
+        file_path: path,
+        model_hierarchy: -> { prism_model_hierarchy(parsed) }
       )
       parsed.accept(visitor)
 
@@ -232,6 +234,22 @@ module I18n::Tasks::Scanners
       end
 
       occurrences
+    end
+
+    def prism_model_hierarchy(parsed)
+      return PrismScanners::ModelHierarchy.new.add_ast(parsed) if config[:paths].blank?
+
+      @parse_cache.fetch([PrismScanners::ModelHierarchy, config[:paths], config[:exclude]]) do
+        hierarchy = PrismScanners::ModelHierarchy.new
+        finder = @file_finder_provider.get(**config.slice(:paths, :exclude), only: %w[*.rb])
+        finder.find_files.each do |file_path|
+          source = read_file(file_path)
+          next unless source.include?("class ")
+
+          hierarchy.add_ast(Prism.parse(source).value)
+        end
+        hierarchy
+      end
     end
 
     def skip_prism_comment?(comments)

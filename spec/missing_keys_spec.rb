@@ -187,6 +187,90 @@ RSpec.describe "MissingKeys" do
     end
   end
 
+  # https://github.com/glebm/i18n-tasks/issues/739
+  describe "STI models with Prism scanner (rails)" do
+    let(:task) { I18n::Tasks::BaseTask.new }
+
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          base_locale: "en",
+          locales: %w[en],
+          search: {paths: %w[app/], prism: "rails"}
+        }.to_yaml,
+        "app/models/base_record.rb" => <<~RUBY,
+          class BaseRecord < ApplicationRecord
+            primary_abstract_class
+          end
+        RUBY
+        "app/models/location.rb" => <<~RUBY,
+          class Location < BaseRecord
+          end
+        RUBY
+        "app/models/datacenter.rb" => <<~RUBY,
+          class Datacenter < Location
+          end
+        RUBY
+        "app/models/rack.rb" => <<~RUBY,
+          class Rack < Datacenter
+          end
+        RUBY
+        "app/models/infra/location.rb" => <<~RUBY,
+          module Infra
+            class Location < ApplicationRecord
+            end
+          end
+        RUBY
+        "app/models/infra/datacenter.rb" => <<~RUBY,
+          module Infra
+            class Datacenter < Location
+            end
+          end
+        RUBY
+        "app/models/infra/anchored_datacenter.rb" => <<~RUBY,
+          module Infra
+            class AnchoredDatacenter < ::Location
+            end
+          end
+        RUBY
+        "app/views/datacenters/show.html.erb" => <<~ERB,
+          <%= Datacenter.human_attribute_name(:identifier) %>
+          <%= Datacenter.human_attribute_name(:missing_attr) %>
+          <%= Datacenter.human_attribute_name(:abstract_only) %>
+          <%= Rack.human_attribute_name(:identifier) %>
+          <%= Datacenter.model_name.human %>
+          <%= Infra::Datacenter.human_attribute_name(:region) %>
+          <%= Infra::AnchoredDatacenter.human_attribute_name(:identifier) %>
+        ERB
+        "config/locales/en.yml" => {
+          "en" => {
+            "activerecord" => {
+              "models" => {
+                "location" => {"one" => "Location", "other" => "Locations"}
+              },
+              "attributes" => {
+                "base_record" => {"abstract_only" => "Abstract"},
+                "location" => {"identifier" => "Identifier"},
+                "infra/location" => {"region" => "Region"}
+              }
+            }
+          }
+        }.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "resolves inherited attribute and model translations across files and stops at abstract classes" do
+      missing = task.missing_keys(locales: ["en"]).key_names(root: true)
+
+      expect(missing).to contain_exactly(
+        "en.activerecord.attributes.datacenter.missing_attr",
+        "en.activerecord.attributes.datacenter.abstract_only"
+      )
+    end
+  end
+
   describe "with data.read paths that lack %{locale}" do
     before do
       TestCodebase.setup(

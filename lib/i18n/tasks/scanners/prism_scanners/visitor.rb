@@ -16,7 +16,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
-    def initialize(rails: false, file_path: nil)
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil)
       @calls = []
 
       @current_module = nil
@@ -26,6 +26,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @processed_magic_comment_ids = []
 
       @rails = rails
+      @model_hierarchy = model_hierarchy
 
       # Needs to have () because the Prism::Visitor has no arguments
       super()
@@ -331,14 +332,19 @@ module I18n::Tasks::Scanners::PrismScanners
         "other"
       end
 
+      all_keys = model_lookup_keys(model_name).flat_map do |key_part|
+        [
+          [:activerecord, :models, key_part, count_key].join("."),
+          [:activerecord, :models, key_part].join(".")
+        ]
+      end
+
       parent.add_translation_call(
         TranslationCall.new(
           node: node,
           receiver: nil,
-          key: [:activerecord, :models, model_name, count_key].join("."),
-          candidate_keys: [
-            [:activerecord, :models, model_name].join(".")
-          ],
+          key: all_keys.first,
+          candidate_keys: all_keys[1..],
           parent: parent,
           options: kwargs
         )
@@ -371,40 +377,50 @@ module I18n::Tasks::Scanners::PrismScanners
       separator = attribute_name.include?(".") ? "/" : "."
 
       # Handle if called on `self.class` or if the current_class has `model_name.i18n_key`
-      key = if current_class.present? && rails_model_method_called_on_current_class?(node)
-        [
-          :activerecord,
-          :attributes,
-          current_class.path.flatten.map!(&:underscore).join("/")
-        ].join(".") + separator + attribute_name
+      model_key = if current_class.present? && rails_model_method_called_on_current_class?(node)
+        current_class.path.flatten.map!(&:underscore).join("/")
       elsif node.receiver.is_a?(Prism::ConstantReadNode) || node.receiver.is_a?(Prism::ConstantPathNode)
         # For namespaced models (Foo::Bar), Rails uses "/" as separator in i18n keys
         # (e.g. activerecord.attributes.foo/bar.name). ConstantPathNode#full_name
         # returns "Foo::Bar"; replace "::" with "/" to match that convention.
-        model_key = if node.receiver.is_a?(Prism::ConstantPathNode)
+        if node.receiver.is_a?(Prism::ConstantPathNode)
           node.receiver.full_name.gsub(/^::/, "").gsub("::", "/").underscore
         else
           node.receiver.name.to_s.underscore
         end
-        [
-          :activerecord,
-          :attributes,
-          model_key
-        ].join(".") + separator + attribute_name
       else
         return
       end
 
+      attribute_keys = model_lookup_keys(model_key).map do |key_part|
+        [:activerecord, :attributes, key_part].join(".") + separator + attribute_name
+      end
+      candidate_keys = attribute_keys[1..]
+      candidate_keys << [:attributes, attribute_name].join(".") unless attribute_name.include?(".")
+
       parent.add_translation_call(
         TranslationCall.new(
           node: node,
-          key: key,
-          candidate_keys: attribute_name.include?(".") ? [] : Array([:attributes, attribute_name].join(".")),
+          key: attribute_keys.first,
+          candidate_keys: candidate_keys,
           receiver: nil,
           parent: parent,
           options: {}
         )
       )
+    end
+
+    def model_lookup_keys(model_key)
+      hierarchy = resolved_model_hierarchy
+      return [model_key] unless hierarchy
+
+      [model_key, *hierarchy.ancestors_for(model_key)]
+    end
+
+    def resolved_model_hierarchy
+      return @resolved_model_hierarchy if defined?(@resolved_model_hierarchy)
+
+      @resolved_model_hierarchy = @model_hierarchy.respond_to?(:call) ? @model_hierarchy.call : @model_hierarchy
     end
   end
 end
