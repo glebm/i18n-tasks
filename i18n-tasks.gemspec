@@ -35,7 +35,7 @@ Gem::Specification.new do |s|
   s.required_ruby_version = ">= 3.1"
 
   s.files = `git ls-files`.split($/)
-  s.files -= s.files.grep(%r{^(doc/|\.|spec/)}) + %w[CHANGES.md config/i18n-tasks.yml Gemfile]
+  s.files -= s.files.grep(%r{^(benchmarks/|doc/|script/|\.|spec/)}) + %w[CHANGES.md config/i18n-tasks.yml Gemfile Rakefile i18n-tasks.gemspec]
   s.executables = s.files.grep(%r{^bin/}) { |f| File.basename(f) } - %w[i18n-tasks.cmd]
   s.require_paths = ["lib"]
 
