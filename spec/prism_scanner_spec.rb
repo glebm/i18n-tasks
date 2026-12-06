@@ -584,6 +584,74 @@ RSpec.describe "PrismScanner" do
       expect(occurrence.line_num).to eq(9)
       expect(occurrence.line).to eq("    human_attribute_name(:category) || self.class.human_attribute_name(:category)")
     end
+
+    it "includes parent model keys as candidates for STI models" do
+      source = <<~RUBY
+        class BaseRecord < ApplicationRecord
+          self.abstract_class = true
+        end
+
+        class Location < BaseRecord
+        end
+
+        class Datacenter < Location
+          def labels
+            [
+              human_attribute_name(:identifier),
+              human_attribute_name("status.active"),
+              model_name.human(count: 1)
+            ]
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/models/datacenter.rb", source)
+      candidates_by_key = occurrences.to_h { |key, occ| [key, occ.candidate_keys] }
+
+      expect(candidates_by_key["activerecord.attributes.datacenter.identifier"]).to eq(
+        %w[
+          activerecord.attributes.datacenter.identifier
+          activerecord.attributes.location.identifier
+          attributes.identifier
+        ]
+      )
+      expect(candidates_by_key["activerecord.attributes.datacenter/status.active"]).to eq(
+        %w[
+          activerecord.attributes.datacenter/status.active
+          activerecord.attributes.location/status.active
+        ]
+      )
+      expect(candidates_by_key["activerecord.models.datacenter.one"]).to eq(
+        %w[
+          activerecord.models.datacenter.one
+          activerecord.models.datacenter
+          activerecord.models.location.one
+          activerecord.models.location
+        ]
+      )
+    end
+
+    it "handles cyclic class inheritance without looping" do
+      source = <<~RUBY
+        class Alpha < Beta
+          def label
+            human_attribute_name(:name)
+          end
+        end
+
+        class Beta < Alpha
+        end
+      RUBY
+
+      occurrences = process_string("app/models/cycle.rb", source)
+      expect(occurrences.first.last.candidate_keys).to eq(
+        %w[
+          activerecord.attributes.alpha.name
+          activerecord.attributes.beta.name
+          attributes.name
+        ]
+      )
+    end
   end
 
   describe "mailers" do
