@@ -49,7 +49,7 @@ module I18n
 
       # @return [BaseTask] a new task with the same configuration, which reads the files again
       def reload
-        self.class.new(config_file: @config_override, **(@config_args || {}))
+        self.class.new(config_file: @config_override, **@config_args)
       end
 
       def inspect

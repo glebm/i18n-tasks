@@ -10,8 +10,13 @@ module I18n::Tasks
 
         def mcp(_opt = {})
           require "i18n/tasks/mcp/server"
-          I18n::Tasks::MCP::Server.new(task_factory: -> { i18n.reload }).run
+          # The protocol owns stdout: anything else written there, e.g. by a custom scanner, goes to stderr.
+          output = $stdout
+          $stdout = $stderr
+          I18n::Tasks::MCP::Server.new(task_factory: -> { i18n.reload }, output: output).run
           nil
+        ensure
+          $stdout = output if output
         end
       end
     end

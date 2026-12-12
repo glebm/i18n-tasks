@@ -118,7 +118,7 @@ module I18n::Tasks
             },
             required: %w[locale translations]
           },
-          annotations: {destructiveHint: false, idempotentHint: true}
+          annotations: {destructiveHint: true, idempotentHint: true}
         },
         {
           name: "find_key_usages",
@@ -184,9 +184,7 @@ module I18n::Tasks
 
       # @return [Hash] the result of the tool, ready to be serialized to JSON
       def call(name, args)
-        fail ArgumentError, "unknown tool: #{name}" unless tool?(name)
-
-        send(name, @task_factory.call, args || {})
+        send(name, @task_factory.call, args)
       end
 
       private
@@ -207,18 +205,17 @@ module I18n::Tasks
         fail CommandError, "invalid types: #{invalid * ", "}" if invalid.any?
 
         forest = task.missing_keys(locales: locales_arg(task, args), types: types.map(&:to_sym))
-        forest = filter_forest(task, forest, args["pattern"])
-        items = forest.flat_map do |root|
-          root.keys.filter_map { |key, node| missing_item(task, root.key, key, node) }
+        rows = sorted_rows(filter_forest(task, forest, args["pattern"])).reject { |_, _, node| node.reference? }
+        page({base_locale: task.base_locale}, :items, rows, args) do |locale, key, node|
+          missing_item(task, locale, key, node)
         end
-        page({base_locale: task.base_locale}, :items, sort_items(items), args)
       end
 
       def missing_item(task, locale, key, node)
         case node.data[:type]
         when :missing_used
           occurrences = node.data[:occurrences] || []
-          default = occurrences.map(&:default_arg).compact.first
+          default = occurrences.detect { |occ| occ.default_arg.presence }&.default_arg
           {locale: locale, key: key, type: "used", default: default, usages: usages(occurrences),
            interpolations: variables(task, default)}.compact
         when :missing_plural
@@ -227,8 +224,6 @@ module I18n::Tasks
            base_forms: (base_forms if base_forms.is_a?(Hash)),
            interpolations: variables(task, *Array(base_forms.try(:values)), *node.value.values)}.compact
         else
-          return if node.reference?
-
           {locale: locale, key: key, type: "diff", source_locale: node.data[:missing_diff_locale],
            source_value: node.value, interpolations: variables(task, *Array(node.value))}
         end
@@ -238,78 +233,58 @@ module I18n::Tasks
         locales = locales_arg(task, args)
         keys = Array(args["keys"])
         if args["pattern"].present?
-          pattern_re = task.compile_key_pattern(args["pattern"])
-          keys |= locales.flat_map { |locale| task.own_locale_tree(locale).keys.map { |key, _node| key } }
-            .select { |key| key =~ pattern_re }
+          keys |= locales.flat_map { |locale| filter_forest(task, task.own_locale_tree(locale), args["pattern"]).key_names }
         end
         fail CommandError, "pass keys or a pattern" if keys.empty?
 
-        items = keys.uniq.sort.map do |key|
+        page({}, :translations, keys.uniq.sort, args) do |key|
           {key: key, values: locales.to_h { |locale| [locale, task.t(key, locale)] }}
         end
-        page({}, :translations, items, args)
       end
 
-      def write_translations(task, args) # rubocop:disable Metrics/AbcSize,Metrics/MethodLength
+      def write_translations(task, args) # rubocop:disable Metrics/AbcSize
         locale = args["locale"].to_s
         fail CommandError, "unknown locale #{locale.inspect}, the locales are: #{task.locales * ", "}" unless task.locales.include?(locale)
 
         translations = args["translations"]
         fail CommandError, "translations must be an object of keys to values" unless translations.is_a?(Hash)
 
-        accepted = {}
-        rejected = []
-        overwritten = []
-        flatten_translations(translations).each do |key, value|
-          if (error = invalid_value(task, locale, key, value))
-            rejected << error
-            next
-          end
-          overwritten << key unless task.t(key, locale).nil?
-          accepted[key] = value
-        end
-
+        checked = flatten_translations(translations).map { |key, value| [key, value, invalid_value(task, locale, key, value)] }
+        accepted, rejected = checked.partition { |_key, _value, error| error.nil? }
+        overwritten = accepted.filter_map { |key, _value| key unless task.t(key, locale).nil? }
         unless accepted.empty?
-          forest = Data::Tree::Siblings.from_flat_pairs(accepted.map { |key, value| ["#{locale}.#{key}", value] })
-          task.data.merge!(forest)
+          task.data.merge!(Data::Tree::Siblings.from_flat_pairs(accepted.map { |key, value, _| ["#{locale}.#{key}", value] }))
         end
 
         {
           locale: locale,
           written: accepted.size,
           overwritten: overwritten,
-          rejected: rejected,
-          warnings: interpolation_warnings(locale, accepted.keys)
+          rejected: rejected.map(&:last),
+          warnings: plural_warnings(task, locale, accepted.map(&:first))
         }
       end
 
       def find_key_usages(task, args)
         tree = task.used_tree(key_filter: args["pattern"].presence, strict: args["strict"])
-        items = tree.flat_map do |root|
-          root.children.keys.map do |key, node|
-            {key: key, usages: usages(node.data[:occurrences] || [], limit: nil)}
-          end
+        rows = tree.flat_map { |root| root.children.keys.to_a }.sort_by(&:first)
+        page({}, :keys, rows, args) do |key, node|
+          {key: key, usages: usages(node.data[:occurrences] || [], limit: nil)}
         end
-        page({}, :keys, items.sort_by { |item| item[:key] }, args)
       end
 
       def list_unused_keys(task, args)
         forest = task.unused_keys(locales: locales_arg(task, args), strict: args["strict"])
-        forest = filter_forest(task, forest, args["pattern"])
-        items = forest.flat_map do |root|
-          root.keys.map { |key, node| {locale: root.key, key: key, value: node.value} }
+        page({}, :items, sorted_rows(filter_forest(task, forest, args["pattern"])), args) do |locale, key, node|
+          {locale: locale, key: key, value: node.value}
         end
-        page({}, :items, sort_items(items), args)
       end
 
       def check_interpolations(task, args)
         forest = task.inconsistent_interpolations(locales: locales_arg(task, args))
-        items = forest.flat_map do |root|
-          root.keys.map do |key, node|
-            {locale: root.key, key: key, value: node.value, base_value: base_value(task, key)}
-          end
+        page({base_locale: task.base_locale}, :items, sorted_rows(forest), args) do |locale, key, node|
+          {locale: locale, key: key, value: node.value, base_value: base_value(task, key)}
         end
-        page({base_locale: task.base_locale}, :items, sort_items(items), args)
       end
 
       def normalize(task, args)
@@ -329,31 +304,58 @@ module I18n::Tasks
         end
       end
 
+      # Checks a value as `check-consistent-interpolations` does. Plural forms are checked as a group, once written.
+      # @return [Hash, nil] why the value is rejected, nil if it is valid
       def invalid_value(task, locale, key, value)
         if !value.is_a?(String) && !(value.is_a?(Array) && value.all?(String))
           return {key: key, reason: "the value must be a string, an array of strings, or an object of plural forms"}
         end
-        return if locale == task.base_locale || task.plural_suffix?(SplitKey.split_key(key).last)
+        if (reason = invalid_key(task, locale, key))
+          return {key: key, reason: reason}
+        end
+
+        interpolation_error(task, locale, key, value)
+      end
+
+      # @return [String, nil] why the key cannot take a value, nil if it can
+      def invalid_key(task, locale, key)
+        parts = SplitKey.split_key(key)
+        if key.blank? || key.start_with?(".") || key.end_with?(".") || parts.any?(&:blank?)
+          return "the key must be a full key such as `users.show.title`"
+        end
+        if parts.first == locale && parts.size > 1 && task.t(key, task.base_locale).nil?
+          return "the key must not start with the locale: write `#{parts.drop(1).join(".")}`"
+        end
+        if task.t(key, locale).is_a?(Hash) || task.t(key, task.base_locale).is_a?(Hash)
+          return "the key has nested keys: write those, or plural forms as an object"
+        end
+
+        parent = (1...parts.size).map { |n| parts.first(n).join(".") }.detect do |prefix|
+          !task.t(prefix, locale).nil? && !task.t(prefix, locale).is_a?(Hash)
+        end
+        "`#{parent}` has a value of its own, which this key would replace" if parent
+      end
+
+      def interpolation_error(task, locale, key, value)
+        return if !value.is_a?(String) || locale == task.base_locale || plural_form?(task, key)
+        return if task.ignore_key?(key, :inconsistent_interpolations)
 
         base_value = task.t(key, task.base_locale)
-        return unless base_value.is_a?(String) || base_value.is_a?(Array)
+        return unless base_value.is_a?(String)
 
-        expected = variables(task, *Array(base_value))
-        actual = variables(task, *Array(value))
+        expected = variables(task, base_value)
+        actual = variables(task, value)
         return if expected == actual
 
         {key: key, reason: "the interpolation variables differ from the base locale's",
          expected: expected, actual: actual, base_value: base_value}
       end
 
-      # Plural forms are checked after they are written, against the whole group of forms.
-      def interpolation_warnings(locale, keys)
-        return [] if keys.empty?
+      # Writing the locale makes the task read it again, so the check sees the written forms.
+      def plural_warnings(task, locale, keys)
+        written = keys.select { |key| plural_form?(task, key) }.to_set
+        return [] if written.empty? || locale == task.base_locale
 
-        task = @task_factory.call
-        return [] if locale == task.base_locale
-
-        written = keys.to_set
         task.inconsistent_interpolations(locales: [locale]).flat_map do |root|
           root.keys.filter_map do |key, node|
             next unless written.include?(key)
@@ -371,6 +373,14 @@ module I18n::Tasks
 
         *group, form = SplitKey.split_key(key)
         task.t(group.join("."), task.base_locale) if task.plural_suffix?(form) && group.any?
+      end
+
+      # Whether the key is a form of a plural group of the base locale, such as `apples.few` for `apples.{one,other}`
+      def plural_form?(task, key)
+        *group, form = SplitKey.split_key(key)
+        return false if group.empty? || !task.plural_suffix?(form)
+
+        task.plural_forms?(task.node(group.join("."), task.base_locale)&.children)
       end
 
       def usages(occurrences, limit: MAX_USAGES)
@@ -391,22 +401,21 @@ module I18n::Tasks
       end
 
       def filter_forest(task, forest, pattern)
-        return forest if pattern.blank?
-
-        pattern_re = task.compile_key_pattern(pattern)
-        forest.select_keys { |key, _node| key =~ pattern_re }
+        pattern.blank? ? forest : forest.grep_keys(task.compile_key_pattern(pattern))
       end
 
-      def sort_items(items)
-        items.sort_by { |item| [item[:locale].to_s, item[:key]] }
+      # @return [Array<[String, String, Node]>] the locale, key and node of each leaf, sorted by locale and key
+      def sorted_rows(forest)
+        forest.flat_map { |root| root.keys.map { |key, node| [root.key, key, node] } }.sort_by { |locale, key, _| [locale, key] }
       end
 
-      def page(result, name, items, args)
+      # Builds the items of the requested page only.
+      def page(result, name, rows, args, &item)
         limit = (args["limit"] || DEFAULT_LIMIT).to_i.clamp(1, nil)
         offset = args["offset"].to_i.clamp(0, nil)
-        slice = items[offset, limit] || []
-        result.merge(:total => items.size, :offset => offset, name => slice).tap do |page|
-          page[:next_offset] = offset + slice.size if offset + slice.size < items.size
+        slice = rows[offset, limit] || []
+        result.merge(:total => rows.size, :offset => offset, name => slice.map(&item)).tap do |page|
+          page[:next_offset] = offset + slice.size if offset + slice.size < rows.size
         end
       end
     end

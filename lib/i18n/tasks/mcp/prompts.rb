@@ -2,6 +2,14 @@
 
 module I18n::Tasks
   module MCP
+    # How to translate, for the server's instructions and the prompts
+    TRANSLATION_RULES = <<~TEXT.chomp
+      Write a locale at a time, at most about 100 keys a call. Keep interpolation variables such as `%{name}` exactly
+      as they are, and keep HTML tags, Markdown and leading or trailing whitespace. Do not translate keys, variable
+      names or code. Use `get_translations` for related keys and `find_key_usages` for the code that shows a string,
+      so that the words and tone match the rest of the project.
+    TEXT
+
     # Prompts that agents offer as commands, e.g. `/mcp__i18n-tasks__translate_missing` in Claude Code.
     class Prompts
       DEFINITIONS = [
@@ -49,13 +57,12 @@ module I18n::Tasks
              - `diff`: translate `source_value` from `source_locale`.
              - `used`: the key has no value yet. Write one from its `default`, the key's name and its `usages`.
              - `plural`: add the `missing_forms`, using `present_forms` and `base_forms` for the meaning.
-             Keep every interpolation variable in `interpolations`, such as `%{name}`, exactly as it is. Keep HTML tags,
-             Markdown, and leading or trailing whitespace. Do not translate keys, variable names or code.
-             When a string is unclear, look at `get_translations` for related keys and `find_key_usages` for where it is shown.
-          4. Save the translations with `write_translations`, one locale at a time and at most about 100 keys a call.
-             Fix and resend anything listed under `rejected` or `warnings`.
+             Every item lists the interpolation variables it must keep under `interpolations`.
+          4. Save the translations with `write_translations`. Fix and resend anything listed under `rejected` or `warnings`.
           5. Call `check_interpolations` for the locales you translated and fix what it reports.
           6. Summarize what you translated, per locale, and anything you were unsure of.
+
+          #{TRANSLATION_RULES}
         TEXT
       end
     end

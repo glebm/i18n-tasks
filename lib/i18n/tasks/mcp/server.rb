@@ -23,11 +23,8 @@ module I18n::Tasks
       INSTRUCTIONS = <<~TEXT
         i18n-tasks manages the translations of this project. It finds missing and unused keys, writes translations
         to the right locale files, and checks them. You translate: there is no translation service to call.
-        To translate, call `list_missing_translations`, translate each item, and save them with
-        `write_translations`, a locale at a time and in batches of at most about 100 keys. Keep interpolation
-        variables such as `%{name}` exactly as they are, and keep HTML tags, Markdown and leading or trailing
-        whitespace. Use `get_translations` for related keys and `find_key_usages` for the code that shows a
-        string, so that the words and tone match the rest of the project.
+        To translate, call `list_missing_translations`, translate each item, and save them with `write_translations`.
+        #{TRANSLATION_RULES}
       TEXT
 
       # @param task_factory [#call] returns a new {I18n::Tasks::BaseTask}
@@ -40,29 +37,31 @@ module I18n::Tasks
 
       def run
         @output.sync = true
-        # The protocol owns stdout: anything else written there, e.g. by a custom scanner, goes to stderr.
-        stdout = $stdout
-        $stdout = $stderr
+        # Messages are UTF-8, whatever the locale of the process
+        @input.set_encoding(Encoding::UTF_8)
         @input.each_line do |line|
-          # Messages are UTF-8, whatever the locale of the process
-          line = line.dup.force_encoding(Encoding::UTF_8)
+          # Invalid bytes would make the responses that echo them impossible to encode
+          line = line.scrub
           next if line.strip.empty?
 
           response = handle_line(line)
           write(response) if response
         end
-      ensure
-        $stdout = stdout
       end
 
-      # @return [Hash, nil] the response, nil for a notification
+      # @return [Hash, Array, nil] the response, nil for a notification
       def handle_line(line)
         message = begin
           JSON.parse(line)
         rescue JSON::ParserError => e
           return error_response(nil, PARSE_ERROR, "Parse error: #{e.message}")
         end
-        handle(message)
+        return handle(message) unless message.is_a?(Array)
+
+        # A batch, which protocol version 2025-03-26 allows
+        return error_response(nil, INVALID_REQUEST, "Invalid request: empty batch") if message.empty?
+
+        message.filter_map { |item| handle(item) }.presence
       end
 
       # @return [Hash, nil] the response, nil for a notification
@@ -76,7 +75,10 @@ module I18n::Tasks
         return unless message.key?("id")
 
         id = message["id"]
-        result = dispatch(message["method"], message["params"] || {})
+        params = message["params"] || {}
+        fail RequestError.new(INVALID_PARAMS, "params must be an object") unless params.is_a?(Hash)
+
+        result = dispatch(message["method"], params)
         {jsonrpc: "2.0", id: id, result: result}
       rescue RequestError => e
         error_response(id, e.code, e.message)
@@ -124,15 +126,15 @@ module I18n::Tasks
         arguments = params["arguments"] || {}
         fail RequestError.new(INVALID_PARAMS, "arguments must be an object") unless arguments.is_a?(Hash)
 
-        result = @tools.call(name, arguments)
-        {content: [{type: "text", text: JSON.pretty_generate(result)}], structuredContent: result, isError: false}
-      rescue RequestError
-        raise
-      rescue CommandError, ArgumentError => e
-        # Errors in the arguments go back to the agent, which can correct them
-        tool_error(e.message)
-      rescue => e
-        tool_error("#{e.class}: #{e.message}")
+        begin
+          result = @tools.call(name, arguments)
+        rescue CommandError, ArgumentError => e
+          # Errors in the arguments go back to the agent, which can correct them
+          return tool_error(e.message)
+        rescue => e
+          return tool_error("#{e.class}: #{e.message}")
+        end
+        {content: [{type: "text", text: JSON.generate(result)}], structuredContent: result, isError: false}
       end
 
       def tool_error(message)
@@ -140,7 +142,10 @@ module I18n::Tasks
       end
 
       def get_prompt(params)
-        @prompts.get(params["name"], params["arguments"] || {}) ||
+        arguments = params["arguments"] || {}
+        fail RequestError.new(INVALID_PARAMS, "arguments must be an object") unless arguments.is_a?(Hash)
+
+        @prompts.get(params["name"], arguments) ||
           fail(RequestError.new(INVALID_PARAMS, "Unknown prompt: #{params["name"]}"))
       end
 
@@ -150,7 +155,6 @@ module I18n::Tasks
 
       def write(message)
         @output.write("#{JSON.generate(message)}\n")
-        @output.flush
       end
     end
   end

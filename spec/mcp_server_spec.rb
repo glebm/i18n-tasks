@@ -86,6 +86,17 @@ RSpec.describe "MCP server" do
       expect(server.handle_line("{nope")[:error][:code]).to eq(-32_700)
     end
 
+    it "answers batches, and rejects params that are not an object" do
+      responses = JSON.parse(JSON.generate(server.handle_line(JSON.generate([
+        {jsonrpc: "2.0", id: 1, method: "ping"},
+        {jsonrpc: "2.0", method: "notifications/initialized"},
+        {jsonrpc: "2.0", id: 2, method: "tools/call", params: ["x"]}
+      ]))))
+      expect(responses.map { |response| response["id"] }).to eq([1, 2])
+      expect(responses[1]["error"]["code"]).to eq(-32_602)
+      expect(server.handle_line("[]")[:error][:code]).to eq(-32_600)
+    end
+
     it "lists the tools with their input schemas" do
       tools = request("tools/list")["result"]["tools"]
       expect(tools.map { |tool| tool["name"] }).to include("list_missing_translations", "write_translations")
@@ -174,6 +185,34 @@ RSpec.describe "MCP server" do
       expect(locale_file("es")).to eq("farewell" => "Hasta luego")
     end
 
+    it "accepts other interpolation variables for keys in ignore_inconsistent_interpolations" do
+      TestCodebase.setup("config/i18n-tasks.yml" => config.merge(ignore_inconsistent_interpolations: ["greeting"]).to_yaml)
+      result = call_tool("write_translations", "locale" => "es", "translations" => {"greeting" => "¡Hola!"})
+      expect(result).to include("written" => 1, "rejected" => [])
+    end
+
+    it "rejects keys that would lose or misplace values" do
+      TestCodebase.setup("config/locales/es.yml" => {"es" => {"farewell" => "Adiós",
+                                                              "apples" => {"one" => "una", "other" => "varias"}}}.to_yaml)
+      result = call_tool("write_translations", "locale" => "es", "translations" => {
+        "apples" => "manzanas", "farewell.title" => "Título", "es.greeting" => "¡Hola, %{name}!", "a..b" => "x"
+      })
+      expect(result["written"]).to eq(0)
+      expect(result["rejected"].to_h { |r| [r["key"], r["reason"]] }).to eq(
+        "apples" => "the key has nested keys: write those, or plural forms as an object",
+        "farewell.title" => "`farewell` has a value of its own, which this key would replace",
+        "es.greeting" => "the key must not start with the locale: write `greeting`",
+        "a..b" => "the key must be a full key such as `users.show.title`"
+      )
+      expect(locale_file("es")).to eq("farewell" => "Adiós", "apples" => {"one" => "una", "other" => "varias"})
+    end
+
+    it "checks keys named like plural forms that are not in a plural group" do
+      TestCodebase.setup("config/locales/en.yml" => {"en" => {"filters" => {"other" => "Other %{name}", "mine" => "Mine"}}}.to_yaml)
+      result = call_tool("write_translations", "locale" => "es", "translations" => {"filters.other" => "Otro"})
+      expect(result["rejected"].map { |r| r["key"] }).to eq(["filters.other"])
+    end
+
     it "warns about plural forms whose variables do not fit the base locale" do
       result = call_tool("write_translations", "locale" => "ru", "translations" => {
         "apples" => {"one" => "%{count} яблоко", "few" => "%{count} яблока", "many" => "яблок", "other" => "%{count} яблока"}
@@ -233,6 +272,15 @@ RSpec.describe "MCP server" do
       text = request("prompts/get", {"name" => "translate_missing", "arguments" => {"locales" => "es ru"}})
         .dig("result", "messages", 0, "content", "text")
       expect(text).to include("for the locales es, ru", '{"locales":["es","ru"]}', "write_translations")
+    end
+  end
+
+  describe "invalid UTF-8" do
+    it "answers instead of stopping" do
+      output = StringIO.new
+      input = StringIO.new("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"x\xFF\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n".b)
+      I18n::Tasks::MCP::Server.new(task_factory: -> { I18n::Tasks::BaseTask.new }, input: input, output: output).run
+      expect(output.string.lines.map { |line| JSON.parse(line)["id"] }).to eq([1, 2])
     end
   end
 
