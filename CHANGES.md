@@ -1,16 +1,31 @@
 ## Unreleased
 
-- Prism: `human_attribute_name` and `model_name.human` now follow single-table inheritance chains when resolving model translations (stopping before abstract and framework base classes), and `unused` treats keys matched through candidate fallbacks as used. [#739](https://github.com/glebm/i18n-tasks/issues/739)
-- `check-consistent-interpolations` lets a plural form the base locale does not have, used for at most one count, drop a variable that not every base form has, e.g. an Arabic `two` ("twice") without `%{friendly_count}`, like the English `one`. [#811](https://github.com/glebm/i18n-tasks/issues/811)
-- Fixes `normalize` and other commands writing every locale into each file when `data.read` paths lack `%{locale}`, a regression in v1.2.0. Writing a locale now also keeps the other locales of a file holding several, such as an `all.yml`, `en-GB` keys in `en.yml`, or files named without a locale, which v1.1 could drop. `rm` and `mv` now also remove the last key of a locale from its files, deleting a file left empty. Files already rewritten by v1.2.0 or v1.2.1 keep the copies of the other locales they received, since they now look like such files: restore them from version control. [#813](https://github.com/glebm/i18n-tasks/issues/813)
-- `missing`, `add-missing`, `translate-missing` and `prune` compare each locale with its own keys only. With `data.read` paths that lack `%{locale}`, they used to pick up the keys of every locale found in those files, including locales left out of `locales`. [#588](https://github.com/glebm/i18n-tasks/issues/588)
-- Prism: Fixes a crash on a `before_action` whose `only:` or `except:` is not a literal, e.g. `only: ACTIONS`; such a `before_action` now applies to every action, as does one whose list contains a method call, e.g. `only: [:create, some_call]`. `only:` and `except:` with a single action now match whole action names, so `only: :create` no longer also applies to an action named `eat`. `only: []` now applies to no action, and `only:` combined with `except:` applies to the `only:` actions minus the `except:` ones. [#809](https://github.com/glebm/i18n-tasks/pull/809)
-- Prism: `human_attribute_name` is only turned into a key when called on a model constant (`Event.human_attribute_name(:title)`), as with the legacy scanner. Calls on other receivers, e.g. `@cable.class.human_attribute_name(:category)`, no longer produce keys like `activerecord.attributes.class.category`. [#740](https://github.com/glebm/i18n-tasks/issues/740)
-- Prism: Fixes a crash on a `before_action` whose callback is an object or a class, e.g. `before_action AuthFilter.new`; such a callback is skipped.
-- Prism: `private :name` and `private def name` now make only that method private, instead of every method defined after them. `protected` methods are not actions either, `public` makes the methods after it actions again, and `private` inside a method no longer affects the class.
-- Prism: Keys found through a `before_action`, a method called from an action, or an `i18n-tasks-use` comment keep their fallback keys, e.g. `attributes.title` for `Event.human_attribute_name(:title)`. `i18n-tasks-use` comments now also understand Rails calls such as `human_attribute_name` in `prism: "rails"` mode.
-- Prism: Translation calls in the arguments of `translate` on other receivers, e.g. `Service.translate(t(".key"))`, are now found.
-- Prism: An argument that cannot be read statically, e.g. a method call, no longer shifts the arguments after it, so `t(key_for(record), "text")` no longer reads `"text"` as the key. `model_name.human` with a count that cannot be read statically, e.g. `count: events.size`, now uses the plural `other` key, as a variable count already did.
+### Upgrading
+
+- If your `data.read` paths lack `%{locale}`, check your locale files: v1.2.0 and v1.2.1 could write every locale into each of them. This release stops that, but cannot tell copies already written from real content. Restore those files from version control. [#813](https://github.com/glebm/i18n-tasks/issues/813)
+
+### Fixed
+
+- Prism: No longer crashes on a `before_action` whose callback is an object or a class, e.g. `before_action AuthFilter.new`. Such a callback is skipped. [#819](https://github.com/glebm/i18n-tasks/pull/819)
+- Prism: `private :name` and `private def name` make only that method private, instead of every method defined after them. [#819](https://github.com/glebm/i18n-tasks/pull/819)
+  - `protected` methods are not actions either, and `public` makes the methods after it actions again.
+  - `private` inside a method no longer affects the class.
+- Prism: Keys found through a `before_action`, a method called from an action, or an `i18n-tasks-use` comment keep their fallback keys, e.g. `attributes.title` for `Event.human_attribute_name(:title)`. [#819](https://github.com/glebm/i18n-tasks/pull/819)
+  - In `prism: "rails"` mode, `i18n-tasks-use` comments understand Rails calls such as `human_attribute_name`.
+- Prism: Finds translation calls in the arguments of `translate` on other receivers, e.g. `Service.translate(t(".key"))`. [#819](https://github.com/glebm/i18n-tasks/pull/819)
+- Prism: An argument that cannot be read statically, e.g. a method call, no longer shifts the arguments after it: `t(key_for(record), "text")` no longer reads `"text"` as the key. [#819](https://github.com/glebm/i18n-tasks/pull/819)
+  - `model_name.human` with a count that cannot be read statically, e.g. `count: events.size`, uses the plural `other` key, as a variable count already did.
+- `normalize` and other commands no longer write every locale into each file when `data.read` paths lack `%{locale}`, a regression in v1.2.0. [#813](https://github.com/glebm/i18n-tasks/issues/813)
+  - Writing a locale keeps the other locales of a file that holds several, such as an `all.yml`, `en-GB` keys in `en.yml`, or files named without a locale. v1.1 could drop them.
+  - `rm` and `mv` remove the last key of a locale from its files, and delete a file left empty.
+- `missing`, `add-missing`, `translate-missing` and `prune` compare each locale with its own keys only. With `data.read` paths that lack `%{locale}`, they used to pick up the keys of every locale in those files, including locales left out of `locales`. [#588](https://github.com/glebm/i18n-tasks/issues/588)
+- `check-consistent-interpolations` lets a plural form that the base locale lacks, and that is used for at most one count, drop a variable that not every base form has: e.g. an Arabic `two` ("twice") without `%{friendly_count}`, like the English `one`. [#811](https://github.com/glebm/i18n-tasks/issues/811)
+- Prism: No longer crashes on a `before_action` whose `only:` or `except:` is not a literal, e.g. `only: ACTIONS`. Such a `before_action` applies to every action, as does one whose list contains a method call, e.g. `only: [:create, some_call]`. [#809](https://github.com/glebm/i18n-tasks/pull/809)
+  - `only:` and `except:` with a single action match whole action names: `only: :create` no longer also applies to an action named `eat`.
+  - `only: []` applies to no action, and `only:` with `except:` applies to the `only:` actions minus the `except:` ones.
+- Prism: `human_attribute_name` produces a key only when called on a model constant, e.g. `Event.human_attribute_name(:title)`, as in the legacy scanner. Calls such as `@cable.class.human_attribute_name(:category)` no longer produce keys like `activerecord.attributes.class.category`. [#740](https://github.com/glebm/i18n-tasks/issues/740)
+- Prism: `human_attribute_name` and `model_name.human` follow single-table inheritance chains when resolving model translations, stopping before abstract and framework base classes. [#739](https://github.com/glebm/i18n-tasks/issues/739)
+  - `unused` treats keys matched through these fallback candidates as used.
 
 ## v1.2.1
 
@@ -58,11 +73,11 @@
 
 ## v1.1.1
 
-- Prism: Fixes `translate` calls on non-I18n receivers being processed. (https://github.com/glebm/i18n-tasks/pull/684)
-- Prism: Adds candidate keys for model_name.human and human_attribute_name. (https://github.com/glebm/i18n-tasks/pull/684)
+- Prism: Fixes `translate` calls on non-I18n receivers being processed. [#684](https://github.com/glebm/i18n-tasks/pull/684)
+- Prism: Adds candidate keys for model_name.human and human_attribute_name. [#684](https://github.com/glebm/i18n-tasks/pull/684)
   - `Event.human_attribute_name(:title)` will now match `activerecord.attributes.event.title` or `attributes.title`.
-- Prism: Candidate keys were not added to the `used_tree`. (https://github.com/glebm/i18n-tasks/pull/684)
-- Works around a concurrency bug by reverting to serial scanning. (https://github.com/glebm/i18n-tasks/pull/687)
+- Prism: Candidate keys were not added to the `used_tree`. [#684](https://github.com/glebm/i18n-tasks/pull/684)
+- Works around a concurrency bug by reverting to serial scanning. [#687](https://github.com/glebm/i18n-tasks/pull/687)
 
 ## v1.1.0
 
@@ -94,7 +109,7 @@ to use the Prism Scanner without Rails support.
 - Adds CLI command `check-prism` to try the new parser out and see the differences in key detection.
 - The Prism-based scanner supports candidate_keys for Rails translations, allowing relative translations in controllers to match either the key scoped to controller and action or only to the controller.
 - Translation services now catch errors and save partial results [#642](https://github.com/glebm/i18n-tasks/issues/642)
-- Prism: Skips translations form cyclic calls instead of throwing error.
+- Prism: Skips translations from cyclic calls instead of throwing error.
 - Adds own client for Google Translate instead of `easy_translate` gem.
 
 ## v1.0.15
@@ -107,7 +122,7 @@ to use the Prism Scanner without Rails support.
 - Scanners:
   - Silence parser warning and patch version mismatch for Ruby 3.4.x > 3.4.0 [#612](https://github.com/glebm/i18n-tasks/issues/612)
   - Uses AST-parser for all ERB-files, not just `.html.erb`
-  - [Fixed regex in `PatternScanner`] (https://github.com/glebm/i18n-tasks/issues/572)
+  - Fixed regex in `PatternScanner` [#572](https://github.com/glebm/i18n-tasks/issues/572)
   - Adds contextual parser to support more Rails-translations. [#565](https://github.com/glebm/i18n-tasks/pull/565)
   - `RailsModelMatcher` now handles calls without model. [#603](https://github.com/glebm/i18n-tasks/pull/603)
 - OpenAI:
