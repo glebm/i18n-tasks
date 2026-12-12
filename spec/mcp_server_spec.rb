@@ -207,6 +207,22 @@ RSpec.describe "MCP server" do
       expect(locale_file("es")).to eq("farewell" => "Adiós", "apples" => {"one" => "una", "other" => "varias"})
     end
 
+    it "rejects keys of one write that would overwrite each other" do
+      result = call_tool("write_translations", "locale" => "es", "translations" => {
+        "a" => "x", "a.b" => "y", "apples" => {"one" => "una"}, "apples.one" => "otra", "greeting" => "¡Hola, %{name}!"
+      })
+      expect(result["written"]).to eq(1)
+      expect(result["rejected"].map { |r| r["key"] }).to contain_exactly("a", "a.b", "apples.one", "apples.one")
+      expect(locale_file("es")).to eq("farewell" => "Adiós", "greeting" => "¡Hola, %{name}!")
+    end
+
+    it "rejects text for a value that is not text" do
+      TestCodebase.setup("config/locales/en.yml" => {"en" => {"number" => {"significant" => false, "precision" => 3}}}.to_yaml)
+      expect(call_tool("list_missing_translations", "locales" => ["es"], "pattern" => "number.*")["items"]).to eq([])
+      result = call_tool("write_translations", "locale" => "es", "translations" => {"number.significant" => "false"})
+      expect(result["rejected"].map { |r| r["reason"] }).to eq(["the base value is not text: copy it with `i18n-tasks add-missing`"])
+    end
+
     it "checks keys named like plural forms that are not in a plural group" do
       TestCodebase.setup("config/locales/en.yml" => {"en" => {"filters" => {"other" => "Other %{name}", "mine" => "Mine"}}}.to_yaml)
       result = call_tool("write_translations", "locale" => "es", "translations" => {"filters.other" => "Otro"})
@@ -236,6 +252,11 @@ RSpec.describe "MCP server" do
         {"key" => "farewell", "values" => {"en" => "Goodbye", "es" => "Adiós"}},
         {"key" => "greeting", "values" => {"en" => "Hello, %{name}!", "es" => nil}}
       ])
+    end
+
+    it "returns no translations for a pattern that matches no keys" do
+      expect(call_tool("get_translations", "pattern" => "nothing.*")["translations"]).to eq([])
+      expect(tool_error("get_translations")).to include("pass keys or a pattern")
     end
   end
 

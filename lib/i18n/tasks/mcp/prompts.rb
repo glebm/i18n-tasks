@@ -52,7 +52,7 @@ module I18n::Tasks
           Translate the missing keys of this project #{scope}, using the i18n-tasks tools.
 
           1. Call `project_info` to learn the base locale and the locales.
-          2. Call `list_missing_translations` with #{arguments.empty? ? "no arguments" : arguments.to_json}. Page through all the items with `offset` while the result has a `next_offset`.
+          2. Call `list_missing_translations` with #{arguments.empty? ? "no arguments" : arguments.to_json}. Work through the items a page at a time: translate and save a page (step 4), then call it again with the same arguments. Saved keys leave the list, so keep calling from the start until it is empty. Use `offset` only to skip past items you could not translate.
           3. Translate each item into its `locale`:
              - `diff`: translate `source_value` from `source_locale`.
              - `used`: the key has no value yet. Write one from its `default`, the key's name and its `usages`.

@@ -58,7 +58,9 @@ module I18n::Tasks
                        "- `plural`: the plural key lacks the `missing_forms` the language needs; " \
                        "`present_forms` has the forms it has.\n" \
                        "`interpolations` lists the variables, such as `%{name}`, that the translation must keep " \
-                       "unchanged. Write the translations with `write_translations`.",
+                       "unchanged. Only values that are text are listed: copy numbers, booleans and symbols with " \
+                       "`i18n-tasks add-missing`. Write the translations with `write_translations`. Written keys " \
+                       "leave this list, so after writing, list again from offset 0 instead of using `next_offset`.",
           inputSchema: {
             type: "object",
             properties: {
@@ -99,6 +101,8 @@ module I18n::Tasks
                        "an array of strings, or an object of plural forms such as `{\"one\": ..., \"other\": ...}`. " \
                        "A translation whose interpolation variables differ from the base locale's value is " \
                        "rejected and not written; the result lists it with the expected variables. " \
+                       "Plural forms are checked as a group once written: forms that do not match the base " \
+                       "locale's are written and listed under `warnings`, to fix and write again. " \
                        "Existing values are replaced; the result lists them under `overwritten`.",
           inputSchema: {
             type: "object",
@@ -165,7 +169,7 @@ module I18n::Tasks
           description: "Sort the keys of the locale files and move them to the files they belong in, " \
                        "as `i18n-tasks normalize` does.",
           inputSchema: {type: "object", properties: {locales: LOCALES_PROPERTY}},
-          annotations: {destructiveHint: false, idempotentHint: true}
+          annotations: {destructiveHint: true, idempotentHint: true}
         }
       ].freeze
 
@@ -205,7 +209,7 @@ module I18n::Tasks
         fail CommandError, "invalid types: #{invalid * ", "}" if invalid.any?
 
         forest = task.missing_keys(locales: locales_arg(task, args), types: types.map(&:to_sym))
-        rows = sorted_rows(filter_forest(task, forest, args["pattern"])).reject { |_, _, node| node.reference? }
+        rows = sorted_rows(filter_forest(task, forest, args["pattern"])).select { |_, _, node| translatable?(node) }
         page({base_locale: task.base_locale}, :items, rows, args) do |locale, key, node|
           missing_item(task, locale, key, node)
         end
@@ -235,7 +239,7 @@ module I18n::Tasks
         if args["pattern"].present?
           keys |= locales.flat_map { |locale| filter_forest(task, task.own_locale_tree(locale), args["pattern"]).key_names }
         end
-        fail CommandError, "pass keys or a pattern" if keys.empty?
+        fail CommandError, "pass keys or a pattern" if args["keys"].blank? && args["pattern"].blank?
 
         page({}, :translations, keys.uniq.sort, args) do |key|
           {key: key, values: locales.to_h { |locale| [locale, task.t(key, locale)] }}
@@ -250,6 +254,7 @@ module I18n::Tasks
         fail CommandError, "translations must be an object of keys to values" unless translations.is_a?(Hash)
 
         checked = flatten_translations(translations).map { |key, value| [key, value, invalid_value(task, locale, key, value)] }
+        reject_clashes!(checked)
         accepted, rejected = checked.partition { |_key, _value, error| error.nil? }
         overwritten = accepted.filter_map { |key, _value| key unless task.t(key, locale).nil? }
         unless accepted.empty?
@@ -313,8 +318,39 @@ module I18n::Tasks
         if (reason = invalid_key(task, locale, key))
           return {key: key, reason: reason}
         end
+        unless text?(task.t(key, task.base_locale))
+          return {key: key, reason: "the base value is not text: copy it with `i18n-tasks add-missing`"}
+        end
 
         interpolation_error(task, locale, key, value)
+      end
+
+      # Rejects keys of one write that would overwrite each other: the same key twice, or a key and a key under it.
+      def reject_clashes!(checked)
+        keys = checked.map { |key, _value, error| SplitKey.split_key(key) if error.nil? }
+        checked.each_with_index do |row, i|
+          next unless keys[i]
+
+          clash = keys.each_with_index.any? do |other, j|
+            next false if j == i || other.nil?
+
+            short, long = [keys[i], other].sort_by(&:size)
+            long.first(short.size) == short
+          end
+          row[2] = {key: row[0], reason: "another key of this write is the same, above or under it: write them separately"} if clash
+        end
+      end
+
+      # Whether the value can be translated: text, or no value
+      def text?(value)
+        value.nil? || value.is_a?(String) || value.is_a?(Hash) || (value.is_a?(Array) && value.all?(String))
+      end
+
+      # Whether a missing key's value can be translated: not a reference, and text if it has a value
+      def translatable?(node)
+        return false if node.reference?
+
+        node.data[:type] != :missing_diff || node.value.is_a?(String) || (node.value.is_a?(Array) && node.value.all?(String))
       end
 
       # @return [String, nil] why the key cannot take a value, nil if it can

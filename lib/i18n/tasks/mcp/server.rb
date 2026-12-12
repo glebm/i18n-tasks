@@ -24,6 +24,7 @@ module I18n::Tasks
         i18n-tasks manages the translations of this project. It finds missing and unused keys, writes translations
         to the right locale files, and checks them. You translate: there is no translation service to call.
         To translate, call `list_missing_translations`, translate each item, and save them with `write_translations`.
+        Saved keys leave the missing list, so list again from the start after saving instead of paging with an offset.
         #{TRANSLATION_RULES}
       TEXT
 
