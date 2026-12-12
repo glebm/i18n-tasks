@@ -481,6 +481,7 @@ RSpec.describe "PrismScanner" do
       expect(occurrence.path).to eq("app/lib/script.rb")
       expect(occurrence.line_num).to eq(2)
       expect(occurrence.line).to eq("Event.model_name.human")
+      expect(occurrence.plural).to be(true)
 
       occurrence = occurrences[2].last
       expect(occurrence.raw_key).to eq("activerecord.models.participant.other")
@@ -522,6 +523,23 @@ RSpec.describe "PrismScanner" do
       expect(occurrence.candidate_keys).to eq(
         ["activerecord.attributes.event.title", "attributes.title"]
       )
+      expect(occurrence.plural).to be(true)
+    end
+
+    it "marks Rails model and attribute names as plural, since Rails passes count" do
+      source = <<~RUBY
+        Event.model_name.human(option_name => value)
+        Event.human_attribute_name(:title, count: 2)
+        # Other options, e.g. `default:`, may stop Rails from using the key
+        Event.human_attribute_name(:name, option_name => value)
+      RUBY
+
+      occurrences = process_string("app/lib/script.rb", source)
+
+      expect(occurrences.map(&:first)).to match_array(
+        %w[activerecord.models.event.one activerecord.attributes.event.title]
+      )
+      expect(occurrences.map { |_key, occurrence| occurrence.plural }).to all(be(true))
     end
 
     it "rails - model methods - inside the class" do
@@ -1422,6 +1440,141 @@ RSpec.describe "PrismScanner" do
     end
   end
 
+  describe "plural detection" do
+    it "marks occurrence as plural when count: is passed" do
+      source = <<~RUBY
+        t('my_key', count: n)
+      RUBY
+
+      occurrences = process_string("app/views/example.html.erb", source)
+      expect(occurrences).not_to be_empty
+      key, occ = occurrences.first
+      expect(key).to eq("my_key")
+      expect(occ.plural).to be(true)
+    end
+
+    it "marks occurrence as non-plural when count: is not passed" do
+      source = <<~RUBY
+        t('my_key')
+      RUBY
+
+      occurrences = process_string("app/views/example.html.erb", source)
+      expect(occurrences).not_to be_empty
+      key, occ = occurrences.first
+      expect(key).to eq("my_key")
+      expect(occ.plural).to be(false)
+    end
+
+    it "marks occurrence as plural when count: is a variable" do
+      source = <<~RUBY
+        t('my_key', count: @count)
+      RUBY
+
+      occurrences = process_string("app/views/example.html.erb", source)
+      expect(occurrences).not_to be_empty
+      key, occ = occurrences.first
+      expect(key).to eq("my_key")
+      expect(occ.plural).to be(true)
+    end
+
+    it "marks occurrence as plural when count: is an integer" do
+      source = <<~RUBY
+        t('my_key', count: 5)
+      RUBY
+
+      occurrences = process_string("app/views/example.html.erb", source)
+      expect(occurrences).not_to be_empty
+      key, occ = occurrences.first
+      expect(key).to eq("my_key")
+      expect(occ.plural).to be(true)
+    end
+
+    it "marks occurrence as plural when count: is passed in an explicit hash" do
+      occurrences = process_string("app/views/example.html.erb", "t('my_key', {count: n})")
+
+      expect(occurrences.first.last.plural).to be(true)
+    end
+
+    it "marks occurrence as unknown when options are passed as a variable" do
+      occurrences = process_string("app/views/example.html.erb", "t('my_key', options)")
+
+      expect(occurrences.first.last.plural).to be_nil
+    end
+
+    it "marks occurrence as unknown when an option key is computed" do
+      occurrences = process_string("app/views/example.html.erb", "t('my_key', option_name => n)")
+
+      expect(occurrences.first.last.plural).to be_nil
+    end
+
+    it "builds dynamic percent strings from AST parts" do
+      occurrences = process_string(
+        "app/views/example.html.erb",
+        <<~'RUBY',
+          t(%Q{items.#{ {type: :book}[:type] }})
+        RUBY
+        strict: false
+      )
+
+      expect(occurrences.first.first).to eq("items.\#{ {type: :book}[:type] }")
+    end
+
+    it "reports calls with count: whose key cannot be read as dynamic keys when not strict" do
+      source = <<~'RUBY'
+        t(key, count: n)
+        t(:items, scope: scope, count: n)
+        t(:"shop.#{type}", count: n)
+        t(:label, scope: scope)
+      RUBY
+
+      occurrences = process_string("app/views/example.html.erb", source, strict: false)
+
+      expect(occurrences.map { |key, occurrence| [key, occurrence.plural] }).to eq(
+        [["\#{key}", true], ["\#{scope}.items", true], ["shop.\#{type}", true]]
+      )
+    end
+
+    it "does not report calls whose key cannot be read when strict" do
+      occurrences = process_string("app/views/example.html.erb", "t(key, count: n)")
+
+      expect(occurrences).to be_empty
+    end
+
+    it "reads nested and variable interpolations as dynamic keys when not strict" do
+      source = <<~'RUBY'
+        t("items." "#{type}")
+        t("items.#@kind")
+      RUBY
+
+      occurrences = process_string("app/views/example.html.erb", source, strict: false)
+
+      expect(occurrences.map(&:first)).to eq(["items.\#{type}", "items.\#{@kind}"])
+    end
+
+    it "marks magic comment occurrences as unknown" do
+      source = <<~RUBY
+        # i18n-tasks-use t('my_key')
+        dynamically_translate
+      RUBY
+
+      occurrences = process_string("app/views/example.html.erb", source)
+
+      expect(occurrences.first.last.plural).to be_nil
+    end
+
+    it "marks trailing magic comment occurrences as unknown" do
+      source = <<~RUBY
+        def dynamic_label
+          # i18n-tasks-use t('my_key')
+        end
+      RUBY
+
+      occurrences = process_string("app/views/example.html.erb", source)
+
+      expect(occurrences.first.last.plural).to be_nil
+    end
+  end
+
   def process_path(path, visitor: "rails")
     I18n::Tasks::Scanners::RubyScanner.new(config: {prism: visitor}).send(:scan_file, path)
   end
@@ -1443,9 +1596,9 @@ RSpec.describe "PrismScanner" do
     end
   end
 
-  def process_string(path, string, visitor: "rails")
+  def process_string(path, string, visitor: "rails", strict: true)
     results = Prism.parse(string, **I18n::Tasks::Scanners::RubyScanner::PRISM_PARSE_OPTIONS)
-    I18n::Tasks::Scanners::RubyScanner.new(config: {prism: visitor}).send(
+    I18n::Tasks::Scanners::RubyScanner.new(config: {prism: visitor, strict: strict}).send(
       :process_prism_results,
       path,
       results
