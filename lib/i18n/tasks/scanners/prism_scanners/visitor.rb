@@ -17,8 +17,10 @@ module I18n::Tasks::Scanners::PrismScanners
 
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
-    def initialize(rails: false, file_path: nil, model_hierarchy: nil)
+    # @param strict [Boolean] if false, translate calls also produce dynamic keys, e.g. `a.#{x}`.
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil, strict: true)
       @calls = []
+      @strict = strict
 
       @current_module = nil
       @current_class = nil
@@ -140,7 +142,8 @@ module I18n::Tasks::Scanners::PrismScanners
     private
 
     def add_i18n_translation_call(node)
-      args, kwargs = process_arguments(node)
+      # Only translate calls get dynamic keys, as with the legacy scanner.
+      args, kwargs = process_arguments(node, strict: @strict)
       parent.add_translation_call(
         TranslationCall.new(
           node: node,
@@ -171,8 +174,8 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    def process_arguments(node)
-      Arguments.read(node)
+    def process_arguments(node, strict: true)
+      Arguments.read(node, strict:)
     end
 
     def handle_comments(node)

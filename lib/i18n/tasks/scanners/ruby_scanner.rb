@@ -196,7 +196,8 @@ module I18n::Tasks::Scanners
       visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(
         rails:,
         file_path: path,
-        model_hierarchy: -> { prism_model_hierarchy(parsed) }
+        model_hierarchy: -> { prism_model_hierarchy(parsed) },
+        strict: config[:strict] != false
       )
       parsed.accept(visitor)
 
