@@ -66,6 +66,16 @@ module I18n::Tasks
         self
       end
 
+      # Like {#keys}, but yields an {I18n::Tasks::KeyPath} instead of a dotted String.
+      # Keys that contain a dot stay single segments, so a path round-trips through {Siblings#get}.
+      # @option root include root in the path
+      def key_paths(root: false, &visitor)
+        return to_enum(:key_paths, root: root) unless visitor
+
+        leaves { |node| visitor.yield(node.key_path(root: root), node) }
+        self
+      end
+
       def key_names(root: false)
         keys(root: root).map { |key, _node| key }
       end

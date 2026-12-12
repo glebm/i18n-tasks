@@ -2,6 +2,7 @@
 
 require "set"
 require "i18n/tasks/split_key"
+require "i18n/tasks/key_path"
 require "i18n/tasks/data/tree/nodes"
 
 module I18n::Tasks::Data::Tree
@@ -41,33 +42,39 @@ module I18n::Tasks::Data::Tree
       moved_forest = Siblings.new
       moved_nodes = []
       old_key_to_new_key = {}
+      old_path_to_new_path = {}
       nodes do |node|
+        # Patterns match the dotted string; the tree itself is addressed by paths.
         full_key = node.full_key(root: root)
-        if from_pattern =~ full_key
-          moved_nodes << node
-          if to_pattern.empty?
-            old_key_to_new_key[full_key] = nil
-            next
-          end
-          match = $~
-          new_key = to_pattern.gsub(/\\\d+/) { |m| match[m[1..].to_i] }
-          old_key_to_new_key[full_key] = new_key
-          moved_forest.merge!(Siblings.new.tap do |forest|
-            forest[[(node.root.try(:key) unless root), new_key].compact.join(".")] =
-              node.derive(key: split_key(new_key).last)
-          end)
+        next unless from_pattern =~ full_key
+
+        moved_nodes << node
+        old_path = node.key_path(root: root)
+        if to_pattern.empty?
+          old_key_to_new_key[full_key] = old_path_to_new_path[old_path] = nil
+          next
         end
+        match = $~
+        new_key = to_pattern.gsub(/\\\d+/) { |m| match[m[1..].to_i] }
+        new_path = ::I18n::Tasks::KeyPath.parse(new_key) # user input: parse at the edge
+        old_key_to_new_key[full_key] = new_key
+        old_path_to_new_path[old_path] = new_path
+        root_key = node.root.key unless root
+        target = root_key ? ::I18n::Tasks::KeyPath[root_key] + new_path : new_path
+        moved_forest.merge!(Siblings.new.tap { |forest| forest[target] = node.derive(key: new_path.last) })
       end
       # Adjust references
       # TODO: support nested references better
       nodes do |node|
         next unless node.reference?
 
-        old_target = [(node.root.key if root), node.value.to_s].compact.join(".")
-        new_target = old_key_to_new_key[old_target]
+        # A reference value is a dotted key (YAML `:"a.b"`), so it is parsed.
+        old_target = ::I18n::Tasks::KeyPath.parse(node.value)
+        old_target = ::I18n::Tasks::KeyPath[node.root.key] + old_target if root
+        new_target = old_path_to_new_path[old_target]
         if new_target
-          new_target = new_target.sub(/\A[^.]*\./, "") if root
-          node.value = new_target.to_sym
+          new_target = new_target.drop(1) if root
+          node.value = new_target.to_s.to_sym
         end
       end
       unless retain
@@ -84,13 +91,23 @@ module I18n::Tasks::Data::Tree
       key_to_node[new_node.key] = new_node
     end
 
+    # @param full_key [String, KeyPath] a String is split on dots, a KeyPath is used segment-wise.
     # @return [Node] by full key
     def get(full_key)
-      dig(*split_key(full_key.to_s))
+      if full_key.is_a?(::I18n::Tasks::KeyPath)
+        dig(full_key)
+      else
+        dig(*split_key(full_key.to_s))
+      end
     end
 
-    # @return [Node] by key parts, which may be blank or contain a dot
+    # @return [Node] by key parts, which may be blank or contain a dot, or by a single KeyPath
     def dig(first_key, *rest)
+      if first_key.is_a?(::I18n::Tasks::KeyPath)
+        return nil if first_key.empty?
+
+        first_key, *rest = first_key.segments
+      end
       node = key_to_node[first_key]
       rest.each do |key|
         return nil unless node&.children
@@ -103,13 +120,23 @@ module I18n::Tasks::Data::Tree
     alias_method :[], :get
 
     # add or replace node by full key
+    # @param full_key [String, KeyPath] a String is split on dots once, a KeyPath is used segment-wise.
     def set(full_key, node)
       fail "value should be a I18n::Tasks::Data::Tree::Node" unless node.is_a?(Node)
 
-      key_part, rest = split_key(full_key, 2)
+      segments = full_key.is_a?(::I18n::Tasks::KeyPath) ? full_key.segments : split_key(full_key.to_s)
+      set_segments(segments, 0, node)
+    end
+
+    alias_method :[]=, :set
+
+    protected
+
+    def set_segments(segments, index, node) # rubocop:disable Metrics/MethodLength
+      key_part = segments[index]
       child = key_to_node[key_part]
 
-      if rest
+      if index + 1 < segments.size
         unless child
           child = Node.new(
             key: key_part,
@@ -123,7 +150,7 @@ module I18n::Tasks::Data::Tree
           conditionally_warn_add_children_to_leaf(child, [])
           child.children = []
         end
-        child.children.set rest, node
+        child.children.set_segments segments, index + 1, node
       else
         remove! child if child
         append! node
@@ -132,7 +159,7 @@ module I18n::Tasks::Data::Tree
       node
     end
 
-    alias_method :[]=, :set
+    public
 
     # methods below change state
 
@@ -278,8 +305,9 @@ module I18n::Tasks::Data::Tree
       def from_key_occurrences(key_occurrences)
         build_forest(warn_about_add_children_to_leaf: false) do |forest|
           key_occurrences.each do |key_occurrence|
-            forest[key_occurrence.key] = ::I18n::Tasks::Data::Tree::Node.new(
-              key: split_key(key_occurrence.key).last,
+            path = ::I18n::Tasks::KeyPath.parse(key_occurrence.key)
+            forest[path] = ::I18n::Tasks::Data::Tree::Node.new(
+              key: path.last,
               data: {occurrences: key_occurrence.occurrences}
             )
           end
@@ -291,9 +319,10 @@ module I18n::Tasks::Data::Tree
           key_attrs.each do |(full_key, attr)|
             fail "Invalid key #{full_key.inspect}" if full_key.end_with?(".")
 
-            node = ::I18n::Tasks::Data::Tree::Node.new(**attr, key: split_key(full_key).last)
+            path = ::I18n::Tasks::KeyPath.parse(full_key)
+            node = ::I18n::Tasks::Data::Tree::Node.new(**attr, key: path.last)
             yield(full_key, node) if block
-            forest[full_key] = node
+            forest[path] = node
           end
         end
       end
@@ -301,9 +330,10 @@ module I18n::Tasks::Data::Tree
       def from_key_names(keys, opts = {}, &block)
         build_forest(opts) do |forest|
           keys.each do |full_key|
-            node = ::I18n::Tasks::Data::Tree::Node.new(key: split_key(full_key).last)
+            path = ::I18n::Tasks::KeyPath.parse(full_key)
+            node = ::I18n::Tasks::Data::Tree::Node.new(key: path.last)
             yield(full_key, node) if block
-            forest[full_key] = node
+            forest[path] = node
           end
         end
       end
@@ -324,7 +354,8 @@ module I18n::Tasks::Data::Tree
       def from_flat_pairs(pairs)
         Siblings.new.tap do |siblings|
           pairs.each do |full_key, value|
-            siblings[full_key] = ::I18n::Tasks::Data::Tree::Node.new(key: split_key(full_key).last, value: value)
+            path = ::I18n::Tasks::KeyPath.parse(full_key)
+            siblings[path] = ::I18n::Tasks::Data::Tree::Node.new(key: path.last, value: value)
           end
         end
       end

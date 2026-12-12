@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "i18n/tasks/key_path"
 require "i18n/tasks/data/tree/traversal"
 require "i18n/tasks/data/tree/siblings"
 module I18n::Tasks::Data::Tree
@@ -111,6 +112,19 @@ module I18n::Tasks::Data::Tree
       @full_key[root] ||= "#{"#{parent.full_key(root: root)}." if parent? && (root || parent.parent?)}#{key}"
     end
 
+    # @return [I18n::Tasks::KeyPath] the segments from the root (or from below the root if `root: false`).
+    #   Unlike {#full_key}, keeps keys that contain a dot as single segments.
+    def key_path(root: true)
+      @key_path ||= {}
+      @key_path[root] ||= if parent? && (root || parent.parent?)
+        parent.key_path(root: root).child(key)
+      elsif key.nil?
+        ::I18n::Tasks::KeyPath::EMPTY
+      else
+        ::I18n::Tasks::KeyPath.trusted([key])
+      end
+    end
+
     def walk_to_root(&visitor)
       return to_enum(:walk_to_root) unless visitor
 
@@ -188,6 +202,7 @@ module I18n::Tasks::Data::Tree
     def dirty!
       @hash = nil
       @full_key = nil
+      @key_path = nil
     end
 
     class << self
