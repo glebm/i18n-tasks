@@ -66,13 +66,17 @@ module I18n::Tasks
         plural_nodes own_locale_tree(locale) do |node|
           children = node.children
           present_keys = Set.new(children.map { |c| c.key.to_sym })
-          next if ignore_key?(node.full_key(root: false), :missing)
-          next if present_keys.superset?(required_keys)
+          key = node.full_key(root: false)
+          next if ignore_key?(key, :missing, locale)
+
+          # A plural form can be ignored on its own, e.g. `ignore_missing: {ar: ["*.zero"]}`.
+          missing_forms = (required_keys - present_keys).reject { |form| ignore_key?("#{key}.#{form}", :missing, locale) }
+          next if missing_forms.empty?
 
           tree[node.full_key] = node.derive(
             value: children.to_hash,
             children: nil,
-            data: node.data.merge(missing_keys: (required_keys - present_keys).to_a)
+            data: node.data.merge(missing_keys: missing_forms)
           )
         end
         tree.set_root_key!(locale, type: :missing_plural)

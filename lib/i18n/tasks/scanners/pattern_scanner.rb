@@ -12,7 +12,7 @@ module I18n::Tasks::Scanners
     include OccurrenceFromPosition
     include RubyKeyLiterals
 
-    TRANSLATE_CALL_RE = /(?<=^|[^\p{L}_'\-.]|[^\p{L}'-]I18n\.|I18n\.)t(?:!|ranslate!?)?/
+    TRANSLATE_CALL_RE = /(?<=^|[^\p{L}_'\-.]|[^\p{L}'-][Ii]18n\.|[Ii]18n\.)t(?:!|ranslate!?)?/
     IGNORE_LINES = {
       "coffee" => /^\s*#(?!\si18n-tasks-use)/,
       "erb" => /^\s*<%\s*#(?!\si18n-tasks-use)/,
