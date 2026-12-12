@@ -6,7 +6,8 @@ require "set"
 module I18n::Tasks::Scanners::PrismScanners
   # Collects Ruby class inheritance from Prism ASTs so Rails model translation
   # lookups (`human_attribute_name` and `model_name.human`) can follow
-  # single-table inheritance chains.
+  # single-table inheritance chains, and which classes are plain ActiveModel
+  # classes that Rails translates under `activemodel.*` instead of `activerecord.*`.
   class ModelHierarchy
     BASE_CLASS_KEYS = %w[
       active_record/base
@@ -16,6 +17,13 @@ module I18n::Tasks::Scanners::PrismScanners
       struct
       data
     ].to_set.freeze
+
+    # Modules that set a class's i18n scope to `activemodel`, with how they are mixed in.
+    # ActiveModel::Model and ActiveModel::API extend ActiveModel::Translation.
+    ACTIVE_MODEL_MIXINS = {
+      include: %w[active_model/model active_model/api].to_set.freeze,
+      extend: %w[active_model/translation].to_set.freeze
+    }.freeze
 
     def self.extract_constant(node)
       case node
@@ -54,6 +62,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @defined_classes = Set.new
       @superclasses = {}
       @abstract_classes = Set.new
+      @active_model_classes = Set.new
     end
 
     def add_ast(node)
@@ -68,6 +77,28 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def mark_abstract(class_key)
       @abstract_classes << class_key
+    end
+
+    def mark_active_model(class_key)
+      @active_model_classes << class_key
+    end
+
+    # The Rails i18n scope for a model: `activemodel` when the class or any
+    # superclass mixes in ActiveModel's translation, otherwise `activerecord`.
+    def i18n_scope_for(model_key)
+      visited = Set.new
+      current = model_key
+
+      while current && visited.add?(current)
+        return "activemodel" if @active_model_classes.include?(current)
+
+        superclass_key, scopes, anchored = @superclasses[current]
+        break unless superclass_key
+
+        current = resolve_constant(superclass_key, scopes: scopes, anchored: anchored)
+      end
+
+      "activerecord"
     end
 
     def resolve_constant(constant_key, scopes: [], anchored: false)
@@ -157,11 +188,26 @@ module I18n::Tasks::Scanners::PrismScanners
           @hierarchy.mark_abstract(@current_class_key)
           return
         end
+        if @current_class_key && active_model_mixin?(node)
+          @hierarchy.mark_active_model(@current_class_key)
+          return
+        end
 
         visit(node.block) if node.block
       end
 
       private
+
+      def active_model_mixin?(node)
+        modules = ACTIVE_MODEL_MIXINS[node.name]
+        return false unless modules
+        return false unless node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
+
+        node.arguments&.arguments&.any? do |argument|
+          extracted = ModelHierarchy.extract_constant(argument)
+          extracted && modules.include?(extracted[0].join("/"))
+        end
+      end
 
       def abstract_class_declaration?(node)
         case node.name

@@ -720,6 +720,80 @@ RSpec.describe "PrismScanner" do
       )
     end
 
+    it "uses the activemodel scope for ActiveModel classes and their subclasses" do
+      source = <<~RUBY
+        class SignupForm
+          include ActiveModel::Model
+
+          def labels
+            [human_attribute_name(:email), model_name.human]
+          end
+        end
+
+        class InviteForm < SignupForm
+          def label
+            human_attribute_name(:code)
+          end
+        end
+
+        class Search
+          extend ActiveModel::Translation
+          include ActiveModel::Validations
+        end
+
+        class Api::Payload
+          include ::ActiveModel::API
+        end
+
+        class Product < ApplicationRecord
+        end
+
+        Search.human_attribute_name(:query)
+        Api::Payload.human_attribute_name(:body)
+        Product.human_attribute_name(:name)
+      RUBY
+
+      occurrences = process_string("app/models/forms.rb", source)
+      candidates_by_key = occurrences.to_h { |key, occ| [key, occ.candidate_keys] }
+
+      expect(candidates_by_key.keys).to match_array(
+        %w[
+          activemodel.attributes.signup_form.email
+          activemodel.models.signup_form.one
+          activemodel.attributes.invite_form.code
+          activemodel.attributes.search.query
+          activemodel.attributes.api/payload.body
+          activerecord.attributes.product.name
+        ]
+      )
+      expect(candidates_by_key["activemodel.attributes.invite_form.code"]).to eq(
+        %w[
+          activemodel.attributes.invite_form.code
+          activemodel.attributes.signup_form.code
+          attributes.code
+        ]
+      )
+      expect(candidates_by_key["activemodel.models.signup_form.one"]).to eq(
+        %w[activemodel.models.signup_form.one activemodel.models.signup_form]
+      )
+    end
+
+    it "ignores ActiveModel modules that do not set the translation scope" do
+      source = <<~RUBY
+        class Report
+          include ActiveModel::Validations
+          include ActiveModel::Translation
+
+          def label
+            human_attribute_name(:title)
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/models/report.rb", source)
+      expect(occurrences.map(&:first)).to eq(%w[activerecord.attributes.report.title])
+    end
+
     it "resolves superclasses using Ruby lexical nesting for compact module syntax" do
       source = <<~RUBY
         class Location < ApplicationRecord

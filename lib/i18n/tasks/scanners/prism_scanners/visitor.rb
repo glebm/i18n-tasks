@@ -336,10 +336,11 @@ module I18n::Tasks::Scanners::PrismScanners
         "other"
       end
 
+      scope = model_i18n_scope(model_name)
       all_keys = model_lookup_keys(model_name).flat_map do |key_part|
         [
-          [:activerecord, :models, key_part, count_key].join("."),
-          [:activerecord, :models, key_part].join(".")
+          [scope, :models, key_part, count_key].join("."),
+          [scope, :models, key_part].join(".")
         ]
       end
 
@@ -397,6 +398,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def human_attribute_name_keys(model_key, attribute_name)
       lookup_keys = model_lookup_keys(model_key)
+      scope = model_i18n_scope(model_key)
 
       if attribute_name.include?(".")
         namespace, _, attribute = attribute_name.rpartition(".")
@@ -409,12 +411,12 @@ module I18n::Tasks::Scanners::PrismScanners
           separator = "."
         end
 
-        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}#{separator}#{attr_key}" }
-        keys << "activerecord.attributes.#{attr_key}"
+        keys = lookup_keys.map { |key_part| "#{scope}.attributes.#{key_part}#{separator}#{attr_key}" }
+        keys << "#{scope}.attributes.#{attr_key}"
         keys << "attributes.#{attr_key}"
         keys << "attributes.#{attribute}" if attribute.present?
       else
-        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}.#{attribute_name}" }
+        keys = lookup_keys.map { |key_part| "#{scope}.attributes.#{key_part}.#{attribute_name}" }
         keys << "attributes.#{attribute_name}"
       end
       keys
@@ -449,6 +451,11 @@ module I18n::Tasks::Scanners::PrismScanners
       return [model_key] unless hierarchy
 
       [model_key, *hierarchy.ancestors_for(model_key)]
+    end
+
+    # `activemodel` for ActiveModel classes (see ModelHierarchy#i18n_scope_for), else `activerecord`.
+    def model_i18n_scope(model_key)
+      resolved_model_hierarchy&.i18n_scope_for(model_key) || "activerecord"
     end
 
     def resolved_model_hierarchy
