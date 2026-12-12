@@ -60,6 +60,7 @@
 - Prism: `human_attribute_name` and `model_name.human` follow single-table inheritance chains when resolving model translations, stopping before abstract and framework base classes. [#739](https://github.com/glebm/i18n-tasks/issues/739)
   - `unused` treats keys matched through these fallback candidates as used.
 - Fixes `to_hash` on a tree (and so the YAML/JSON written from it) returning stale content after a value or a nested key changed, or after a caller modified a hash it had returned: the result is no longer cached.
+- YAML: emoji and other characters outside the Basic Multilingual Plane no longer turn `|` literal blocks into double-quoted strings, and no longer make lines wrap early. A translation containing the literal text `\U0001F600` is no longer changed into 😀 when written. Before writing a file, i18n-tasks now reads the YAML back and checks it matches; if it doesn't, it writes Psych's plain output instead.
 
 ### Performance
 
