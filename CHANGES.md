@@ -5,6 +5,10 @@
 - `missing`, `add-missing`, `translate-missing` and `prune` compare each locale with its own keys only. With `data.read` paths that lack `%{locale}`, they used to pick up the keys of every locale found in those files, including locales left out of `locales`. [#588](https://github.com/glebm/i18n-tasks/issues/588)
 - Prism: Fixes a crash on a `before_action` whose `only:` or `except:` is not a literal, e.g. `only: ACTIONS`; such a `before_action` now applies to every action, as does one whose list contains a method call, e.g. `only: [:create, some_call]`. `only:` and `except:` with a single action now match whole action names, so `only: :create` no longer also applies to an action named `eat`. `only: []` now applies to no action, and `only:` combined with `except:` applies to the `only:` actions minus the `except:` ones. [#809](https://github.com/glebm/i18n-tasks/pull/809)
 - Prism: `human_attribute_name` is only turned into a key when called on a model constant (`Event.human_attribute_name(:title)`), as with the legacy scanner. Calls on other receivers, e.g. `@cable.class.human_attribute_name(:category)`, no longer produce keys like `activerecord.attributes.class.category`. [#740](https://github.com/glebm/i18n-tasks/issues/740)
+- Prism: Fixes a crash on a `before_action` whose callback is an object or a class, e.g. `before_action AuthFilter.new`; such a callback is skipped.
+- Prism: `private :name` and `private def name` now make only that method private, instead of every method defined after them. `protected` methods are not actions either, `public` makes the methods after it actions again, and `private` inside a method no longer affects the class.
+- Prism: Keys found through a `before_action`, a method called from an action, or an `i18n-tasks-use` comment keep their fallback keys, e.g. `attributes.title` for `Event.human_attribute_name(:title)`. `i18n-tasks-use` comments now also understand Rails calls such as `human_attribute_name` in `prism: "rails"` mode.
+- Prism: Translation calls in the arguments of `translate` on other receivers, e.g. `Service.translate(t(".key"))`, are now found.
 
 ## v1.2.1
 

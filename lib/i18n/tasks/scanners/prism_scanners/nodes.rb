@@ -79,6 +79,10 @@ module I18n::Tasks::Scanners::PrismScanners
     def private_method
       false
     end
+
+    def method_private?(_name, defined_private)
+      defined_private
+    end
   end
 
   class TranslationCall
@@ -99,23 +103,11 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def with_parent(parent)
-      self.class.new(
-        node: @node,
-        key: @key,
-        receiver: @receiver,
-        options: @options,
-        parent: parent
-      )
+      copy(parent:)
     end
 
     def with_node(node)
-      self.class.new(
-        node: node,
-        key: @key,
-        receiver: @receiver,
-        options: @options,
-        parent: @parent
-      )
+      copy(node:)
     end
 
     def occurrences(file_path)
@@ -162,6 +154,18 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     private
+
+    def copy(**changes)
+      self.class.new(
+        node: @node,
+        key: @key,
+        receiver: @receiver,
+        options: @options,
+        parent: @parent,
+        candidate_keys: @candidate_keys,
+        **changes
+      )
+    end
 
     def scope
       return nil if @options.nil?
@@ -242,8 +246,8 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def initialize(node:, parent:, rails:)
       @private_method = false
+      @explicit_visibility = {}
       @methods = []
-      @private_methods = []
       @before_actions = []
 
       super
@@ -252,11 +256,7 @@ module I18n::Tasks::Scanners::PrismScanners
     def add_child(node)
       case node
       when ParsedMethod
-        if @private_method
-          @private_methods << node
-        else
-          @methods << node
-        end
+        @methods << node
       when ParsedBeforeAction
         @before_actions << node
       end
@@ -264,7 +264,21 @@ module I18n::Tasks::Scanners::PrismScanners
       super
     end
 
-    def process # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/MethodLength,Metrics/PerceivedComplexity
+    # `private` / `protected` / `public` without arguments: applies to the methods defined after it.
+    def default_visibility!(private_method)
+      @private_method = private_method
+    end
+
+    # `private :name` or `private def name`: applies to that method only, wherever it is defined.
+    def method_visibility!(name, private_method)
+      @explicit_visibility[name.to_sym] = private_method
+    end
+
+    def method_private?(name, defined_private)
+      @explicit_visibility.fetch(name.to_sym, defined_private)
+    end
+
+    def process
       if controller?
         process_controller
       else
@@ -272,9 +286,9 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    def process_controller
+    def process_controller # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/MethodLength,Metrics/PerceivedComplexity
       methods_by_name = @methods.group_by(&:name)
-      private_methods_by_name = @private_methods.group_by(&:name)
+      actions = @methods.reject(&:private?)
 
       # For each before_action we need to
       # - Find which method it calls
@@ -284,11 +298,11 @@ module I18n::Tasks::Scanners::PrismScanners
 
       @before_actions.each do |before_action|
         before_action_name = before_action.name&.to_sym
-        method_call = methods_by_name[before_action_name]&.first || private_methods_by_name[before_action_name]&.first
+        method_call = methods_by_name[before_action_name]&.first
         translation_calls = (method_call&.translation_calls || []) + before_action.translation_calls
 
         # We need to handle the parent here, should not be the before_action when it is called in the method.
-        @methods.each do |method|
+        actions.each do |method|
           next unless before_action.applies_to?(method.name)
 
           method.add_translation_call(
@@ -302,11 +316,11 @@ module I18n::Tasks::Scanners::PrismScanners
       nested_calls = {}
       new_translation_calls = []
 
-      @methods.each do |method|
+      actions.each do |method|
         method.calls.each do |call|
           next if call.receiver.present?
 
-          other_method = methods_by_name[call.name]&.first || private_methods_by_name[call.name]&.first
+          other_method = methods_by_name[call.name]&.first
           next unless other_method
 
           nested_calls[method.name] ||= []
@@ -323,10 +337,6 @@ module I18n::Tasks::Scanners::PrismScanners
       end
 
       @translation_calls + @children.flat_map(&:process) + new_translation_calls
-    end
-
-    def private_methods!
-      @private_method = true
     end
 
     def support_relative_keys?
@@ -368,8 +378,12 @@ module I18n::Tasks::Scanners::PrismScanners
       super(node: node, parent: parent)
     end
 
+    def private?
+      @parent.method_private?(name, @private_method)
+    end
+
     def support_relative_keys?
-      !@private_method && @parent&.support_relative_keys?
+      !private? && @parent&.support_relative_keys?
     end
 
     delegate(:support_candidate_keys?, to: :parent)

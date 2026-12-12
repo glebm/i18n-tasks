@@ -92,21 +92,12 @@ module I18n::Tasks::Scanners::PrismScanners
       handle_comments(node)
 
       case node.name
-      when :private
-        @current_class&.private_methods!
+      when :private, :protected, :public
+        handle_visibility_call(node)
       when :t, :t!, :translate, :translate!
-        args, kwargs = process_arguments(node)
-        # Do not process other receivers than I18n, e.g. Service.translate(:key)
-        return if node.receiver.present? && !i18n_receiver?(node.receiver)
-        parent.add_translation_call(
-          TranslationCall.new(
-            node: node,
-            key: args[0],
-            receiver: node.receiver,
-            options: kwargs,
-            parent: parent
-          )
-        )
+        # Do not process other receivers than I18n, e.g. Service.translate(:key),
+        # but still visit their arguments, e.g. Service.translate(t(".key")).
+        add_i18n_translation_call(node) if node.receiver.nil? || i18n_receiver?(node.receiver)
       else
         handled_call = handle_rails_call_node(node) { super } if @rails
 
@@ -145,6 +136,38 @@ module I18n::Tasks::Scanners::PrismScanners
 
     private
 
+    def add_i18n_translation_call(node)
+      args, kwargs = process_arguments(node)
+      parent.add_translation_call(
+        TranslationCall.new(
+          node: node,
+          key: args[0],
+          receiver: node.receiver,
+          options: kwargs,
+          parent: parent
+        )
+      )
+    end
+
+    # Only calls directly in a class body, e.g. not in a method or a nested module.
+    def handle_visibility_call(node)
+      return if node.receiver || @current_class.nil? || !parent.equal?(@current_class)
+
+      # Protected methods are not actions either.
+      private_method = node.name != :public
+      arguments = node.arguments&.arguments || []
+      return @current_class.default_visibility!(private_method) if arguments.empty?
+
+      arguments.each do |argument|
+        name = case argument
+        when Prism::DefNode then argument.name
+        when Prism::SymbolNode then argument.unescaped
+        when Prism::StringNode then argument.unescaped
+        end
+        @current_class.method_visibility!(name, private_method) if name
+      end
+    end
+
     def process_arguments(node)
       return [], {} if node.nil?
       return [], {} unless node.respond_to?(:arguments)
@@ -175,7 +198,7 @@ module I18n::Tasks::Scanners::PrismScanners
         parse_result = Prism.parse(string)
         next if parse_result.respond_to?(:errors) && parse_result.errors.any?
 
-        visitor = Visitor.new
+        visitor = Visitor.new(rails: @rails)
         parse_result.value.accept(visitor)
 
         # Process and remap the found translation calls to be for the found comment
@@ -274,7 +297,8 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    def rails_handle_before_action(node) # rubocop:disable Metrics/MethodLength
+    def rails_handle_before_action(node)
+      previous_before_action = @current_before_action
       before_action = ParsedBeforeAction.new(
         node: node,
         parent: @current_class
@@ -284,27 +308,16 @@ module I18n::Tasks::Scanners::PrismScanners
       # since they can be lambdas that need to be processed in the context of the before_action
       @current_before_action = before_action
       array_arguments, keywords = process_arguments(node)
+      # A method name. Lambdas and blocks are visited in the context of the before_action.
+      # Other callbacks, such as an object or a class, cannot be followed.
       first_argument = array_arguments.first
-
-      if array_arguments.empty? && node.block.present?
-        # No need to add data
-      elsif first_argument.is_a?(String)
-        before_action.name = first_argument
-        before_action.only = keywords["only"]
-        before_action.except = keywords["except"]
-      elsif first_argument.try(:type) == :lambda_node
-        before_action.only = keywords["only"]
-        before_action.except = keywords["except"]
-      else
-        fail(
-          ArgumentError,
-          "Cannot handle before_action with this argument #{first_argument.class}"
-        )
-      end
+      before_action.name = first_argument if first_argument.is_a?(String)
+      before_action.only = keywords["only"]
+      before_action.except = keywords["except"]
 
       yield
     ensure
-      @current_before_action = nil
+      @current_before_action = previous_before_action
     end
 
     def rails_handle_model_name(node)

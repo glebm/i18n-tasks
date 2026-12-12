@@ -191,10 +191,8 @@ module I18n::Tasks::Scanners
       # Check for magic comment to skip prism parsing, fallback to Parser AST
       return ast_parser_parse_file(path) if skip_prism_comment?(comments)
 
-      visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(
-        rails: config[:prism] != "ruby",
-        file_path: path
-      )
+      rails = config[:prism] != "ruby"
+      visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(rails:, file_path: path)
       parsed.accept(visitor)
 
       occurrences = []
@@ -212,7 +210,7 @@ module I18n::Tasks::Scanners
         parsed_comment = Prism.parse(payload)
         next if parsed_comment.respond_to?(:errors) && parsed_comment.errors.any?
 
-        comment_visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new
+        comment_visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(rails:)
         parsed_comment.value.accept(comment_visitor)
 
         comment_visitor.process.each do |translation_call|
