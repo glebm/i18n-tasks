@@ -60,6 +60,7 @@
 - Prism: `human_attribute_name` and `model_name.human` follow single-table inheritance chains when resolving model translations, stopping before abstract and framework base classes. [#739](https://github.com/glebm/i18n-tasks/issues/739)
   - `unused` treats keys matched through these fallback candidates as used.
 - Fixes `to_hash` on a tree (and so the YAML/JSON written from it) returning stale content after a value or a nested key changed, or after a caller modified a hash it had returned: the result is no longer cached.
+- Per-locale `ignore_missing` applies to missing plural forms: `ignore_missing: {ar: ["*.zero", "*.two"]}` drops those forms from the report and keeps checking the rest, and the ignores of one locale no longer hide missing plural forms in another. [#600](https://github.com/glebm/i18n-tasks/issues/600)
 
 ### Performance
 
