@@ -248,9 +248,11 @@ module I18n::Tasks
 
       def write_translations(task, args) # rubocop:disable Metrics/AbcSize
         locale = args["locale"].to_s
+        fail CommandError, "locale is required, one of: #{task.locales * ", "}" if locale.blank?
         fail CommandError, "unknown locale #{locale.inspect}, the locales are: #{task.locales * ", "}" unless task.locales.include?(locale)
 
         translations = args["translations"]
+        fail CommandError, "translations is required: an object of keys to values" if translations.nil?
         fail CommandError, "translations must be an object of keys to values" unless translations.is_a?(Hash)
 
         checked = flatten_translations(translations).map { |key, value| [key, value, invalid_value(task, locale, key, value)] }

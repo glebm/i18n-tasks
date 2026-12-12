@@ -238,6 +238,12 @@ RSpec.describe "MCP server" do
       expect(result["warnings"][0]["base_value"]).to eq("one" => "%{count} apple", "other" => "%{count} apples")
     end
 
+    it "says which arguments are required when they are left out" do
+      expect(tool_error("write_translations", "translations" => {})).to include("locale is required, one of: en, es")
+      expect(tool_error("write_translations", "locale" => "", "translations" => {})).to include("locale is required")
+      expect(tool_error("write_translations", "locale" => "es")).to include("translations is required")
+    end
+
     it "returns an error for an unknown locale, and rejects values that are not strings" do
       expect(tool_error("write_translations", "locale" => "xx", "translations" => {})).to include("unknown locale")
       result = call_tool("write_translations", "locale" => "es", "translations" => {"farewell" => 1})
