@@ -8,6 +8,7 @@
 
 - Every command warns about locale files whose top-level key is not the locale they were read for, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for that locale, which used to happen silently.
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
+- The pattern scanner finds `i18n.t(...)` and `i18n.translate(...)` calls, as written with i18n-js, like `I18n.t(...)`. [#453](https://github.com/glebm/i18n-tasks/issues/453)
 
 ### Changed
 
