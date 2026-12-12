@@ -1450,6 +1450,23 @@ RSpec.describe "PrismScanner" do
       )
     end
 
+    it "keeps dots inside the source of dynamic parts with strict: false" do
+      controller_source = <<~'RUBY'
+        class EventsController < ApplicationController
+          def create
+            I18n.t("answers.#{rand(1..20)}")
+            t(".#{rand(1...3)}")
+          end
+        end
+      RUBY
+      occurrences = process_string(
+        "app/controllers/events_controller.rb",
+        controller_source,
+        strict: false
+      )
+      expect(occurrences.map(&:first)).to eq(["answers.\#{rand(1..20)}", "events.create.\#{rand(1...3)}"])
+    end
+
     it "does not read dynamic only: or except: of a before_action with strict: false" do
       controller_source = <<~RUBY
         class EventsController < ApplicationController
