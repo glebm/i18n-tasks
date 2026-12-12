@@ -97,7 +97,11 @@ search:
   ## - DefaultI18nSubjectMatcher
   ##     Matches ActionMailer's default_i18n_subject method
   ##
-  ## To implement your own, please see `I18n::Tasks::Scanners::AstMatchers::BaseMatcher`.
+  ## With `prism: "rails"`, the Prism scanner handles both of these on its own.
+  ##
+  ## To implement your own, see `I18n::Tasks::Scanners::PrismMatchers::BaseMatcher` (Prism scanner) or
+  ## `I18n::Tasks::Scanners::AstMatchers::BaseMatcher` (whitequark/parser scanner, deprecated).
+  ## See https://github.com/glebm/i18n-tasks/blob/main/doc/prism-extensions.md
   # ast_matchers:
   #   - 'I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher'
   #   - 'I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher'

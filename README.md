@@ -476,6 +476,21 @@ search:
   prism: "ruby"
 ```
 
+##### Custom translation methods and matchers
+
+Both scanners read `receiver_messages`, the calls that are translation calls. Receivers are constant names, or `nil` for calls without a receiver:
+
+```yaml
+search:
+  prism: "rails"
+  receiver_messages:
+    - [null, t]
+    - [I18n, t]
+    - [It, it]
+```
+
+The Prism scanner also runs the `ast_matchers` that subclass `I18n::Tasks::Scanners::PrismMatchers::BaseMatcher`. Matchers written for the whitequark/parser scanner are ignored with a warning, except for the built-in ones and subclasses of `MessageReceiversMatcher`. See [doc/prism-extensions.md](doc/prism-extensions.md).
+
 ##### Help us out with testing
 
 Please install the latest version of the gem and run `bundle exec i18n-tasks check-prism` which will parse everything with the whitequark/parser-based scanner and then everything with the Prism-scanner and try to compare the results.

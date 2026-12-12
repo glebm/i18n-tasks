@@ -8,6 +8,12 @@
 
 - Every command warns about locale files whose top-level key is not the locale they were read for, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for that locale, which used to happen silently.
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
+- Prism: Honours `search.receiver_messages`, which it used to ignore. [doc/prism-extensions.md](doc/prism-extensions.md)
+  - Receivers can now be written as constant names, e.g. `[[null, t], [I18n, t], ["::I18n", t], [It, it]]`, which also makes `receiver_messages` usable in YAML. Both scanners read this form, and the Parser `AST::Node` form keeps working.
+- Prism: Runs `search.ast_matchers` that subclass the new `I18n::Tasks::Scanners::PrismMatchers::BaseMatcher`, which receives a `Prism::CallNode` and returns keys that are resolved like `t` keys (relative keys, `scope:`, candidate keys). `PrismMatchers::RailsModelMatcher` ports `RailsModelMatcher`. [doc/prism-extensions.md](doc/prism-extensions.md)
+  - The built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` need no change: the Rails mode handles them, and in the Ruby mode `RailsModelMatcher` uses the Prism port.
+  - `MessageReceiversMatcher` subclasses that set their own receivers and message are read as `receiver_messages`.
+  - Logs a warning for each `ast_matchers` or `receiver_messages` entry the Prism scanner ignores, such as a matcher written for the whitequark/parser scanner, instead of ignoring it silently.
 
 ### Changed
 

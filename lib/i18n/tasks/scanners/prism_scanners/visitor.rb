@@ -4,12 +4,15 @@ require "prism/visitor"
 require_relative "nodes"
 require_relative "arguments"
 require_relative "model_hierarchy"
+require "i18n/tasks/scanners/receiver_messages"
 
 # Implementation of Prism::Visitor (https://ruby.github.io/prism/rb/Prism/Visitor.html)
 # It processes the parsed AST from Prism and creates a new AST with the nodes defined in prism_scanners/nodes.rb
 # It defines processing of arguments in a way that is needed for the translation calls.
 # The argument `rails` is used to determine if the scanner should handle Rails specific calls, such as
 # `before_action`, `human_attribute_name`, and `model_name.human`.
+# `receiver_messages` is a Hash of the receiver names (nil for no receiver) by method name of translation calls,
+# see ReceiverMessages.to_lookup. `matchers` are PrismMatchers::BaseMatcher instances.
 
 module I18n::Tasks::Scanners::PrismScanners
   class Visitor < Prism::Visitor # rubocop:disable Metrics/ClassLength
@@ -17,8 +20,14 @@ module I18n::Tasks::Scanners::PrismScanners
 
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
-    def initialize(rails: false, file_path: nil, model_hierarchy: nil)
+    DEFAULT_RECEIVER_MESSAGES = I18n::Tasks::Scanners::ReceiverMessages.to_lookup(
+      I18n::Tasks::Scanners::ReceiverMessages::DEFAULT
+    ).freeze
+
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil, receiver_messages: nil, matchers: [])
       @calls = []
+      @receiver_messages = receiver_messages || DEFAULT_RECEIVER_MESSAGES
+      @matchers = matchers
 
       @current_module = nil
       @current_class = nil
@@ -94,20 +103,17 @@ module I18n::Tasks::Scanners::PrismScanners
     def visit_call_node(node)
       handle_comments(node)
 
-      case node.name
-      when :private, :protected, :public
+      if %i[private protected public].include?(node.name)
         handle_visibility_call(node)
-      when :t, :t!, :translate, :translate!
-        # Do not process other receivers than I18n, e.g. Service.translate(:key),
-        # but still visit their arguments, e.g. Service.translate(t(".key")).
-        add_i18n_translation_call(node) if node.receiver.nil? || i18n_receiver?(node.receiver)
+      elsif translation_call?(node)
+        add_i18n_translation_call(node)
       else
         handled_call = handle_rails_call_node(node) { super } if @rails
 
         return if handled_call
 
+        handle_matchers(node)
         parent.add_call(node)
-
       end
 
       super
@@ -175,6 +181,37 @@ module I18n::Tasks::Scanners::PrismScanners
       Arguments.read(node)
     end
 
+    # Calls listed in `receiver_messages`, by default t/t!/translate/translate! without a receiver or on I18n.
+    # Calls with other receivers, e.g. Service.translate(:key), are not translation calls.
+    def translation_call?(node)
+      receivers = @receiver_messages[node.name]
+      return false unless receivers
+
+      receivers.include?(I18n::Tasks::Scanners::ReceiverMessages.prism_receiver_name(node.receiver))
+    end
+
+    def handle_matchers(node)
+      @matchers.each do |matcher|
+        messages = matcher.messages
+        next if messages && !messages.include?(node.name)
+
+        result = matcher.match(node)
+        # Not Array(result): a Match is a Struct, which Array() turns into its values.
+        (result.is_a?(Array) ? result : [result]).compact.each do |match|
+          parent.add_translation_call(
+            TranslationCall.new(
+              node: node,
+              key: match.key,
+              receiver: nil,
+              options: match.options || {},
+              candidate_keys: match.candidate_keys,
+              parent: parent
+            )
+          )
+        end
+      end
+    end
+
     def handle_comments(node)
       return if node.nil?
       return if node.comments.empty?
@@ -193,7 +230,7 @@ module I18n::Tasks::Scanners::PrismScanners
         parse_result = Prism.parse(string)
         next if parse_result.respond_to?(:errors) && parse_result.errors.any?
 
-        visitor = Visitor.new(rails: @rails)
+        visitor = Visitor.new(rails: @rails, receiver_messages: @receiver_messages, matchers: @matchers)
         parse_result.value.accept(visitor)
 
         # Process and remap the found translation calls to be for the found comment
@@ -210,17 +247,6 @@ module I18n::Tasks::Scanners::PrismScanners
 
       comment_offset = comment.location.start_offset
       node.body.find { |statement| statement.location.start_offset > comment_offset } || node.body.last || node
-    end
-
-    def i18n_receiver?(receiver)
-      case receiver.type
-      when :constant_read_node
-        receiver.name == :I18n
-      when :constant_path_node
-        receiver.parent.nil? && receiver.name == :I18n
-      else
-        false
-      end
     end
 
     # ---- Rails specific methods ----
