@@ -39,6 +39,7 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
     - [Conservative router](#conservative-router)
     - [Isolating router](#isolating-router)
     - [Key pattern syntax](#key-pattern-syntax)
+    - [YAML output](#yaml-output)
     - [Custom adapters](#custom-adapters)
     - [Rails credentials](#rails-credentials)
   - [Usage search](#usage-search)
@@ -411,6 +412,32 @@ car.contents.description_body ⮕ car.attributes.description.body
 truck.contents.name_body ⮕ truck.attributes.name.body
 truck.contents.description_body ⮕ truck.attributes.description.body
 ```
+
+#### YAML output
+
+YAML files are written with Psych. The options under `data.yaml.write` are passed to the Psych emitter,
+except `scalar_style`, which sets how string values are quoted:
+
+```yaml
+data:
+  yaml:
+    write:
+      # do not wrap lines at 80 characters
+      line_width: -1
+      # auto (default) | double_quoted | preserve
+      scalar_style: preserve
+```
+
+- `auto` (default): Psych picks a style for each value, so `normalize` and `add-missing` may switch a value
+  between single quotes, double quotes and no quotes.
+- `double_quoted`: every string value is double-quoted. A value with a newline is written as a `|` literal block.
+- `preserve`: a value that is already in the file keeps its style there (`'single'`, `"double"`, `|` or `>`).
+  Values that were not quoted in the file, and new values, are written as with `auto`, so a changed value
+  that now needs quotes gets them.
+
+Only string values are restyled: keys, symbols, numbers, booleans and `nil` are written as with `auto`.
+Psych may still pick another style where the requested one cannot hold a value, e.g. a block with trailing spaces.
+Before writing, i18n-tasks reads the YAML back; if it differs from the data, the file is written with Psych's plain output.
 
 #### Custom adapters
 
