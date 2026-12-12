@@ -12,6 +12,7 @@ require "i18n/tasks/command/commands/tree"
 require "i18n/tasks/command/commands/meta"
 require "i18n/tasks/command/commands/check_prism"
 require "i18n/tasks/command/commands/prune"
+require "i18n/tasks/command/commands/mcp"
 require "i18n/tasks/command/commander"
 
 module I18n::Tasks
@@ -27,6 +28,7 @@ module I18n::Tasks
     include Command::Commands::Meta
     include Command::Commands::CheckPrism
     include Command::Commands::Prune
+    include Command::Commands::Mcp
 
     require "highline/import"
   end

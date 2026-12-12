@@ -48,6 +48,7 @@ en:
         gem_path: show path to the gem
         health: is everything OK?
         irb: start REPL session within i18n-tasks context
+        mcp: start an MCP server, so that AI agents such as Claude Code can translate with i18n-tasks
         missing: show missing translations, optionally match a pattern
         mv: rename/merge the keys in locale data that match the given pattern
         normalize: 'normalize translation data: sort and move to the right files'

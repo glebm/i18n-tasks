@@ -43,7 +43,13 @@ module I18n
 
       def initialize(config_file: nil, **config)
         @config_override = config_file
+        @config_args = config
         self.config = config || {}
+      end
+
+      # @return [BaseTask] a new task with the same configuration, which reads the files again
+      def reload
+        self.class.new(config_file: @config_override, **(@config_args || {}))
       end
 
       def inspect

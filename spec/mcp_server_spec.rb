@@ -1,0 +1,260 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "i18n/tasks/mcp/server"
+
+RSpec.describe "MCP server" do
+  let(:config) { {base_locale: "en", locales: %w[en es ru]} }
+  let(:files) do
+    {
+      "config/i18n-tasks.yml" => config.to_yaml,
+      "config/locales/en.yml" => {"en" => {
+        "greeting" => "Hello, %{name}!",
+        "farewell" => "Goodbye",
+        "apples" => {"one" => "%{count} apple", "other" => "%{count} apples"},
+        "unused_thing" => "Nope"
+      }}.to_yaml,
+      "config/locales/es.yml" => {"es" => {"farewell" => "Adiós"}}.to_yaml,
+      "config/locales/ru.yml" => {"ru" => {"farewell" => "До свидания"}}.to_yaml,
+      "app/views/index.html.erb" => <<~ERB
+        <%= t "greeting", name: "x" %>
+        <%= t "farewell" %>
+        <%= t "apples", count: 2 %>
+        <%= t "welcome", default: "Welcome %{user}" %>
+      ERB
+    }
+  end
+  let(:server) { I18n::Tasks::MCP::Server.new(task_factory: -> { I18n::Tasks::BaseTask.new }) }
+
+  around do |ex|
+    TestCodebase.setup(files)
+    TestCodebase.in_test_app_dir { ex.call }
+    TestCodebase.teardown
+  end
+
+  def request(method, params = nil, id: 1)
+    message = {"jsonrpc" => "2.0", "id" => id, "method" => method}
+    message["params"] = params if params
+    JSON.parse(JSON.generate(server.handle(message)))
+  end
+
+  def call_tool(name, arguments = {})
+    result = request("tools/call", {"name" => name, "arguments" => arguments})["result"]
+    expect(result["isError"]).to be(false), result["content"].inspect
+    expect(JSON.parse(result["content"][0]["text"])).to eq(result["structuredContent"])
+    result["structuredContent"]
+  end
+
+  def tool_error(name, arguments = {})
+    result = request("tools/call", {"name" => name, "arguments" => arguments})["result"]
+    expect(result["isError"]).to be(true)
+    result["content"][0]["text"]
+  end
+
+  def locale_file(locale)
+    YAML.load_file("config/locales/#{locale}.yml")[locale]
+  end
+
+  describe "initialize" do
+    it "agrees on a protocol version the client asks for and lists the capabilities" do
+      result = request("initialize", {"protocolVersion" => "2025-06-18", "capabilities" => {}})["result"]
+      expect(result["protocolVersion"]).to eq("2025-06-18")
+      expect(result["capabilities"].keys).to contain_exactly("tools", "prompts")
+      expect(result["serverInfo"]).to include("name" => "i18n-tasks", "version" => I18n::Tasks::VERSION)
+      expect(result["instructions"]).to include("write_translations")
+    end
+
+    it "answers with its latest version when the client's is unknown" do
+      result = request("initialize", {"protocolVersion" => "1999-01-01"})["result"]
+      expect(result["protocolVersion"]).to eq(I18n::Tasks::MCP::Server::PROTOCOL_VERSIONS.first)
+    end
+  end
+
+  describe "JSON-RPC" do
+    it "does not answer notifications" do
+      expect(server.handle({"jsonrpc" => "2.0", "method" => "notifications/initialized"})).to be_nil
+    end
+
+    it "answers ping" do
+      expect(request("ping")).to eq("jsonrpc" => "2.0", "id" => 1, "result" => {})
+    end
+
+    it "reports unknown methods, unknown tools, invalid requests and invalid JSON" do
+      expect(request("resources/list")["error"]["code"]).to eq(-32_601)
+      expect(request("tools/call", {"name" => "nope"})["error"]["code"]).to eq(-32_602)
+      expect(server.handle({"id" => 3})[:error][:code]).to eq(-32_600)
+      expect(server.handle_line("{nope")[:error][:code]).to eq(-32_700)
+    end
+
+    it "lists the tools with their input schemas" do
+      tools = request("tools/list")["result"]["tools"]
+      expect(tools.map { |tool| tool["name"] }).to include("list_missing_translations", "write_translations")
+      expect(tools).to all(include("description", "inputSchema"))
+    end
+  end
+
+  describe "project_info" do
+    it "returns the locales and where the files are" do
+      expect(call_tool("project_info")).to include(
+        "base_locale" => "en",
+        "locales" => %w[en es ru],
+        "data" => {"read" => ["config/locales/%{locale}.yml"], "write" => ["config/locales/%{locale}.yml"]}
+      )
+    end
+  end
+
+  describe "list_missing_translations" do
+    it "lists the keys to translate with their source values and variables" do
+      items = call_tool("list_missing_translations", "locales" => ["es"])["items"]
+      expect(items).to include(
+        {"locale" => "es", "key" => "greeting", "type" => "diff", "source_locale" => "en",
+         "source_value" => "Hello, %{name}!", "interpolations" => ["%{name}"]},
+        {"locale" => "es", "key" => "apples.one", "type" => "diff", "source_locale" => "en",
+         "source_value" => "%{count} apple", "interpolations" => ["%{count}"]}
+      )
+      used = items.find { |item| item["key"] == "welcome" }
+      expect(used).to include("type" => "used", "default" => "Welcome %{user}", "interpolations" => ["%{user}"])
+      expect(used["usages"]).to eq([{"path" => "app/views/index.html.erb", "line_num" => 4,
+                                     "line" => '<%= t "welcome", default: "Welcome %{user}" %>'}])
+    end
+
+    it "filters by type and pattern, and pages" do
+      result = call_tool("list_missing_translations", "types" => ["diff"], "pattern" => "apples.*", "limit" => 3)
+      expect(result["total"]).to eq(4)
+      expect(result["items"].map { |item| [item["locale"], item["key"]] })
+        .to eq([%w[es apples.one], %w[es apples.other], %w[ru apples.one]])
+      expect(result["next_offset"]).to eq(3)
+
+      rest = call_tool("list_missing_translations", "types" => ["diff"], "pattern" => "apples.*", "offset" => 3)
+      expect(rest["items"].map { |item| item["key"] }).to eq(["apples.other"])
+      expect(rest).not_to have_key("next_offset")
+    end
+
+    it "lists the plural forms a language lacks" do
+      TestCodebase.setup("config/locales/ru.yml" => {"ru" => {"apples" => {"one" => "%{count} яблоко",
+                                                                           "other" => "%{count} яблока"}}}.to_yaml)
+      item = call_tool("list_missing_translations", "locales" => ["ru"], "types" => ["plural"])["items"]
+      expect(item.size).to eq(1)
+      item = item.first
+      expect(item).to include("key" => "apples", "type" => "plural", "missing_forms" => contain_exactly("few", "many"),
+        "base_forms" => {"one" => "%{count} apple", "other" => "%{count} apples"})
+    end
+
+    it "returns an error for unknown locales and types" do
+      expect(tool_error("list_missing_translations", "locales" => ["xx"])).to include("unknown locales: xx")
+      expect(tool_error("list_missing_translations", "types" => ["nope"])).to include("invalid types: nope")
+    end
+  end
+
+  describe "write_translations" do
+    it "writes the translations to the locale files" do
+      result = call_tool("write_translations", "locale" => "es", "translations" => {
+        "greeting" => "¡Hola, %{name}!",
+        "welcome" => "Bienvenido %{user}",
+        "apples" => {"one" => "%{count} manzana", "other" => "%{count} manzanas"}
+      })
+      expect(result).to eq("locale" => "es", "written" => 4, "overwritten" => [], "rejected" => [], "warnings" => [])
+      expect(locale_file("es")).to eq(
+        "farewell" => "Adiós",
+        "greeting" => "¡Hola, %{name}!",
+        "welcome" => "Bienvenido %{user}",
+        "apples" => {"one" => "%{count} manzana", "other" => "%{count} manzanas"}
+      )
+      expect(call_tool("list_missing_translations", "locales" => ["es"])["items"].map { |item| item["key"] })
+        .to eq(["unused_thing"])
+    end
+
+    it "rejects translations with other interpolation variables than the base value" do
+      result = call_tool("write_translations", "locale" => "es",
+        "translations" => {"greeting" => "¡Hola, %{nombre}!", "farewell" => "Hasta luego"})
+      expect(result["written"]).to eq(1)
+      expect(result["overwritten"]).to eq(["farewell"])
+      expect(result["rejected"]).to eq([{"key" => "greeting", "reason" => "the interpolation variables differ from the base locale's",
+                                         "expected" => ["%{name}"], "actual" => ["%{nombre}"], "base_value" => "Hello, %{name}!"}])
+      expect(locale_file("es")).to eq("farewell" => "Hasta luego")
+    end
+
+    it "warns about plural forms whose variables do not fit the base locale" do
+      result = call_tool("write_translations", "locale" => "ru", "translations" => {
+        "apples" => {"one" => "%{count} яблоко", "few" => "%{count} яблока", "many" => "яблок", "other" => "%{count} яблока"}
+      })
+      expect(result["written"]).to eq(4)
+      expect(result["warnings"].map { |warning| warning["key"] }).to eq(["apples.many"])
+      expect(result["warnings"][0]["base_value"]).to eq("one" => "%{count} apple", "other" => "%{count} apples")
+    end
+
+    it "returns an error for an unknown locale, and rejects values that are not strings" do
+      expect(tool_error("write_translations", "locale" => "xx", "translations" => {})).to include("unknown locale")
+      result = call_tool("write_translations", "locale" => "es", "translations" => {"farewell" => 1})
+      expect(result["rejected"].map { |r| r["key"] }).to eq(["farewell"])
+    end
+  end
+
+  describe "get_translations" do
+    it "returns the values of keys by locale" do
+      result = call_tool("get_translations", "keys" => ["farewell"], "pattern" => "greet*", "locales" => %w[en es])
+      expect(result["translations"]).to eq([
+        {"key" => "farewell", "values" => {"en" => "Goodbye", "es" => "Adiós"}},
+        {"key" => "greeting", "values" => {"en" => "Hello, %{name}!", "es" => nil}}
+      ])
+    end
+  end
+
+  describe "find_key_usages, list_unused_keys, check_interpolations and normalize" do
+    it "returns where keys are used" do
+      keys = call_tool("find_key_usages", "pattern" => "farewell")["keys"]
+      expect(keys).to eq([{"key" => "farewell", "usages" => [
+        {"path" => "app/views/index.html.erb", "line_num" => 2, "line" => '<%= t "farewell" %>'}
+      ]}])
+    end
+
+    it "returns the unused keys" do
+      expect(call_tool("list_unused_keys", "locales" => ["en"])["items"])
+        .to eq([{"locale" => "en", "key" => "unused_thing", "value" => "Nope"}])
+    end
+
+    it "returns the inconsistent interpolations" do
+      TestCodebase.setup("config/locales/es.yml" => {"es" => {"greeting" => "¡Hola, %{nombre}!"}}.to_yaml)
+      expect(call_tool("check_interpolations")["items"]).to eq([
+        {"locale" => "es", "key" => "greeting", "value" => "¡Hola, %{nombre}!", "base_value" => "Hello, %{name}!"}
+      ])
+    end
+
+    it "normalizes the locale files" do
+      TestCodebase.setup("config/locales/es.yml" => "es:\n  b: B\n  a: A\n")
+      expect(call_tool("normalize", "locales" => ["es"])).to eq("normalized" => ["es"])
+      expect(File.read("config/locales/es.yml")).to eq("---\nes:\n  a: A\n  b: B\n")
+    end
+  end
+
+  describe "prompts" do
+    it "offers a prompt to translate the missing keys" do
+      expect(request("prompts/list")["result"]["prompts"].map { |prompt| prompt["name"] }).to eq(["translate_missing"])
+      text = request("prompts/get", {"name" => "translate_missing", "arguments" => {"locales" => "es ru"}})
+        .dig("result", "messages", 0, "content", "text")
+      expect(text).to include("for the locales es, ru", '{"locales":["es","ru"]}', "write_translations")
+    end
+  end
+
+  describe "the mcp command" do
+    it "serves requests from stdin until it closes, writing only JSON-RPC to stdout" do
+      input = [
+        {jsonrpc: "2.0", id: 1, method: "initialize", params: {protocolVersion: "2025-06-18"}},
+        {jsonrpc: "2.0", method: "notifications/initialized"},
+        {jsonrpc: "2.0", id: 2, method: "tools/call", params: {name: "write_translations",
+                                                               arguments: {locale: "ru", translations: {greeting: "Привет, %{name}!"}}}}
+      ].map { |message| "#{JSON.generate(message)}\n" }.join
+      stdin = $stdin
+      begin
+        $stdin = StringIO.new(input.b)
+        out = TestCodebase.run_cmd("mcp")
+      ensure
+        $stdin = stdin
+      end
+      responses = out.lines.map { |line| JSON.parse(line) }
+      expect(responses.map { |response| response["id"] }).to eq([1, 2])
+      expect(responses[1].dig("result", "structuredContent", "written")).to eq(1)
+      expect(locale_file("ru")).to include("greeting" => "Привет, %{name}!")
+    end
+  end
+end
