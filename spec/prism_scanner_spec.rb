@@ -584,6 +584,273 @@ RSpec.describe "PrismScanner" do
       expect(occurrence.line_num).to eq(9)
       expect(occurrence.line).to eq("    human_attribute_name(:category) || self.class.human_attribute_name(:category)")
     end
+
+    it "includes parent model keys as candidates for STI models" do
+      source = <<~RUBY
+        class BaseRecord < ApplicationRecord
+          self.abstract_class = true
+        end
+
+        class Location < BaseRecord
+        end
+
+        class Datacenter < Location
+          def labels
+            [
+              human_attribute_name(:identifier),
+              human_attribute_name("status.active"),
+              model_name.human(count: 1)
+            ]
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/models/datacenter.rb", source)
+      candidates_by_key = occurrences.to_h { |key, occ| [key, occ.candidate_keys] }
+
+      expect(candidates_by_key["activerecord.attributes.datacenter.identifier"]).to eq(
+        %w[
+          activerecord.attributes.datacenter.identifier
+          activerecord.attributes.location.identifier
+          attributes.identifier
+        ]
+      )
+      expect(candidates_by_key["activerecord.attributes.datacenter/status.active"]).to eq(
+        %w[
+          activerecord.attributes.datacenter/status.active
+          activerecord.attributes.location/status.active
+          activerecord.attributes.status.active
+          attributes.status.active
+          attributes.active
+        ]
+      )
+      expect(candidates_by_key["activerecord.models.datacenter.one"]).to eq(
+        %w[
+          activerecord.models.datacenter.one
+          activerecord.models.datacenter
+          activerecord.models.location.one
+          activerecord.models.location
+        ]
+      )
+    end
+
+    it "handles cyclic class inheritance without looping" do
+      source = <<~RUBY
+        class Alpha < Beta
+          def label
+            human_attribute_name(:name)
+          end
+        end
+
+        class Beta < Alpha
+        end
+      RUBY
+
+      occurrences = process_string("app/models/cycle.rb", source)
+      expect(occurrences.first.last.candidate_keys).to eq(
+        %w[
+          activerecord.attributes.alpha.name
+          activerecord.attributes.beta.name
+          attributes.name
+        ]
+      )
+    end
+
+    it "follows concrete namespaced parents that shadow framework base class names" do
+      source = <<~RUBY
+        module Billing
+          class ApplicationRecord < ::ApplicationRecord
+          end
+
+          class Invoice < ApplicationRecord
+            def label
+              human_attribute_name(:total)
+            end
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/models/billing/invoice.rb", source)
+      expect(occurrences.first.last.candidate_keys).to eq(
+        %w[
+          activerecord.attributes.billing/invoice.total
+          activerecord.attributes.billing/application_record.total
+          attributes.total
+        ]
+      )
+    end
+
+    it "stops inheritance lookup at self.primary_abstract_class and self.abstract_class!" do
+      source = <<~RUBY
+        class PrimaryBase < ApplicationRecord
+          self.primary_abstract_class
+        end
+
+        class Location < PrimaryBase
+          def label
+            human_attribute_name(:identifier)
+          end
+        end
+
+        class SecondaryBase < ApplicationRecord
+          self.abstract_class!
+        end
+
+        class Rack < SecondaryBase
+          def label
+            human_attribute_name(:code)
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/models/abstract_bases.rb", source)
+      candidates_by_key = occurrences.to_h { |key, occ| [key, occ.candidate_keys] }
+
+      expect(candidates_by_key["activerecord.attributes.location.identifier"]).to eq(
+        %w[
+          activerecord.attributes.location.identifier
+          attributes.identifier
+        ]
+      )
+      expect(candidates_by_key["activerecord.attributes.rack.code"]).to eq(
+        %w[
+          activerecord.attributes.rack.code
+          attributes.code
+        ]
+      )
+    end
+
+    it "resolves superclasses using Ruby lexical nesting for compact module syntax" do
+      source = <<~RUBY
+        class Location < ApplicationRecord
+        end
+
+        module Infra
+          class Location < ::ApplicationRecord
+          end
+        end
+
+        module Infra::Storage
+          class CompactDatacenter < Location
+          end
+        end
+
+        module Infra
+          module Storage
+            class NestedDatacenter < Location
+            end
+          end
+        end
+
+        Infra::Storage::CompactDatacenter.human_attribute_name(:identifier)
+        Infra::Storage::NestedDatacenter.human_attribute_name(:identifier)
+      RUBY
+
+      occurrences = process_string("app/models/infra/storage/datacenters.rb", source)
+      candidates_by_key = occurrences.to_h { |key, occ| [key, occ.candidate_keys] }
+
+      expect(candidates_by_key["activerecord.attributes.infra/storage/compact_datacenter.identifier"]).to eq(
+        %w[
+          activerecord.attributes.infra/storage/compact_datacenter.identifier
+          activerecord.attributes.location.identifier
+          attributes.identifier
+        ]
+      )
+      expect(candidates_by_key["activerecord.attributes.infra/storage/nested_datacenter.identifier"]).to eq(
+        %w[
+          activerecord.attributes.infra/storage/nested_datacenter.identifier
+          activerecord.attributes.infra/location.identifier
+          attributes.identifier
+        ]
+      )
+    end
+
+    it "formats multi-dot human_attribute_name keys and Rails generic fallbacks" do
+      source = <<~RUBY
+        class Location < ApplicationRecord
+        end
+
+        class Datacenter < Location
+          def label
+            human_attribute_name("details.status.active")
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/models/datacenter.rb", source)
+      expect(occurrences.first.last.candidate_keys).to eq(
+        %w[
+          activerecord.attributes.datacenter/details/status.active
+          activerecord.attributes.location/details/status.active
+          activerecord.attributes.details/status.active
+          attributes.details/status.active
+          attributes.active
+        ]
+      )
+    end
+
+    it "resolves unqualified model receivers within lexical namespaces while keeping :: anchored" do
+      source = <<~RUBY
+        class TopLocation < ApplicationRecord
+        end
+
+        class Datacenter < TopLocation
+        end
+
+        module Infra
+          class Location < ::ApplicationRecord
+          end
+
+          class Datacenter < Location
+          end
+
+          class Presenter
+            def labels
+              [
+                Datacenter.human_attribute_name(:identifier),
+                Datacenter.model_name.human(count: 1),
+                ::Datacenter.human_attribute_name(:identifier),
+                ::Datacenter.model_name.human(count: 1)
+              ]
+            end
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/models/infra/presenter.rb", source)
+      candidates_by_key = occurrences.to_h { |key, occ| [key, occ.candidate_keys] }
+
+      expect(candidates_by_key["activerecord.attributes.infra/datacenter.identifier"]).to eq(
+        %w[
+          activerecord.attributes.infra/datacenter.identifier
+          activerecord.attributes.infra/location.identifier
+          attributes.identifier
+        ]
+      )
+      expect(candidates_by_key["activerecord.models.infra/datacenter.one"]).to eq(
+        %w[
+          activerecord.models.infra/datacenter.one
+          activerecord.models.infra/datacenter
+          activerecord.models.infra/location.one
+          activerecord.models.infra/location
+        ]
+      )
+      expect(candidates_by_key["activerecord.attributes.datacenter.identifier"]).to eq(
+        %w[
+          activerecord.attributes.datacenter.identifier
+          activerecord.attributes.top_location.identifier
+          attributes.identifier
+        ]
+      )
+      expect(candidates_by_key["activerecord.models.datacenter.one"]).to eq(
+        %w[
+          activerecord.models.datacenter.one
+          activerecord.models.datacenter
+          activerecord.models.top_location.one
+          activerecord.models.top_location
+        ]
+      )
+    end
   end
 
   describe "mailers" do

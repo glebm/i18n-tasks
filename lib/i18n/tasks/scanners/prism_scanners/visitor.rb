@@ -3,6 +3,7 @@
 require "prism/visitor"
 require_relative "nodes"
 require_relative "arguments_visitor"
+require_relative "model_hierarchy"
 
 # Implementation of Prism::Visitor (https://ruby.github.io/prism/rb/Prism/Visitor.html)
 # It processes the parsed AST from Prism and creates a new AST with the nodes defined in prism_scanners/nodes.rb
@@ -16,7 +17,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
-    def initialize(rails: false, file_path: nil)
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil)
       @calls = []
 
       @current_module = nil
@@ -26,6 +27,8 @@ module I18n::Tasks::Scanners::PrismScanners
       @processed_magic_comment_ids = []
 
       @rails = rails
+      @model_hierarchy = model_hierarchy
+      @lexical_scopes = []
 
       # Needs to have () because the Prism::Visitor has no arguments
       super()
@@ -43,7 +46,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
       handle_comments(node)
 
-      super
+      with_lexical_scope(node.constant_path) { super }
     ensure
       @current_module = previous_module
     end
@@ -66,7 +69,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
       handle_comments(node)
 
-      super
+      with_lexical_scope(node.constant_path) { super }
     ensure
       @current_class = previous_class
     end
@@ -310,13 +313,10 @@ module I18n::Tasks::Scanners::PrismScanners
     def rails_handle_model_name(node)
       _args, kwargs = process_arguments(node)
 
-      # We need to check for `node.receiver` since node is the `human` call
       model_name = if current_class.present? && rails_model_method_called_on_current_class?(node.receiver)
         current_class.path.flatten.map!(&:underscore).join("/")
-      elsif node.receiver&.receiver&.type == :constant_read_node
-        node.receiver&.receiver&.name&.to_s&.underscore
-      elsif node.receiver&.receiver.is_a?(Prism::ConstantPathNode)
-        node.receiver.receiver.full_name.gsub(/^::/, "").gsub("::", "/").underscore
+      else
+        resolve_receiver_model_key(node.receiver&.receiver)
       end
 
       return if model_name.nil?
@@ -331,14 +331,19 @@ module I18n::Tasks::Scanners::PrismScanners
         "other"
       end
 
+      all_keys = model_lookup_keys(model_name).flat_map do |key_part|
+        [
+          [:activerecord, :models, key_part, count_key].join("."),
+          [:activerecord, :models, key_part].join(".")
+        ]
+      end
+
       parent.add_translation_call(
         TranslationCall.new(
           node: node,
           receiver: nil,
-          key: [:activerecord, :models, model_name, count_key].join("."),
-          candidate_keys: [
-            [:activerecord, :models, model_name].join(".")
-          ],
+          key: all_keys.first,
+          candidate_keys: all_keys[1..],
           parent: parent,
           options: kwargs
         )
@@ -364,47 +369,87 @@ module I18n::Tasks::Scanners::PrismScanners
       attribute_name = array_args.first
       return unless attribute_name.is_a?(String)
 
-      # Convert dots to slashes to match Rails' human_attribute_name behavior
-      # Rails converts "status.active" in Product.human_attribute_name("status.active")
-      # to look for activerecord.attributes.product/status.active
-      # When attribute contains a dot, use slash separator between model and attribute
-      separator = attribute_name.include?(".") ? "/" : "."
-
-      # Handle if called on `self.class` or if the current_class has `model_name.i18n_key`
-      key = if current_class.present? && rails_model_method_called_on_current_class?(node)
-        [
-          :activerecord,
-          :attributes,
-          current_class.path.flatten.map!(&:underscore).join("/")
-        ].join(".") + separator + attribute_name
-      elsif node.receiver.is_a?(Prism::ConstantReadNode) || node.receiver.is_a?(Prism::ConstantPathNode)
-        # For namespaced models (Foo::Bar), Rails uses "/" as separator in i18n keys
-        # (e.g. activerecord.attributes.foo/bar.name). ConstantPathNode#full_name
-        # returns "Foo::Bar"; replace "::" with "/" to match that convention.
-        model_key = if node.receiver.is_a?(Prism::ConstantPathNode)
-          node.receiver.full_name.gsub(/^::/, "").gsub("::", "/").underscore
-        else
-          node.receiver.name.to_s.underscore
-        end
-        [
-          :activerecord,
-          :attributes,
-          model_key
-        ].join(".") + separator + attribute_name
+      model_key = if current_class.present? && rails_model_method_called_on_current_class?(node)
+        current_class.path.flatten.map!(&:underscore).join("/")
       else
-        return
+        resolve_receiver_model_key(node.receiver)
       end
+      return if model_key.nil?
+
+      attribute_keys = human_attribute_name_keys(model_key, attribute_name)
 
       parent.add_translation_call(
         TranslationCall.new(
           node: node,
-          key: key,
-          candidate_keys: attribute_name.include?(".") ? [] : Array([:attributes, attribute_name].join(".")),
+          key: attribute_keys.first,
+          candidate_keys: attribute_keys[1..],
           receiver: nil,
           parent: parent,
           options: {}
         )
       )
+    end
+
+    def human_attribute_name_keys(model_key, attribute_name)
+      lookup_keys = model_lookup_keys(model_key)
+
+      if attribute_name.include?(".")
+        namespace, _, attribute = attribute_name.rpartition(".")
+        namespace = namespace.tr(".", "/")
+        if attribute.present?
+          attr_key = "#{namespace}.#{attribute}"
+          separator = "/"
+        else
+          attr_key = namespace
+          separator = "."
+        end
+
+        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}#{separator}#{attr_key}" }
+        keys << "activerecord.attributes.#{attr_key}"
+        keys << "attributes.#{attr_key}"
+        keys << "attributes.#{attribute}" if attribute.present?
+      else
+        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}.#{attribute_name}" }
+        keys << "attributes.#{attribute_name}"
+      end
+      keys
+    end
+
+    def with_lexical_scope(constant_path)
+      extracted = ModelHierarchy.extract_constant(constant_path)
+      return yield unless extracted
+
+      @lexical_scopes.push(ModelHierarchy.qualify_constant(extracted[0], scopes: @lexical_scopes, anchored: extracted[1]))
+      begin
+        yield
+      ensure
+        @lexical_scopes.pop
+      end
+    end
+
+    def resolve_receiver_model_key(receiver_node)
+      extracted = ModelHierarchy.extract_constant(receiver_node)
+      return nil unless extracted
+
+      parts, anchored = extracted
+      key = parts.join("/")
+      hierarchy = resolved_model_hierarchy
+      return key unless hierarchy
+
+      hierarchy.resolve_constant(key, scopes: @lexical_scopes, anchored: anchored)
+    end
+
+    def model_lookup_keys(model_key)
+      hierarchy = resolved_model_hierarchy
+      return [model_key] unless hierarchy
+
+      [model_key, *hierarchy.ancestors_for(model_key)]
+    end
+
+    def resolved_model_hierarchy
+      return @resolved_model_hierarchy if defined?(@resolved_model_hierarchy)
+
+      @resolved_model_hierarchy = @model_hierarchy.respond_to?(:call) ? @model_hierarchy.call : @model_hierarchy
     end
   end
 end
