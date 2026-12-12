@@ -128,7 +128,6 @@ module I18n::Tasks::Data::Tree
         remove! child if child
         append! node
       end
-      dirty!
       node
     end
 
@@ -213,7 +212,6 @@ module I18n::Tasks::Data::Tree
         end
       else
         @list << (key_to_node[node.key] = node.derive(parent: parent))
-        dirty!
       end
     end
 

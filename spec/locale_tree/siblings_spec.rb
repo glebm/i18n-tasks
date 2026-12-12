@@ -127,6 +127,31 @@ RSpec.describe "Tree siblings / forest" do
       )
     end
 
+    describe "#to_hash after the tree changes" do
+      let(:tree) { build_tree("en" => {"a" => {"b" => "x"}}).tap(&:to_hash) }
+
+      it "reflects a changed leaf value" do
+        tree["en.a.b"].value = "y"
+        expect(tree.to_hash).to eq("en" => {"a" => {"b" => "y"}})
+        expect(tree["en"].to_hash).to eq("en" => {"a" => {"b" => "y"}})
+      end
+
+      it "reflects a child added below the root" do
+        tree["en.a"].children.set("c", new_node(key: "c", value: "z"))
+        expect(tree.to_hash).to eq("en" => {"a" => {"b" => "x", "c" => "z"}})
+      end
+
+      it "reflects a child removed below the root" do
+        tree["en.a"].children.remove!(tree["en.a.b"])
+        expect(tree.to_hash).to eq("en" => {"a" => {}})
+      end
+
+      it "is not affected by a caller mutating a returned hash" do
+        tree.to_hash["en"]["a"]["b"] = "mutated"
+        expect(tree.to_hash).to eq("en" => {"a" => {"b" => "x"}})
+      end
+    end
+
     it "#set get" do
       t = build_tree(a: {x: 1})
       node = new_node(key: "d", value: "e")

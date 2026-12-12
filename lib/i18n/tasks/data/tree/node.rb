@@ -148,16 +148,15 @@ module I18n::Tasks::Data::Tree
       parent&.children || Siblings.new(nodes: [self])
     end
 
+    # Not cached: values and children are mutable, and the result is handed to callers that may mutate it.
     def to_hash(sort = false)
-      (@hash ||= {})[sort] ||= begin
-        children_hash = children ? children.to_hash(sort) : {}
-        if key.nil?
-          children_hash
-        elsif leaf?
-          {key => value}
-        else
-          {key => children_hash}
-        end
+      children_hash = children ? children.to_hash(sort) : {}
+      if key.nil?
+        children_hash
+      elsif leaf?
+        {key => value}
+      else
+        {key => children_hash}
       end
     end
 
@@ -186,7 +185,6 @@ module I18n::Tasks::Data::Tree
     protected
 
     def dirty!
-      @hash = nil
       @full_key = nil
     end
 
