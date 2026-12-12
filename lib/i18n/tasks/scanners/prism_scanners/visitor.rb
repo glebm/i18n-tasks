@@ -101,6 +101,8 @@ module I18n::Tasks::Scanners::PrismScanners
         # Do not process other receivers than I18n, e.g. Service.translate(:key),
         # but still visit their arguments, e.g. Service.translate(t(".key")).
         add_i18n_translation_call(node) if node.receiver.nil? || i18n_receiver?(node.receiver)
+      when :l, :localize
+        add_i18n_localize_call(node) if node.receiver.nil? || i18n_receiver?(node.receiver)
       else
         handled_call = handle_rails_call_node(node) { super } if @rails
 
@@ -150,6 +152,43 @@ module I18n::Tasks::Scanners::PrismScanners
           parent: parent
         )
       )
+    end
+
+    # `l(time)` and `l(date, format: :short)` look up `time.formats.<format>` or `date.formats.<format>`
+    # (`default` without a format), depending on the object. The object's type is not known, so both are
+    # candidates. Rails provides `default`, `short` and `long`, so the keys are never reported as missing.
+    def add_i18n_localize_call(node)
+      args, _kwargs = process_arguments(node)
+      return unless args.size == 1
+
+      format = localize_format(node)
+      return unless format
+
+      parent.add_translation_call(
+        TranslationCall.new(
+          node: node,
+          key: "time.formats.#{format}",
+          candidate_keys: ["date.formats.#{format}"],
+          receiver: nil,
+          parent: parent,
+          options: {},
+          optional: true
+        )
+      )
+    end
+
+    # The format symbol of a `localize` call, `default` without one, or nil for a format string or a variable.
+    def localize_format(node)
+      elements = node.arguments.arguments.grep(Prism::KeywordHashNode).first&.elements || []
+      # `**options` may hold a format.
+      return nil if elements.any?(Prism::AssocSplatNode)
+
+      format = elements.find do |element|
+        element.is_a?(Prism::AssocNode) && element.key.is_a?(Prism::SymbolNode) && element.key.value == "format"
+      end
+      return "default" unless format
+
+      format.value.value if format.value.is_a?(Prism::SymbolNode)
     end
 
     # Only calls directly in a class body, e.g. not in a method or a nested module.

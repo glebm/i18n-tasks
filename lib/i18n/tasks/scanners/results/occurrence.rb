@@ -31,6 +31,12 @@ module I18n::Tasks
         # @return [Array<String>, nil] candidate keys that may be used at runtime
         attr_reader :candidate_keys
 
+        # @return [Boolean] whether the key may be left undefined, e.g. a date format that Rails itself provides.
+        #   Such an occurrence marks its existing keys as used but is never reported as missing.
+        def optional?
+          @optional
+        end
+
         # @param path        [String]
         # @param pos         [Integer]
         # @param line_num    [Integer]
@@ -38,8 +44,10 @@ module I18n::Tasks
         # @param line        [String]
         # @param raw_key     [String, nil]
         # @param default_arg [String, nil]
+        # @param optional [Boolean]
         # rubocop:disable Metrics/ParameterLists
-        def initialize(path:, pos:, line_num:, line_pos:, line:, raw_key: nil, default_arg: nil, candidate_keys: nil)
+        def initialize(path:, pos:, line_num:, line_pos:, line:, raw_key: nil, default_arg: nil, candidate_keys: nil,
+          optional: false)
           @path = path
           @pos = pos
           @line_num = line_num
@@ -48,16 +56,18 @@ module I18n::Tasks
           @raw_key = raw_key
           @default_arg = default_arg
           @candidate_keys = candidate_keys
+          @optional = optional
         end
         # rubocop:enable Metrics/ParameterLists
 
         def inspect
-          "Occurrence(#{@path}:#{@line_num}, line_pos: #{@line_pos}, pos: #{@pos}, raw_key: #{@raw_key}, candidate_keys: #{@candidate_keys}, default_arg: #{@default_arg}, line: #{@line})" # rubocop:disable Layout/LineLength
+          "Occurrence(#{@path}:#{@line_num}, line_pos: #{@line_pos}, pos: #{@pos}, raw_key: #{@raw_key}, candidate_keys: #{@candidate_keys}, optional: #{@optional}, default_arg: #{@default_arg}, line: #{@line})" # rubocop:disable Layout/LineLength
         end
 
         def ==(other)
           other.path == @path && other.pos == @pos && other.line_num == @line_num && other.line == @line &&
-            other.raw_key == @raw_key && other.default_arg == @default_arg && other.candidate_keys == @candidate_keys
+            other.raw_key == @raw_key && other.default_arg == @default_arg && other.candidate_keys == @candidate_keys &&
+            other.optional? == @optional
         end
 
         def eql?(other)
@@ -65,7 +75,7 @@ module I18n::Tasks
         end
 
         def hash
-          [@path, @pos, @line_num, @line_pos, @line, @default_arg, @candidate_keys].hash
+          [@path, @pos, @line_num, @line_pos, @line, @default_arg, @candidate_keys, @optional].hash
         end
 
         # @param raw_key [String]

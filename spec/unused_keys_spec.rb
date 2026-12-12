@@ -280,6 +280,48 @@ RSpec.describe "Unused keys" do
     end
   end
 
+  describe "issue #481: date and time formats used by localize with Prism scanner" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          base_locale: "en",
+          locales: %w[en de],
+          search: {paths: %w[app/], prism: "rails"}
+        }.to_yaml,
+        "app/views/events/show.html.erb" => <<~ERB,
+          <%= l(@event.starts_at) %>
+          <%= I18n.l(@event.day, format: :short) %>
+          <%= l(@event.starts_at, format: "%Y") %>
+          <%= l(@event.starts_at, format: @format) %>
+        ERB
+        "config/locales/en.yml" => {
+          "en" => {
+            "date" => {"formats" => {"default" => "%Y-%m-%d", "short" => "%b %d", "long" => "%B %d, %Y"}},
+            "time" => {"formats" => {"default" => "%Y-%m-%d %H:%M"}}
+          }
+        }.to_yaml,
+        "config/locales/de.yml" => {"de" => {"date" => {"formats" => {"default" => "%d.%m.%Y"}}}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "marks the formats of both types as used" do
+      expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.date.formats.long")
+    end
+
+    it "does not report the formats as missing, since Rails provides them" do
+      expect(task.missing_keys(types: [:used]).key_names(root: true)).to be_empty
+    end
+
+    it "finds the keys" do
+      occurrences = task.used_tree.leaves.to_h { |leaf| [leaf.full_key(root: false), leaf.data[:occurrences].first] }
+      expect(occurrences.keys).to contain_exactly("time.formats.default", "time.formats.short")
+      expect(occurrences["time.formats.short"].candidate_keys).to eq(%w[time.formats.short date.formats.short])
+      expect(occurrences["time.formats.short"]).to be_optional
+    end
+  end
+
   describe "candidate key resolution edge cases" do
     it "only selects keys for each locale when data.read paths lack %{locale}" do
       TestCodebase.setup(

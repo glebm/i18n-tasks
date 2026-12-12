@@ -450,6 +450,7 @@ The default scanner, used when `search.prism` is not set, is based on whitequark
 - `rails` mode parses Rails code and handles context such as controllers, before_actions, model translations and more.
 - `ruby` mode parses Ruby code only, and works similar to the existing whitequark/parser-implementation.
 - The parser is used for both ruby and ERB files.
+- `l(time)` and `I18n.l(date, format: :short)` mark `time.formats.<format>` and `date.formats.<format>` as used, with `default` when no format is given. They are not reported as missing: Rails provides `default`, `short` and `long`.
 
 ##### `rails` mode
 

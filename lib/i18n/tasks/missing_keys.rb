@@ -161,6 +161,8 @@ module I18n::Tasks
         # An occurrence may carry candidate keys (for relative lookups). If any
         # candidate key exists in the locale, the usage is considered present.
         occurrences_all_missing = occurrences.all? do |occ|
+          next false if occ.respond_to?(:optional?) && occ.optional?
+
           candidates = if occ.respond_to?(:candidate_keys) && occ.candidate_keys.present?
             occ.candidate_keys
           else

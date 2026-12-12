@@ -67,6 +67,17 @@ module I18n
             candidates = occ.respond_to?(:candidate_keys) ? occ.candidate_keys : nil
             next if candidates.nil? || candidates.size <= 1
 
+            if occ.respond_to?(:optional?) && occ.optional?
+              # Every existing candidate may be used, e.g. both `time.formats.default` and `date.formats.default`.
+              candidates.each do |candidate|
+                next unless candidate_key_value?(candidate, locale, root)
+
+                extra ||= base_used_key_names.dup
+                add_resolved_key_and_references!(extra, candidate, locale, root)
+              end
+              next
+            end
+
             resolved = candidates.find { |candidate| candidate_key_value?(candidate, locale, root) || external_key?(candidate, locale) }
             next unless resolved && candidate_key_value?(resolved, locale, root)
 

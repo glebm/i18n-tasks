@@ -89,8 +89,9 @@ module I18n::Tasks::Scanners::PrismScanners
     class ScopeError < StandardError; end
     attr_reader(:node, :key, :receiver, :options, :parent)
 
-    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil)
+    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, optional: false)
       @node = node
+      @optional = optional
       @key = key
       @receiver = receiver
       @options = options
@@ -127,7 +128,8 @@ module I18n::Tasks::Scanners::PrismScanners
         line_pos: line.byteslice(0, location.start_column).length,
         line_num: location.start_line,
         raw_key: key,
-        candidate_keys: keys
+        candidate_keys: keys,
+        optional: @optional
       )
 
       [keys.first, occurrence]
@@ -163,6 +165,7 @@ module I18n::Tasks::Scanners::PrismScanners
         options: @options,
         parent: @parent,
         candidate_keys: @candidate_keys,
+        optional: @optional,
         **changes
       )
     end
