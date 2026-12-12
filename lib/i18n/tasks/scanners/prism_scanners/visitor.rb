@@ -4,6 +4,7 @@ require "prism/visitor"
 require_relative "nodes"
 require_relative "arguments"
 require_relative "model_hierarchy"
+require_relative "local_literals"
 
 # Implementation of Prism::Visitor (https://ruby.github.io/prism/rb/Prism/Visitor.html)
 # It processes the parsed AST from Prism and creates a new AST with the nodes defined in prism_scanners/nodes.rb
@@ -29,6 +30,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @rails = rails
       @model_hierarchy = model_hierarchy
       @lexical_scopes = []
+      @local_literals = {}
 
       # Needs to have () because the Prism::Visitor has no arguments
       super()
@@ -77,6 +79,8 @@ module I18n::Tasks::Scanners::PrismScanners
     def visit_def_node(node)
       handle_comments(node)
       previous_method = @current_method
+      previous_local_literals = @local_literals
+      @local_literals = LocalLiterals.for(node)
       parent = @current_class || @current_module || @root
       @current_method = parent.add_child(
         ParsedMethod.new(
@@ -89,6 +93,7 @@ module I18n::Tasks::Scanners::PrismScanners
       super
     ensure
       @current_method = previous_method
+      @local_literals = previous_local_literals
     end
 
     def visit_call_node(node)
@@ -172,7 +177,7 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def process_arguments(node)
-      Arguments.read(node)
+      Arguments.read(node, locals: @local_literals)
     end
 
     def handle_comments(node)

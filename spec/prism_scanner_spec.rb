@@ -1350,6 +1350,80 @@ RSpec.describe "PrismScanner" do
     end
   end
 
+  describe "local variables assigned a literal" do
+    it "resolves a scope or key held in a local variable" do
+      source = <<~RUBY
+        class StyleGuide
+          def build
+            scope = [:simple_form, :wrong_answers, :style_guide]
+            key = "question_3"
+            Records::StyleGuide.new(
+              question_1: t(:question_1, scope: scope),
+              question_2: t(:question_2, scope:),
+              question_3: t(key, scope: %i[forms] + []),
+              nested: items.map { |item| t(key, scope: scope) }
+            )
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/models/style_guide.rb", source, visitor: "ruby")
+
+      expect(occurrences.map(&:first)).to eq(
+        %w[
+          simple_form.wrong_answers.style_guide.question_1
+          simple_form.wrong_answers.style_guide.question_2
+          simple_form.wrong_answers.style_guide.question_3
+        ]
+      )
+    end
+
+    it "does not resolve variables that may hold another value" do
+      source = <<~RUBY
+        def reassigned(admin)
+          scope = %i[users]
+          scope = %i[admins] if admin
+          t(:title, scope:)
+        end
+
+        def or_assigned
+          scope ||= %i[users]
+          t(:title, scope:)
+        end
+
+        def parameter(scope = %i[users])
+          t(:title, scope:)
+        end
+
+        def block_parameter
+          [%i[users]].each { |scope| t(:title, scope:) }
+        end
+
+        def multiple_assignment
+          scope, other = %i[users], nil
+          t(:title, scope:)
+        end
+
+        def dynamic
+          scope = current_scope
+          t(:title, scope:)
+        end
+
+        def other_method
+          t(:title, scope: scope)
+        end
+
+        def assigning
+          scope = %i[users]
+        end
+      RUBY
+
+      occurrences = process_string("app/lib/scopes.rb", source, visitor: "ruby")
+
+      expect(occurrences).to be_empty
+    end
+  end
+
   describe "translation options" do
     it "handles scope" do
       source = <<~RUBY
