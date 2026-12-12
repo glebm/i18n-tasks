@@ -241,9 +241,112 @@ module I18n::Tasks::Scanners::PrismScanners
         rails_handle_controller_call_node(node, &)
       elsif @current_class&.mailer?
         rails_handle_mailer_call_node(node, &)
+      elsif @current_class
+        rails_handle_model_call_node(node)
       else
         false
       end
+    end
+
+    # Error types that Rails translates itself (activemodel and activerecord `errors.messages`).
+    # A model may override them, but their default text lives in Rails, not in the app's locale files.
+    RAILS_DEFAULT_ERROR_TYPES = %w[
+      accepted blank confirmation empty equal_to even exclusion greater_than greater_than_or_equal_to in
+      inclusion invalid less_than less_than_or_equal_to model_invalid not_a_number not_an_integer odd
+      other_than password_too_long present required restrict_dependent_destroy taken too_long too_short
+      wrong_length
+    ].freeze
+
+    # Validation messages and `errors.add` in a model, see ActiveModel::Error#generate_message.
+    # Always returns false so traversal continues into the arguments (e.g. `if: -> { ... }`).
+    def rails_handle_model_call_node(node)
+      case node.name
+      when :add
+        rails_handle_errors_add(node) if errors_on_self?(node.receiver)
+      when :validates, :validates!
+        rails_handle_validates(node, nested: true)
+      when /\Avalidates_\w+_of\z/
+        rails_handle_validates(node, nested: false)
+      end
+      false
+    end
+
+    # `errors.add(:attr, :type, message: :custom)`. Without a type Rails uses `:invalid`.
+    def rails_handle_errors_add(node)
+      args = node.arguments&.arguments || []
+      attribute = static_symbol_or_string(args[0])
+      return if attribute.nil?
+
+      options = args.find { |arg| arg.is_a?(Prism::KeywordHashNode) }
+      type_node = args[1] unless args[1].is_a?(Prism::KeywordHashNode)
+      message = hash_value(options, :message)
+      type_node = message if message
+
+      type = type_node.nil? ? "invalid" : symbol_value(type_node)
+      add_model_error_call(node, attribute, type) if type
+    end
+
+    # `validates :a, :b, presence: {message: :custom}` (nested) and `validates_presence_of :a, message: :custom`.
+    def rails_handle_validates(node, nested:)
+      args = node.arguments&.arguments || []
+      attributes = args.map { |arg| static_symbol_or_string(arg) }.take_while(&:present?)
+      options = args.find { |arg| arg.is_a?(Prism::KeywordHashNode) }
+      return if attributes.empty? || options.nil?
+
+      option_hashes = nested ? options.elements.filter_map { |el| el.value if el.respond_to?(:value) && el.value.is_a?(Prism::HashNode) } : [options]
+      option_hashes.each do |hash|
+        type = symbol_value(hash_value(hash, :message))
+        next if type.nil?
+
+        attributes.each { |attribute| add_model_error_call(node, attribute, type) }
+      end
+    end
+
+    def add_model_error_call(node, attribute, type)
+      return if RAILS_DEFAULT_ERROR_TYPES.include?(type)
+
+      model_key = current_class.path.flatten.map!(&:underscore).join("/")
+      keys = model_lookup_keys(model_key).flat_map do |key_part|
+        [
+          "activerecord.errors.models.#{key_part}.attributes.#{attribute}.#{type}",
+          "activerecord.errors.models.#{key_part}.#{type}"
+        ]
+      end
+      keys.push("activerecord.errors.messages.#{type}", "errors.attributes.#{attribute}.#{type}", "errors.messages.#{type}")
+
+      parent.add_translation_call(
+        TranslationCall.new(
+          node: node,
+          key: keys.first,
+          candidate_keys: keys[1..],
+          receiver: nil,
+          parent: parent,
+          options: {}
+        )
+      )
+    end
+
+    # `errors` or `self.errors`, not `record.errors` (e.g. in a validator, where the model is unknown).
+    def errors_on_self?(receiver)
+      receiver.is_a?(Prism::CallNode) && receiver.name == :errors && receiver.arguments.nil? &&
+        (receiver.receiver.nil? || receiver.receiver.is_a?(Prism::SelfNode))
+    end
+
+    def hash_value(hash_node, key)
+      return nil if hash_node.nil?
+
+      hash_node.elements.find do |el|
+        el.is_a?(Prism::AssocNode) && el.key.is_a?(Prism::SymbolNode) && el.key.unescaped == key.to_s
+      end&.value
+    end
+
+    # Only a symbol names a translation: a string message is literal text.
+    def symbol_value(node)
+      node.unescaped if node.is_a?(Prism::SymbolNode)
+    end
+
+    def static_symbol_or_string(node)
+      node.unescaped if node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)
     end
 
     def rails_handle_controller_call_node(node, &)
