@@ -195,7 +195,6 @@ module I18n::Tasks::Scanners
       visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(rails:, file_path: path)
       parsed.accept(visitor)
 
-      occurrences = []
       translation_calls = visitor.process
 
       # Prism can leave some trailing comments unattached to AST nodes
@@ -218,18 +217,7 @@ module I18n::Tasks::Scanners
         end
       end
 
-      translation_calls.each do |translation_call|
-        result = translation_call.occurrences(path)
-        next unless result
-
-        if result.is_a?(Array) && result.first.is_a?(Array)
-          occurrences.concat(result)
-        else
-          occurrences << result
-        end
-      end
-
-      occurrences
+      translation_calls.filter_map { |translation_call| translation_call.occurrence(path) }
     end
 
     def skip_prism_comment?(comments)

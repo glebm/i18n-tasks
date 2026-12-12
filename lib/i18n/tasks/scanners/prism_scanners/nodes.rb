@@ -99,7 +99,7 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def relative_key?
-      @key&.start_with?(".") && @receiver.nil?
+      @key.is_a?(String) && @key.start_with?(".") && @receiver.nil?
     end
 
     def with_parent(parent)
@@ -110,46 +110,46 @@ module I18n::Tasks::Scanners::PrismScanners
       copy(node:)
     end
 
-    def occurrences(file_path)
-      occurrence(file_path)
+    # @return [Array(String, Results::Occurrence), nil] the key and its occurrence, or nil if the key cannot be resolved
+    def occurrence(file_path)
+      keys = full_keys
+      return nil if keys.empty?
+
+      location = @node.location
+      # A zero-length copy slices only the first line, not every line the node spans.
+      line = location.copy(length: 0).slice_lines.chomp
+
+      occurrence = ::I18n::Tasks::Scanners::Results::Occurrence.new(
+        path: file_path,
+        line: line,
+        pos: location.start_character_offset,
+        # start_character_column counts the characters from the start of the file, twice.
+        line_pos: line.byteslice(0, location.start_column).length,
+        line_num: location.start_line,
+        raw_key: key,
+        candidate_keys: keys
+      )
+
+      [keys.first, occurrence]
+    rescue ScopeError
+      nil
     end
 
-    # Returns either a single key string or an array of candidate key strings for this call.
-    def full_key
-      return nil if key.nil?
-      return nil unless key.is_a?(String)
-      return nil if relative_key? && !support_relative_keys?
-
-      base_parts = [scope].compact
+    # The keys this call may use, most specific first. Empty if the key cannot be resolved.
+    def full_keys
+      return [] unless key.is_a?(String)
+      return [] if relative_key? && !support_relative_keys?
 
       if relative_key? && support_candidate_keys?
-        # For relative keys in controllers/methods, generate candidate keys by
-        # progressively stripping trailing path segments from the parent path.
+        # For relative keys in controllers and their methods, strip trailing path segments one by one.
         # Example: parent.path = ["events", "create"], key = ".success"
-        # yields: ["events.create.success", "events.success"]
-        parent_path = parent&.path || []
-        rel_key = key[1..] # strip leading dot
-
-        candidates = []
-        parent_path_length = parent_path.length
-        # Do not generate an unscoped bare key (keep_count = 0). Start from full parent path
-        parent_path_length.downto(1) do |keep_count|
-          parts = base_parts + parent_path.first(keep_count) + [rel_key]
-          candidates << parts.compact.join(".")
-        end
-
-        candidates.map { |c| c.gsub("..", ".") }
+        # yields: ["events.create.success", "events.success"], never the bare "success".
+        parent_path = parent.path
+        parent_path.length.downto(1).map { |keep_count| join_key(scope, parent_path.first(keep_count), key[1..]) }
       elsif relative_key?
-        # For relative keys in views, just append to the full path
-        [base_parts + parent.path + [key[1..]]].flatten.compact.join(".").gsub("..", ".")
-      elsif key.start_with?(".")
-        [base_parts + [key[1..]]].flatten.compact.join(".").gsub("..", ".")
-      elsif @candidate_keys.present?
-        ([key] + @candidate_keys).map do |c|
-          [base_parts + [c]].flatten.compact.join(".").gsub("..", ".")
-        end
+        [join_key(scope, parent.path, key[1..])]
       else
-        [base_parts + [key]].flatten.compact.join(".").gsub("..", ".")
+        [key.delete_prefix("."), *@candidate_keys].map { |candidate| join_key(scope, candidate) }
       end
     end
 
@@ -171,54 +171,23 @@ module I18n::Tasks::Scanners::PrismScanners
       return nil if @options.nil?
       return nil unless @options.key?("scope")
 
-      scope_value = @options["scope"]
-      scope_array = Array(scope_value)
+      scope_array = Array(@options["scope"])
 
-      # ArgumentsVisitor returns a Prism::LocalVariableReadNode for local variables.
-      # Scope cannot be resolved if array is empty
-      if scope_value.is_a?(Prism::LocalVariableReadNode) ||
-          scope_array.empty? ||
-          !scope_array.all? { |s| s.is_a?(String) || s.is_a?(Symbol) }
+      # A scope that cannot be read statically, or an empty one, cannot be resolved.
+      if scope_array.empty? || !scope_array.all? { |s| s.is_a?(String) || s.is_a?(Symbol) }
         fail(ScopeError, "Could not process scope")
       end
 
       scope_array.join(".")
     end
 
-    def occurrence(file_path)
-      location = @node.location
-
-      final = full_key
-      return nil if final.nil?
-
-      # A zero-length copy slices only the first line, not every line the node spans.
-      line = location.copy(length: 0).slice_lines.chomp
-
-      occurrence = ::I18n::Tasks::Scanners::Results::Occurrence.new(
-        path: file_path,
-        line: line,
-        pos: location.start_character_offset,
-        # start_character_column counts the characters from the start of the file, twice.
-        line_pos: line.byteslice(0, location.start_column).length,
-        line_num: location.start_line,
-        raw_key: key,
-        candidate_keys: Array(final)
-      )
-
-      # full_key may be a single String or an Array of candidate strings
-      if final.is_a?(Array)
-        [final.first, occurrence]
-      else
-        [final, occurrence]
-      end
-    rescue ScopeError
-      nil
+    # Joins key parts, which may be nested arrays or nil, e.g. join_key("scope", ["events", "create"], "title").
+    def join_key(*parts)
+      parts.flatten.compact.join(".").gsub("..", ".")
     end
 
-    # Only public methods are added to the context path
-    # Only some classes supports relative keys
     def support_relative_keys?
-      (parent.is_a?(ParsedMethod) || parent.is_a?(Root)) && parent.support_relative_keys?
+      parent.support_relative_keys?
     end
 
     # Not supported for Rails views
@@ -451,7 +420,7 @@ module I18n::Tasks::Scanners::PrismScanners
       return nil if actions.nil?
 
       actions = Array(actions)
-      return nil if actions.any? { |action| action.nil? || action.is_a?(Prism::Node) }
+      return nil if actions.any? { |action| Arguments.dynamic?(action) }
 
       actions.map(&:to_s)
     end

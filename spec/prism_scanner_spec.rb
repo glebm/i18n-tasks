@@ -1034,6 +1034,55 @@ RSpec.describe "PrismScanner" do
     expect(occurrences.map(&:first)).to match_array(%w[inner.key scope.key])
   end
 
+  describe "arguments that cannot be read statically" do
+    it "does not read a later argument as the key" do
+      source = <<~RUBY
+        t(key_for(record), "not.a.key")
+        I18n.t(params[:key], :also_not_a_key)
+        t(dynamic, scope: "events")
+        t("static.key", default: compute_default)
+      RUBY
+
+      occurrences = process_string("spec/fixtures/file_without_class.rb", source)
+
+      expect(occurrences.map(&:first)).to eq(%w[static.key])
+    end
+
+    it "uses the plural model name for a count that cannot be read statically" do
+      source = <<~RUBY
+        Event.model_name.human(count: events.size)
+        Participant.model_name.human(count: count)
+      RUBY
+
+      occurrences = process_string("app/lib/script.rb", source)
+
+      expect(occurrences.map(&:first)).to eq(
+        %w[activerecord.models.event.other activerecord.models.participant.other]
+      )
+    end
+
+    it "does not limit a before_action to actions it cannot read" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          before_action :load_title, only: ACTIONS
+
+          def create
+          end
+
+          private
+
+          def load_title
+            t(".title")
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/controllers/events_controller.rb", source)
+
+      expect(occurrences.map(&:first)).to eq(%w[events.create.title])
+    end
+  end
+
   describe "translation options" do
     it "handles scope" do
       source = <<~RUBY

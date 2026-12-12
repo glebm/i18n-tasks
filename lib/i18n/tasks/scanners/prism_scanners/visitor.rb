@@ -2,7 +2,7 @@
 
 require "prism/visitor"
 require_relative "nodes"
-require_relative "arguments_visitor"
+require_relative "arguments"
 
 # Implementation of Prism::Visitor (https://ruby.github.io/prism/rb/Prism/Visitor.html)
 # It processes the parsed AST from Prism and creates a new AST with the nodes defined in prism_scanners/nodes.rb
@@ -169,15 +169,7 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def process_arguments(node)
-      return [], {} if node.nil?
-      return [], {} unless node.respond_to?(:arguments)
-      return [], {} if node.arguments.nil?
-
-      arguments_visitor = ArgumentsVisitor.new
-      arguments = node.arguments.accept(arguments_visitor)
-      keywords, args = arguments.partition { |arg| arg.is_a?(Hash) }
-
-      [args.compact, keywords.first || {}]
+      Arguments.read(node)
     end
 
     def handle_comments(node)

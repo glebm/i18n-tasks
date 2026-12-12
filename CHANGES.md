@@ -9,6 +9,7 @@
 - Prism: `private :name` and `private def name` now make only that method private, instead of every method defined after them. `protected` methods are not actions either, `public` makes the methods after it actions again, and `private` inside a method no longer affects the class.
 - Prism: Keys found through a `before_action`, a method called from an action, or an `i18n-tasks-use` comment keep their fallback keys, e.g. `attributes.title` for `Event.human_attribute_name(:title)`. `i18n-tasks-use` comments now also understand Rails calls such as `human_attribute_name` in `prism: "rails"` mode.
 - Prism: Translation calls in the arguments of `translate` on other receivers, e.g. `Service.translate(t(".key"))`, are now found.
+- Prism: An argument that cannot be read statically, e.g. a method call, no longer shifts the arguments after it, so `t(key_for(record), "text")` no longer reads `"text"` as the key. `model_name.human` with a count that cannot be read statically, e.g. `count: events.size`, now uses the plural `other` key, as a variable count already did.
 
 ## v1.2.1
 
