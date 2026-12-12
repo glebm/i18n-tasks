@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- Prism: Relative keys in a block passed to `render layout:` in an ERB view, e.g. `t(".sign_in")` in `<%= render layout: "shared/landing_layout" do %>`, are now resolved against the layout (`shared.landing_layout.sign_in`), as Rails does, since the block runs while the layout renders. [#470](https://github.com/glebm/i18n-tasks/issues/470)
 - `eq-base` compares each locale with the base locale only. With several locales in one file, such as an `all.yml`, it compared every locale in the file and reported keys of the base locale itself.
 - `check-reserved-interpolations` only checks the locales given on the command line. It used to check every locale.
 - Prism: No longer crashes on a `before_action` whose callback is an object or a class, e.g. `before_action AuthFilter.new`. Such a callback is skipped. [#819](https://github.com/glebm/i18n-tasks/pull/819)

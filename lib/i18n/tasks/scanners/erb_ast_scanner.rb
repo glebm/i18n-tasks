@@ -81,30 +81,72 @@ module I18n::Tasks::Scanners
     end
 
     # Prism scanner, method called in RubyScanner
+    # Tokens that open or close a block of Ruby code, to follow blocks across ERB tags.
+    BLOCK_OPENING_TOKENS = %i[
+      KEYWORD_DO KEYWORD_DO_BLOCK KEYWORD_IF KEYWORD_UNLESS KEYWORD_WHILE KEYWORD_UNTIL KEYWORD_CASE
+      KEYWORD_BEGIN KEYWORD_FOR KEYWORD_DEF KEYWORD_CLASS KEYWORD_MODULE
+      BRACE_LEFT BRACE_LEFT_HASH LAMBDA_BEGIN EMBEXPR_BEGIN
+    ].to_set.freeze
+    BLOCK_CLOSING_TOKENS = %i[KEYWORD_END BRACE_RIGHT EMBEXPR_END].to_set.freeze
+
+    # `render layout: "shared/box" do`, with an optional `|form|` and parentheses.
+    RENDER_LAYOUT_BLOCK = /\A\s*render\b\s*\(?\s*layout:\s*(["'])([\w\/]+)\1[^"']*?\bdo\s*(\|[^|]*\|)?\s*\z/
+
     def prism_parse_file(path)
       occurrences = []
       content = read_file(path)
+      depth = 0
+      # [depth inside the block, the path its relative keys are resolved against]
+      layouts = []
 
       content.scan(DEFAULT_REGEXP) do |indicator, code, _tailch, _rspace|
         match = Regexp.last_match
         character = indicator ? indicator[0] : nil
         start = match.begin(0) + 2 + (character&.size || 0)
+        # Rails resolves relative keys in a block passed to `render layout:` against the layout,
+        # since the block runs while the layout is rendered.
+        scope_path = layouts.last&.last || path
 
         case character
         when "=", nil, "-"
-          occurrences += process_code(path, code, content, start)
+          occurrences += process_code(path, code, content, start, scope_path:)
+          depth += block_depth_change(code)
+          layouts.pop while layouts.any? && layouts.last.first > depth
+          layout_path = render_layout_block_path(path, code)
+          layouts << [depth, layout_path] if layout_path
         when "#", "#-"
-          occurrences += process_comments(path, code, content, start)
+          occurrences += process_comments(path, code, content, start, scope_path:)
         end
       end
 
       occurrences
     end
 
-    def process_code(path, code, content, start)
+    def block_depth_change(code)
+      Prism.lex(code, **PRISM_PARSE_OPTIONS).value.sum do |token, _state|
+        if BLOCK_OPENING_TOKENS.include?(token.type)
+          1
+        else
+          (BLOCK_CLOSING_TOKENS.include?(token.type) ? -1 : 0)
+        end
+      end
+    end
+
+    # The path of the layout partial that `render layout: "..." do` in a view renders, or nil.
+    def render_layout_block_path(path, code)
+      layout = RENDER_LAYOUT_BLOCK.match(code)&.[](2)
+      views_root, _, view = path.rpartition("app/views/")
+      return nil if layout.nil? || view.empty?
+
+      directory, _, name = layout.include?("/") ? layout.rpartition("/") : [File.dirname(view), nil, layout]
+      directory = nil if directory == "."
+      "#{views_root}app/views/#{[directory, "_#{name}.html.erb"].compact.join("/")}"
+    end
+
+    def process_code(path, code, content, start, scope_path: path)
       return [] if code.strip.empty? # skip empty ERB tags
 
-      process_prism_results(path, Prism.parse(code, **PRISM_PARSE_OPTIONS)).map do |key, occurrence|
+      process_prism_results(scope_path, Prism.parse(code, **PRISM_PARSE_OPTIONS)).map do |key, occurrence|
         [
           key,
           occurrence_from_position(
@@ -118,14 +160,14 @@ module I18n::Tasks::Scanners
       end
     end
 
-    def process_comments(path, code, content, start)
+    def process_comments(path, code, content, start, scope_path: path)
       return [] if code.strip.empty?
 
       # ERB comments are not executed, so only the `i18n-tasks-use` magic comments
       # inside them are relevant. Turn every line into a Ruby comment so that
       # commented-out code (e.g. `<%# t("key") %>`) is not reported as used.
       parsed = Prism.parse(code.each_line.map { |line| "##{line.sub(/\A[ \t#]*/, "")}" }.join, **PRISM_PARSE_OPTIONS)
-      process_prism_results(path, parsed).map do |key, occurrence|
+      process_prism_results(scope_path, parsed).map do |key, occurrence|
         [
           key,
           occurrence_from_position(

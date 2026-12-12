@@ -280,6 +280,54 @@ RSpec.describe "Unused keys" do
     end
   end
 
+  describe "issue #470: relative keys in a block passed to render layout with Prism scanner" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          base_locale: "en",
+          locales: %w[en],
+          search: {paths: %w[app/], prism: "rails"}
+        }.to_yaml,
+        "app/views/shared/_landing_layout.html.erb" => <<~ERB,
+          <h1><%= t(".title") %></h1>
+          <%= yield %>
+        ERB
+        "app/views/devise/sessions/new.html.erb" => <<~ERB,
+          <p><%= t(".intro") %></p>
+          <%= render layout: "shared/landing_layout" do %>
+            <% if devise_mapping.registerable? %>
+              <%= t(".sign_up") %>
+            <% end %>
+            <%= form_with(url: session_path) do |f| %>
+              <%= f.submit t(".sign_in") %>
+            <% end %>
+            <%= render(layout: "box", locals: {x: 1}) do |box| %>
+              <%= t(".boxed") %>
+            <% end %>
+            <%# i18n-tasks-use t(".commented") %>
+          <% end %>
+          <p><%= t(".outro") %></p>
+        ERB
+        "config/locales/en.yml" => {"en" => {}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "resolves them against the layout" do
+      used = task.used_tree.leaves.to_h { |leaf| [leaf.full_key(root: false), leaf.data[:occurrences].first.path] }
+      expect(used).to eq(
+        "shared.landing_layout.title" => "app/views/shared/_landing_layout.html.erb",
+        "devise.sessions.new.intro" => "app/views/devise/sessions/new.html.erb",
+        "shared.landing_layout.sign_up" => "app/views/devise/sessions/new.html.erb",
+        "shared.landing_layout.sign_in" => "app/views/devise/sessions/new.html.erb",
+        "devise.sessions.box.boxed" => "app/views/devise/sessions/new.html.erb",
+        "shared.landing_layout.commented" => "app/views/devise/sessions/new.html.erb",
+        "devise.sessions.new.outro" => "app/views/devise/sessions/new.html.erb"
+      )
+    end
+  end
+
   describe "candidate key resolution edge cases" do
     it "only selects keys for each locale when data.read paths lack %{locale}" do
       TestCodebase.setup(
