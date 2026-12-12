@@ -853,6 +853,132 @@ RSpec.describe "PrismScanner" do
     end
   end
 
+  describe "controller method visibility and callbacks" do
+    it "keeps candidate keys of calls added by a before_action" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          before_action :load_labels
+
+          def create
+          end
+
+          private
+
+          def load_labels
+            Event.human_attribute_name(:title)
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/controllers/events_controller.rb", source)
+
+      expect(occurrences.map { |_key, occurrence| occurrence.candidate_keys }.uniq).to eq(
+        [%w[activerecord.attributes.event.title attributes.title]]
+      )
+    end
+
+    it "skips a before_action whose callback is an object or a class" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          before_action AuthenticationFilter.new, only: :create
+          before_action AuthorizationFilter
+
+          def create
+            t('.relative_key')
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/controllers/events_controller.rb", source)
+
+      expect(occurrences.map(&:first)).to match_array(%w[events.create.relative_key])
+    end
+
+    it "makes only the named methods private with private :name or private def" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          private :helper_a
+          protected :helper_b
+
+          def create
+            t('.create')
+          end
+
+          def helper_a
+            t('.helper_a')
+          end
+
+          def helper_b
+            t('.helper_b')
+          end
+
+          private def helper_c
+            t('.helper_c')
+          end
+
+          def show
+            t('.show')
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/controllers/events_controller.rb", source)
+
+      expect(occurrences.map(&:first)).to match_array(%w[events.create.create events.show.show])
+    end
+
+    it "makes the methods after public or protected public or not actions" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          protected
+
+          def helper
+            t('.helper')
+          end
+
+          public
+
+          def create
+            t('.create')
+          end
+
+          private
+
+          def other_helper
+            t('.other_helper')
+          end
+
+          public :other_helper
+        end
+      RUBY
+
+      occurrences = process_string("app/controllers/events_controller.rb", source)
+
+      expect(occurrences.map(&:first)).to match_array(
+        %w[events.create.create events.other_helper.other_helper]
+      )
+    end
+
+    it "ignores visibility calls outside the class body" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          def create
+            private
+            t('.create')
+          end
+
+          def show
+            t('.show')
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/controllers/events_controller.rb", source)
+
+      expect(occurrences.map(&:first)).to match_array(%w[events.create.create events.show.show])
+    end
+  end
+
   describe "mailers" do
     it "detects mailer" do
       source = <<~RUBY
@@ -975,6 +1101,23 @@ RSpec.describe "PrismScanner" do
         %w[
           events.create.from_comment
         ]
+      )
+    end
+
+    it "i18n-tasks-use - Rails calls with candidate keys" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          def create
+            # i18n-tasks-use Event.human_attribute_name(:title)
+            helper_call
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/controllers/events_controller.rb", source)
+
+      expect(occurrences.map { |key, occurrence| [key, occurrence.candidate_keys] }).to eq(
+        [["activerecord.attributes.event.title", %w[activerecord.attributes.event.title attributes.title]]]
       )
     end
 
@@ -1146,6 +1289,65 @@ RSpec.describe "PrismScanner" do
     expect(occurrences.map(&:first).uniq).to match_array(
       %w[what.is.this other.thing]
     )
+  end
+
+  it "visits the arguments of translate calls on other receivers" do
+    source = <<~RUBY
+      Service.translate(t("inner.key"), scope: I18n.t("scope.key"))
+    RUBY
+
+    occurrences = process_string("spec/fixtures/file_without_class.rb", source)
+
+    expect(occurrences.map(&:first)).to match_array(%w[inner.key scope.key])
+  end
+
+  describe "arguments that cannot be read statically" do
+    it "does not read a later argument as the key" do
+      source = <<~RUBY
+        t(key_for(record), "not.a.key")
+        I18n.t(params[:key], :also_not_a_key)
+        t(dynamic, scope: "events")
+        t("static.key", default: compute_default)
+      RUBY
+
+      occurrences = process_string("spec/fixtures/file_without_class.rb", source)
+
+      expect(occurrences.map(&:first)).to eq(%w[static.key])
+    end
+
+    it "uses the plural model name for a count that cannot be read statically" do
+      source = <<~RUBY
+        Event.model_name.human(count: events.size)
+        Participant.model_name.human(count: count)
+      RUBY
+
+      occurrences = process_string("app/lib/script.rb", source)
+
+      expect(occurrences.map(&:first)).to eq(
+        %w[activerecord.models.event.other activerecord.models.participant.other]
+      )
+    end
+
+    it "does not limit a before_action to actions it cannot read" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          before_action :load_title, only: ACTIONS
+
+          def create
+          end
+
+          private
+
+          def load_title
+            t(".title")
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/controllers/events_controller.rb", source)
+
+      expect(occurrences.map(&:first)).to eq(%w[events.create.title])
+    end
   end
 
   describe "translation options" do
