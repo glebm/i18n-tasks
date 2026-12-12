@@ -112,10 +112,12 @@ module I18n::Tasks
         tree = empty_forest
         # Reads the stored tree, not a copy, and copies only the reported groups
         each_stored_plural_group(locale_tree_view(locale)) do |path, node|
+          full_key = path.to_s
           children = node.children
           present_keys = Set.new(children.map { |c| c.key.to_sym })
-          next if ignore_key?(path.to_s, :missing)
+          next if ignore_key?(full_key, :missing)
           next if present_keys.superset?(required_keys)
+          next if prism_scanner_active? && key_used_only_without_count?(full_key)
 
           # `derive` copies the data, so the stored node's data is not created or changed
           copy = node.derive(value: children.to_hash, children: nil).tap do |c|
@@ -328,6 +330,69 @@ module I18n::Tasks
         end
       end
       forest
+    end
+
+    private
+
+    # @return [Hash{String => Set<Results::Occurrence>}] every key the source may use, including candidate keys.
+    def source_key_occurrences_map
+      @source_key_occurrences_map ||= {}.tap do |map|
+        # used_tree replaces the occurrences of keys it resolves references for, so read both trees.
+        [used_in_source_tree(strict: false), used_tree(strict: false)].each do |tree|
+          tree.nodes do |node|
+            occurrences = node.data[:occurrences]
+            next if occurrences.blank?
+
+            occurrences.each do |occurrence|
+              [node.full_key(root: false), *occurrence.candidate_keys].compact.each do |key|
+                (map[key] ||= Set.new) << occurrence
+              end
+            end
+          end
+        end
+      end
+    end
+
+    # A key is skipped only when it is used, every use is known to omit `count:` (`plural: false`),
+    # and no dynamic key that may be used with `count:` could be this key.
+    def key_used_only_without_count?(key)
+      (@key_used_only_without_count ||= {}).fetch(key) do
+        occurrences = source_key_occurrences_map.fetch(key, []).to_a +
+          dynamic_source_key_patterns.flat_map { |pattern, occs| pattern.match?(key) ? occs.to_a : [] }
+        @key_used_only_without_count[key] = occurrences.any? &&
+          occurrences.all? { |occ| occ.plural == false } &&
+          dynamic_plural_key_patterns.none? { |pattern| pattern.match?(key) }
+      end
+    end
+
+    # Dynamic keys that may be used with `count:`, such as `t("items.#{type}", count: n)` or `t(key, count: n)`.
+    # Unlike for `unused`, each `#{...}` matches any number of key segments, and a key with no static text
+    # matches every key, so that such a call never hides missing plural forms.
+    def dynamic_plural_key_patterns
+      @dynamic_plural_key_patterns ||= source_key_occurrences_map.filter_map do |source_key, occurrences|
+        next unless source_key.include?('#{') || source_key.end_with?(".")
+        next if occurrences.all? { |occ| occ.plural == false }
+
+        placeholder = "\u0000"
+        pattern = Regexp.escape(replace_key_exp(source_key, placeholder)).gsub(placeholder, ".*")
+        pattern += ".*" if source_key.end_with?(".")
+        /\A#{pattern}\z/
+      end
+    end
+
+    # Dynamic keys such as `"items.#{type}"`, with their occurrences, matched the same way as for `unused`.
+    def dynamic_source_key_patterns
+      @dynamic_source_key_patterns ||= expr_key_patterns.filter_map do |source_key, pattern|
+        occurrences = source_key_occurrences_map[source_key]
+        [compile_key_pattern(pattern), occurrences] if occurrences
+      end
+    end
+
+    def prism_scanner_active?
+      return @prism_scanner_active if defined?(@prism_scanner_active)
+
+      @prism_scanner_active = search_config[:prism].present? ||
+        search_config[:scanners].any? { |(_class_name, args)| args&.dig(:prism).present? }
     end
   end
 end

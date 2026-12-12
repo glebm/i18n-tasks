@@ -225,6 +225,7 @@ module I18n::Tasks::Scanners::PrismScanners
             options: match.options || {},
             candidate_keys: match.candidate_keys,
             default_arg: match.default_arg,
+            plural: match.plural,
             parent: parent
           )
         )
@@ -255,7 +256,9 @@ module I18n::Tasks::Scanners::PrismScanners
 
         # Process and remap the found translation calls to be for the found comment
         visitor.process.each do |comment_node|
-          parent.add_translation_call(comment_node.with_parent(parent).with_node(commented_node(node, comment)))
+          parent.add_translation_call(
+            comment_node.with_parent(parent).with_node(commented_node(node, comment)).with_plural(nil)
+          )
         end
       end
     end
@@ -317,7 +320,9 @@ module I18n::Tasks::Scanners::PrismScanners
               receiver: nil,
               key: ".subject",
               parent: parent,
-              options: {}
+              options: {},
+              # Rails looks up the subject without `count:`
+              plural: false
             )
           )
           true
@@ -329,7 +334,9 @@ module I18n::Tasks::Scanners::PrismScanners
             receiver: nil,
             key: ".subject",
             parent: parent,
-            options: {}
+            options: {},
+            # The interpolations are passed to the lookup, so they may include `count:`
+            plural: Arguments.plural(node, positional: 0)
           )
         )
         true
@@ -397,7 +404,9 @@ module I18n::Tasks::Scanners::PrismScanners
           key: all_keys.first,
           candidate_keys: all_keys[1..],
           parent: parent,
-          options: kwargs
+          options: kwargs,
+          # Rails passes `count:` to look up the model name
+          plural: true
         )
       )
     end
@@ -415,8 +424,9 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def rails_handle_human_attribute_name(node)
       array_args, keywords = process_arguments(node)
-      # Arguments empty or cannot be processed, e.g. if it is a call
-      return unless array_args.size == 1 && keywords.empty?
+      # Arguments empty or cannot be processed, e.g. if it is a call.
+      # Other options, e.g. `default:`, may stop Rails from using the key.
+      return unless array_args.size == 1 && keywords.except("count").empty?
 
       attribute_name = array_args.first
       return unless attribute_name.is_a?(String)
@@ -437,7 +447,9 @@ module I18n::Tasks::Scanners::PrismScanners
           candidate_keys: attribute_keys[1..],
           receiver: nil,
           parent: parent,
-          options: {}
+          options: keywords,
+          # Rails passes `count:` to look up the attribute name
+          plural: true
         )
       )
     end

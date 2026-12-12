@@ -119,7 +119,9 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # @param raw_key [String, nil] the key as written in the source, if it differs from key.
     # @param default_arg [String, Hash, nil] the literal `default:` text, from {Arguments.default_text}.
-    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, raw_key: nil, default_arg: nil)
+    # @param plural [Boolean, nil] whether the call passes `count:`, or nil if that is unknown.
+    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, raw_key: nil, default_arg: nil, # rubocop:disable Metrics/ParameterLists
+      plural: nil)
       @node = node
       @key = key
       @raw_key = raw_key
@@ -128,6 +130,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @parent = parent
       @candidate_keys = candidate_keys || []
       @default_arg = default_arg
+      @plural = plural
     end
 
     def relative_key?
@@ -140,6 +143,10 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def with_node(node)
       copy(node:)
+    end
+
+    def with_plural(plural)
+      copy(plural:)
     end
 
     # @return [Array(String, Results::Occurrence), nil] the key and its occurrence, or nil if the key cannot be resolved
@@ -160,7 +167,8 @@ module I18n::Tasks::Scanners::PrismScanners
         line_num: location.start_line,
         raw_key: @raw_key || key,
         default_arg: @default_arg,
-        candidate_keys: keys
+        candidate_keys: keys,
+        plural: @plural
       )
 
       [keys.first, occurrence]
@@ -194,6 +202,7 @@ module I18n::Tasks::Scanners::PrismScanners
         parent: @parent,
         candidate_keys: @candidate_keys,
         default_arg: @default_arg,
+        plural: @plural,
         **changes
       )
     end

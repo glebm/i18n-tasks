@@ -15,15 +15,33 @@ module I18n::Tasks::Scanners::PrismScanners
     # @param strict [Boolean] if false, interpolated strings and symbols are read with the source of their dynamic
     #   parts kept, e.g. `"a.#{x}"`, and an element of an array that cannot be read statically is read as its
     #   source, e.g. `\#{action_name}`, as the legacy scanner does with `search.strict: false`.
+    # @param sources [Boolean] with `strict: false`, also read any other value that cannot be read statically as its
+    #   source, e.g. `t(key, count: n)` as `\#{key}`, so that the call is reported as a dynamic key.
     # @return [Array(Array, Hash)] the positional arguments and the keyword arguments, with String keys
-    def read(call_node, strict: true)
+    def read(call_node, strict: true, sources: false)
       arguments = call_node.arguments&.arguments || []
       keywords, positional = arguments.partition { |argument| argument.is_a?(Prism::KeywordHashNode) }
+      sources &&= !strict
 
       [
-        positional.map { |argument| value(argument, strict:) },
-        keywords.first ? keywords(keywords.first, strict:) : {}
+        positional.map { |argument| value(argument, strict:, sources:) },
+        keywords.first ? keywords(keywords.first, strict:, sources:) : {}
       ]
+    end
+
+    # Whether the call passes `count:`. Options may also be passed as an explicit hash, e.g. `t("key", {count: 1})`.
+    # @param positional [Integer] the number of positional arguments before the options, e.g. 1 for the key of `t`.
+    # @return [Boolean, nil] nil when the options may contain anything (e.g. `count`): a splat, a computed key, or
+    #   options passed as a variable, e.g. `t(:key, opts)`.
+    def plural(call_node, positional: 1)
+      arguments = call_node.arguments&.arguments || []
+      options_node = arguments.last if arguments.last.is_a?(Prism::KeywordHashNode) || arguments.last.is_a?(Prism::HashNode)
+      rest = options_node ? arguments[...-1] : arguments
+      return nil if rest.length > positional || rest.any?(Prism::SplatNode)
+      return false unless options_node
+
+      keys = options_node.elements.map { |element| element.is_a?(Prism::AssocNode) ? value(element.key) : DYNAMIC }
+      keys.include?("count") unless keys.any? { |key| !key.is_a?(String) }
     end
 
     # The text of a literal `default:` keyword argument, which `add-missing` writes as the value.
@@ -65,24 +83,25 @@ module I18n::Tasks::Scanners::PrismScanners
       DYNAMIC.equal?(value)
     end
 
-    def value(node, strict: true) # rubocop:disable Metrics/CyclomaticComplexity
+    def value(node, strict: true, sources: false) # rubocop:disable Metrics/CyclomaticComplexity
       case node
       when Prism::StringNode then node.content
       when Prism::SymbolNode then node.value
       when Prism::IntegerNode then node.value
-      when Prism::ArrayNode then node.elements.map { |element| array_element(element, strict:) }
+      when Prism::ArrayNode then node.elements.map { |element| array_element(element, strict:, sources:) }
       # Shorthand hash syntax, e.g. `scope:` for `scope: scope`.
-      when Prism::ImplicitNode then value(node.value, strict:)
+      when Prism::ImplicitNode then value(node.value, strict:, sources:)
       when Prism::InterpolatedStringNode, Prism::InterpolatedSymbolNode then interpolated(node, strict:)
-      else DYNAMIC
+      when Prism::NilNode, Prism::TrueNode, Prism::FalseNode then DYNAMIC
+      else sources ? source(node) : DYNAMIC
       end
     end
 
-    def keywords(node, strict: true)
+    def keywords(node, strict: true, sources: false)
       node.elements.each_with_object({}) do |element, hash|
         next if element.is_a?(Prism::AssocSplatNode)
 
-        hash[value(element.key)] = value(element.value, strict:)
+        hash[value(element.key)] = value(element.value, strict:, sources:)
       end
     end
 
@@ -97,6 +116,8 @@ module I18n::Tasks::Scanners::PrismScanners
         when Prism::StringNode then part.content
         # Adjacent string literals with interpolation, e.g. `"a." "#{b}"`
         when Prism::InterpolatedStringNode then interpolated(part, strict:)
+        # `"#@kind"` interpolates a variable without braces.
+        when Prism::EmbeddedVariableNode then source(part.variable)
         else part.slice
         end
       end.join
@@ -104,11 +125,16 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # In non-strict mode, an element that cannot be read statically, e.g. `action_name` in
     # `scope: ["devise.mailer", action_name]`, is read as its source: `\#{action_name}`.
-    def array_element(node, strict:)
-      element = value(node, strict:)
+    def array_element(node, strict:, sources: false)
+      element = value(node, strict:, sources:)
       return element if strict || !dynamic?(element)
       return element if node.is_a?(Prism::NilNode) || node.is_a?(Prism::TrueNode) || node.is_a?(Prism::FalseNode)
 
+      source(node)
+    end
+
+    # @return [String] the source of a value that cannot be read statically, as an interpolation, e.g. `\#{key}`.
+    def source(node)
       "\#{#{node.slice}}"
     end
   end
