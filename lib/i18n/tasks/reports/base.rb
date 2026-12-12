@@ -18,8 +18,9 @@ module I18n::Tasks::Reports
       ::I18n::Tasks::MissingKeys::MISSING_TYPES[type.to_s.sub(/\Amissing_/, "").to_sym]
     end
 
-    def missing_title(forest)
-      "Missing translations (#{forest.leaves.count || "∅"})"
+    # @param rows [Array] from {#missing_rows}
+    def missing_title(rows)
+      "Missing translations (#{rows.size})"
     end
 
     def inconsistent_interpolations_title(forest)
@@ -64,16 +65,34 @@ module I18n::Tasks::Reports
     def format_locale(locale)
       return "" unless locale
 
-      if locale.split("+") == task.locales.sort
-        "all"
-      else
-        locale.tr "+", " "
-      end
+      format_locales(locale.split("+"))
     end
 
-    def collapse_missing_tree!(forest)
-      forest = task.collapse_plural_nodes!(forest)
-      task.collapse_same_key_in_locales!(forest) { |node| node.data[:type] == :missing_used }
+    # @param locales [Array<String>]
+    def format_locales(locales)
+      (locales.sort == task.locales.sort) ? "all" : locales.join(" ")
+    end
+
+    # One row per missing key and locale, except that a key used in the source and missing in several locales
+    # is a single row listing all these locales. Plural forms are collapsed into their parent key.
+    # @param forest [I18n::Tasks::Data::LocaleForest] modified in-place (plural nodes are collapsed).
+    # @return [Array<Hash>] {locales:, key:, value:, type:, data:}, sorted by locales and key.
+    def missing_rows(forest)
+      used_rows = {}
+      rows = []
+      forest.each_locale { |_locale, tree| task.collapse_plural_nodes!(tree) }
+      forest.keys do |locale, key, node|
+        if node.data[:type] == :missing_used && used_rows.key?(key)
+          used_rows[key][:locales] << locale
+          next
+        end
+
+        row = {locales: [locale], key: key, value: node.value, type: node.data[:type], data: node.data}
+        used_rows[key] = row if node.data[:type] == :missing_used
+        rows << row
+      end
+      rows.each { |row| row[:locales].sort! }
+      rows.sort_by { |row| [row[:locales].join("+"), row[:key]] }
     end
   end
 end

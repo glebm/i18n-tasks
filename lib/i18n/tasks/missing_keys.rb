@@ -18,13 +18,20 @@ module I18n::Tasks
     end
 
     # @param types [:used, :diff, :plural] all if `nil`.
-    # @return [Siblings]
+    # @return [Siblings] a forest whose roots are the locales.
+    #   Adapter for {#missing_locale_forest}, which new code should use.
     def missing_keys(locales: nil, types: nil, base_locale: nil)
+      missing_locale_forest(locales: locales, types: types, base_locale: base_locale).to_siblings
+    end
+
+    # @param types [:used, :diff, :plural] all if `nil`.
+    # @return [Data::LocaleForest]
+    def missing_locale_forest(locales: nil, types: nil, base_locale: nil)
       locales ||= self.locales
       types ||= missing_keys_types
       base = base_locale || self.base_locale
-      types.inject(empty_forest) do |f, type|
-        f.merge! send(:"missing_#{type}_forest", locales, base)
+      types.each_with_object(Data::LocaleForest.new) do |type, forest|
+        forest.merge! send(:"missing_#{type}_locale_forest", locales, base)
       end
     end
 
@@ -35,48 +42,65 @@ module I18n::Tasks
       end
     end
 
+    # @return [Siblings] Adapter for {#missing_diff_locale_forest}.
     def missing_diff_forest(locales, base = base_locale)
-      tree = empty_forest
+      missing_diff_locale_forest(locales, base).to_siblings
+    end
+
+    # @return [Siblings] Adapter for {#missing_used_locale_forest}.
+    def missing_used_forest(locales, base = base_locale)
+      missing_used_locale_forest(locales, base).to_siblings
+    end
+
+    # @return [Siblings] Adapter for {#missing_plural_locale_forest}.
+    def missing_plural_forest(locales, base = base_locale)
+      missing_plural_locale_forest(locales, base).to_siblings
+    end
+
+    # @return [Data::LocaleForest]
+    def missing_diff_locale_forest(locales, base = base_locale)
+      forest = Data::LocaleForest.new
       # present in base but not locale
       (locales - [base]).each do |locale|
-        tree.merge! missing_diff_tree(locale, base)
+        forest.merge! locale => missing_diff_keys(locale, base)
       end
       if locales.include?(base)
         # present in locale but not base
         (self.locales - [base]).each do |locale|
-          tree.merge! missing_diff_tree(base, locale)
+          forest.merge! base => missing_diff_keys(base, locale)
         end
       end
-      tree
+      forest
     end
 
-    def missing_used_forest(locales, _base = base_locale)
-      used = used_tree(strict: true)
-      locales.inject(empty_forest) do |forest, locale|
-        forest.merge! missing_used_tree(locale, used: used)
+    # @return [Data::LocaleForest]
+    def missing_used_locale_forest(locales, _base = base_locale)
+      used = used_key_tree
+      locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
+        forest.merge! locale => missing_used_keys(locale, used)
       end
     end
 
-    def missing_plural_forest(locales, _base = base_locale)
-      locales.each_with_object(empty_forest) do |locale, forest|
+    # @return [Data::LocaleForest]
+    def missing_plural_locale_forest(locales, _base = base_locale)
+      locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
         required_keys = required_plural_keys_for_locale(locale)
         next if required_keys.empty?
 
         tree = empty_forest
-        plural_nodes own_locale_tree(locale) do |node|
+        plural_nodes locale_tree(locale) do |node|
           children = node.children
           present_keys = Set.new(children.map { |c| c.key.to_sym })
-          next if ignore_key?(node.full_key(root: false), :missing)
+          next if ignore_key?(node.full_key, :missing)
           next if present_keys.superset?(required_keys)
 
           tree[node.full_key] = node.derive(
             value: children.to_hash,
             children: nil,
-            data: node.data.merge(missing_keys: (required_keys - present_keys).to_a)
+            data: node.data.merge(type: :missing_plural, missing_keys: (required_keys - present_keys).to_a)
           )
         end
-        tree.set_root_key!(locale, type: :missing_plural)
-        forest.merge!(tree)
+        forest.merge! locale => tree
       end
     end
 
@@ -88,28 +112,41 @@ module I18n::Tasks
     end
 
     # keys present in compared_to, but not in locale
+    # @return [Siblings] a forest with a `locale` root. Adapter for {#missing_diff_keys}.
     def missing_diff_tree(locale, compared_to = base_locale)
-      own_locale_tree(compared_to).select_keys do |key, _node|
+      Data::LocaleForest.new(locale => missing_diff_keys(locale, compared_to)).to_siblings
+    end
+
+    # keys present in compared_to, but not in locale
+    # @return [Siblings] a key tree (no locale root), its nodes' data pointing at `locale`.
+    def missing_diff_keys(locale, compared_to = base_locale)
+      locale_tree(compared_to).select_keys(root: true) do |key, _node|
         locale_key_missing? locale, depluralize_key(key, compared_to)
-      end.set_root_key!(locale, type: :missing_diff).keys do |_key, node|
-        # change path and locale to base
-        data = {locale: locale, missing_diff_locale: node.data[:locale]}
-        if node.data.key?(:path)
-          data[:path] = LocalePathname.replace_locale(node.data[:path], node.data[:locale], locale)
+      end.tap do |tree|
+        tree.leaves do |node|
+          # change path and locale to base
+          data = {type: :missing_diff, locale: locale, missing_diff_locale: node.data[:locale]}
+          if node.data.key?(:path)
+            data[:path] = LocalePathname.replace_locale(node.data[:path], node.data[:locale], locale)
+          end
+          node.data.update data
         end
-        node.data.update data
       end
     end
 
-    # The locale's root only: files read from `data.read` paths without `%{locale}` hold the other locales too.
-    def own_locale_tree(locale)
-      data[locale].dig(locale.to_s)&.to_siblings || empty_forest
+    # keys used in the code missing translations in locale
+    # @param used [Siblings] the forest from {#used_tree}, with the `used` root.
+    # @return [Siblings] a forest with a `locale` root. Adapter for {#missing_used_keys}.
+    def missing_used_tree(locale, used: nil)
+      used = used ? Data::LocaleForest.detach(used.get("used")&.children) : used_key_tree
+      Data::LocaleForest.new(locale => missing_used_keys(locale, used)).to_siblings
     end
 
     # keys used in the code missing translations in locale
-    def missing_used_tree(locale, used: nil)
-      used ||= used_tree(strict: true)
-      used.select_keys do |key, node|
+    # @param used [Siblings] the key tree from {#used_key_tree}.
+    # @return [Siblings] a key tree
+    def missing_used_keys(locale, used = used_key_tree)
+      used.select_keys(root: true) do |key, node|
         occurrences = node.data[:occurrences] || []
 
         # An occurrence may carry candidate keys (for relative lookups). If any
@@ -127,7 +164,12 @@ module I18n::Tasks
         end
 
         occurrences_all_missing
-      end.set_root_key!(locale, type: :missing_used)
+      end.tap { |tree| tree.leaves { |node| node.data[:type] = :missing_used } }
+    end
+
+    # @return [Siblings] the keys used in the source (strict), as a key tree.
+    def used_key_tree
+      Data::LocaleForest.detach(used_tree(strict: true).get("used")&.children)
     end
 
     def equal_values_tree(locale, compare_to = base_locale)
@@ -142,6 +184,7 @@ module I18n::Tasks
       !key_value?(key, locale) && !external_key?(key, locale) && !ignore_key?(key, :missing, locale)
     end
 
+    # No longer used by i18n-tasks: reports group keys with {Reports::Base#missing_rows} instead.
     # @param [::I18n::Tasks::Data::Tree::Siblings] forest
     # @yield [::I18n::Tasks::Data::Tree::Node]
     # @yieldreturn [Boolean] whether to collapse the node

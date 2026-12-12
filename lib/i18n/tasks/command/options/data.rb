@@ -76,11 +76,17 @@ module I18n::Tasks
           Array(src).compact.flat_map { |v| v.strip.split(/\s*[,\s\n]\s*/) }.map(&:presence).compact
         end
 
+        # @param forest [I18n::Tasks::Data::Tree::Siblings, I18n::Tasks::Data::LocaleForest]
+        #   only the terminal-table report of `version` needs to support a LocaleForest.
         def print_forest(forest, opts, version = :show_tree)
           format = opts[:format].to_s
-          case format
-          when "terminal-table"
+          if format == "terminal-table"
             terminal_report.send(version, forest)
+            return
+          end
+
+          forest = forest.to_siblings if forest.is_a?(::I18n::Tasks::Data::LocaleForest)
+          case format
           when "inspect"
             puts forest.inspect
           when "keys"
