@@ -172,7 +172,10 @@ RSpec.describe "UsedKeysRubyPrism" do
                 line: "    Product.human_attribute_name(\"status.active\")",
                 raw_key: "activerecord.attributes.product/status.active",
                 candidate_keys: [
-                  "activerecord.attributes.product/status.active"
+                  "activerecord.attributes.product/status.active",
+                  "activerecord.attributes.status.active",
+                  "attributes.status.active",
+                  "attributes.active"
                 ]
               }
             ]

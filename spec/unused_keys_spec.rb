@@ -234,4 +234,238 @@ RSpec.describe "Unused keys" do
       expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.category.nested.title")
     end
   end
+
+  # https://github.com/glebm/i18n-tasks/issues/739
+  describe "issue #739: STI parent model keys with Prism scanner (rails)" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          base_locale: "en",
+          locales: %w[en],
+          search: {paths: %w[app/], prism: "rails"}
+        }.to_yaml,
+        "app/models/location.rb" => <<~RUBY,
+          class Location < ApplicationRecord
+          end
+        RUBY
+        "app/models/datacenter.rb" => <<~RUBY,
+          class Datacenter < Location
+          end
+        RUBY
+        "app/views/datacenters/show.html.erb" => <<~ERB,
+          <%= Datacenter.human_attribute_name(:identifier) %>
+          <%= Datacenter.human_attribute_name(:name) %>
+          <%= Datacenter.model_name.human %>
+        ERB
+        "config/locales/en.yml" => {
+          "en" => {
+            "activerecord" => {
+              "models" => {
+                "location" => {"one" => "Location", "other" => "Locations"}
+              },
+              "attributes" => {
+                "location" => {"identifier" => "Identifier", "name" => "Parent Name"},
+                "datacenter" => {"name" => "Datacenter Name"}
+              }
+            }
+          }
+        }.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "marks parent translations used via STI fallback as used while keeping shadowed parent keys unused" do
+      expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
+    end
+  end
+
+  describe "candidate key resolution edge cases" do
+    it "only selects keys for each locale when data.read paths lack %{locale}" do
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          base_locale: "en",
+          locales: %w[en es],
+          data: {read: ["config/locales/*.yml"]},
+          search: {paths: %w[app/], prism: "rails"}
+        }.to_yaml,
+        "app/models/location.rb" => "class Location < ApplicationRecord\nend\n",
+        "app/models/datacenter.rb" => "class Datacenter < Location\nend\n",
+        "app/views/datacenters/show.html.erb" => "<%= Datacenter.human_attribute_name(:name) %>\n",
+        "config/locales/shared.yml" => {
+          "en" => {
+            "activerecord" => {
+              "attributes" => {
+                "location" => {"name" => "Parent Name"},
+                "datacenter" => {"name" => "Datacenter Name"}
+              }
+            }
+          },
+          "es" => {
+            "activerecord" => {
+              "attributes" => {
+                "location" => {"name" => "Nombre"}
+              }
+            }
+          }
+        }.to_yaml
+      )
+
+      TestCodebase.in_test_app_dir do
+        expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
+      end
+    ensure
+      TestCodebase.teardown
+    end
+
+    it "resolves candidate keys per root for extra locales embedded in another locale's file" do
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          base_locale: "en",
+          locales: %w[en],
+          search: {paths: %w[app/], prism: "rails"}
+        }.to_yaml,
+        "app/models/location.rb" => "class Location < ApplicationRecord\nend\n",
+        "app/models/datacenter.rb" => "class Datacenter < Location\nend\n",
+        "app/views/datacenters/show.html.erb" => "<%= Datacenter.human_attribute_name(:name) %>\n",
+        "config/locales/en.yml" => {
+          "en" => {
+            "activerecord" => {
+              "attributes" => {
+                "location" => {"name" => "Parent Name"},
+                "datacenter" => {"name" => "Datacenter Name"}
+              }
+            }
+          },
+          "en-GB" => {
+            "activerecord" => {
+              "attributes" => {
+                "location" => {"name" => "Parent Name GB"}
+              }
+            }
+          }
+        }.to_yaml
+      )
+
+      TestCodebase.in_test_app_dir do
+        expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
+      end
+    ensure
+      TestCodebase.teardown
+    end
+
+    it "resolves candidate keys attached to branch nodes in the used tree" do
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          base_locale: "en",
+          locales: %w[en],
+          search: {paths: %w[app/], prism: "rails"}
+        }.to_yaml,
+        "app/controllers/events_controller.rb" => <<~RUBY,
+          class EventsController < ApplicationController
+            def create
+              t(".help")
+              t(".help.link")
+            end
+          end
+        RUBY
+        "config/locales/en.yml" => {
+          "en" => {
+            "events" => {
+              "help" => {
+                "title" => "Help Title",
+                "link" => "Help Link"
+              }
+            }
+          }
+        }.to_yaml
+      )
+
+      TestCodebase.in_test_app_dir do
+        expect(task.unused_keys.key_names(root: true)).to be_empty
+      end
+    ensure
+      TestCodebase.teardown
+    end
+
+    it "treats external keys as shadowing parent fallback candidates" do
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          base_locale: "en",
+          locales: %w[en],
+          data: {external: ["config/locales/external/%{locale}.yml"]},
+          search: {paths: %w[app/], prism: "rails"}
+        }.to_yaml,
+        "app/models/location.rb" => "class Location < ApplicationRecord\nend\n",
+        "app/models/datacenter.rb" => "class Datacenter < Location\nend\n",
+        "app/views/datacenters/show.html.erb" => "<%= Datacenter.human_attribute_name(:name) %>\n",
+        "config/locales/external/en.yml" => {
+          "en" => {
+            "activerecord" => {
+              "attributes" => {
+                "datacenter" => {"name" => "External Datacenter Name"}
+              }
+            }
+          }
+        }.to_yaml,
+        "config/locales/en.yml" => {
+          "en" => {
+            "activerecord" => {
+              "attributes" => {
+                "location" => {"name" => "Parent Name"}
+              }
+            }
+          }
+        }.to_yaml
+      )
+
+      TestCodebase.in_test_app_dir do
+        expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
+      end
+    ensure
+      TestCodebase.teardown
+    end
+
+    it "marks Symbol reference targets of resolved fallback keys as used and guards against cycles" do
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          base_locale: "en",
+          locales: %w[en],
+          search: {paths: %w[app/], prism: "rails"}
+        }.to_yaml,
+        "app/models/location.rb" => "class Location < ApplicationRecord\nend\n",
+        "app/models/datacenter.rb" => "class Datacenter < Location\nend\n",
+        "app/views/datacenters/show.html.erb" => <<~ERB,
+          <%= Datacenter.human_attribute_name(:identifier) %>
+          <%= Datacenter.human_attribute_name(:looped) %>
+        ERB
+        "config/locales/en.yml" => {
+          "en" => {
+            "activerecord" => {
+              "attributes" => {
+                "location" => {
+                  "identifier" => :"labels.identifier",
+                  "looped" => :"labels.looped_target"
+                }
+              }
+            },
+            "labels" => {
+              "identifier" => :"common.identifier",
+              "looped_target" => :"activerecord.attributes.location.looped",
+              "unused" => "Unused"
+            },
+            "common" => {
+              "identifier" => "Identifier"
+            }
+          }
+        }.to_yaml
+      )
+
+      TestCodebase.in_test_app_dir do
+        expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.labels.unused")
+      end
+    ensure
+      TestCodebase.teardown
+    end
+  end
 end

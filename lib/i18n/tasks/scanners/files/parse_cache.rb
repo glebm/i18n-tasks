@@ -8,6 +8,11 @@ module I18n::Tasks::Scanners::Files
   #
   # @note This class is thread-safe.
   class ParseCache
+    def initialize
+      @cache = nil
+      @persistent_cache = ::I18n::Tasks::Concurrent::Cache.new
+    end
+
     def retain
       @cache = ::I18n::Tasks::Concurrent::Cache.new
       yield
@@ -19,6 +24,12 @@ module I18n::Tasks::Scanners::Files
     # @yieldreturn the parse, computed only if not retained.
     def fetch(key, &)
       @cache ? @cache.fetch(key, &) : yield
+    end
+
+    # @param key [Object] identifies a lightweight shared artifact cached for the cache's lifetime.
+    # @yieldreturn the cached artifact.
+    def fetch_persistent(key, &)
+      @persistent_cache.fetch(key, &)
     end
   end
 end
