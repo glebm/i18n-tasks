@@ -5,7 +5,16 @@ require "set"
 module I18n
   module Tasks
     module UnusedKeys
+      # @return [Data::Tree::Siblings] a forest whose roots are the locales.
+      #   Adapter for {#unused_locale_forest}, which new code should use.
       def unused_keys(locales: nil, strict: nil)
+        unused_locale_forest(locales: locales, strict: strict).to_siblings
+      end
+
+      # @param [Boolean, nil] strict if true, do not match dynamic keys. Defaults to `search.strict`.
+      # @return [Data::LocaleForest] per locale, the keys no source file uses. A locale's files may also hold keys
+      #   of a locale that is not configured (e.g. `en-GB` keys in `en.yml`): those are under that locale.
+      def unused_locale_forest(locales: nil, strict: nil)
         locales = Array(locales).presence || self.locales
         strict = strict?(strict)
         return unused_forest(locales, strict: strict) if strict
@@ -16,14 +25,16 @@ module I18n
 
       # @param [String] locale
       # @param [Boolean, nil] strict if true, do not match dynamic keys. Defaults to `search.strict`.
+      # @return [Data::Tree::Siblings] a forest whose roots are the locale and any other locales in its files.
       def unused_tree(locale: base_locale, strict: nil, used_key_names: nil)
         strict = strict?(strict)
-        if used_key_names.nil?
+        forest = if used_key_names.nil?
           used = used_tree(strict: true)
-          unused_tree_for_locale(locale, strict: strict, used: used, base_used_key_names: used.key_names.to_set)
+          unused_locale_forest_for(locale, strict: strict, used: used, base_used_key_names: used.key_names.to_set)
         else
-          unused_tree_for_locale(locale, strict: strict, used_key_names: used_key_names)
+          unused_locale_forest_for(locale, strict: strict, used_key_names: used_key_names)
         end
+        forest.to_siblings
       end
 
       private
@@ -31,31 +42,34 @@ module I18n
       def unused_forest(locales, strict:)
         used = used_tree(strict: true)
         base_used_key_names = used.key_names.to_set
-        locales.map do |locale|
-          unused_tree_for_locale(locale, strict: strict, used: used, base_used_key_names: base_used_key_names)
-        end.compact.reduce(:merge!)
+        locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
+          forest.merge! unused_locale_forest_for(locale, strict: strict, used: used,
+            base_used_key_names: base_used_key_names)
+        end
       end
 
-      def unused_tree_for_locale(locale, strict:, used: nil, base_used_key_names: nil, used_key_names: nil)
+      # @return [Data::LocaleForest] the unused keys of each root in the locale's data: the locale itself, and any
+      #   locale that is not configured. Reads the stored trees without copying them: only the selected keys are.
+      def unused_locale_forest_for(locale, strict:, used: nil, base_used_key_names: nil, used_key_names: nil)
         locale_str = locale.to_s
         configured_locales = locales.map(&:to_s)
         roots = data[locale].reject { |root| root.key != locale_str && configured_locales.include?(root.key) }
-        return empty_forest if roots.empty?
 
-        roots.map do |root|
+        roots.each_with_object(Data::LocaleForest.new) do |root, forest|
           root_used_key_names = used_key_names || resolve_candidate_key_names(
             used,
             root.key,
             base_used_key_names,
             root: (root.key == locale_str) ? nil : root
           )
-          collapse_plural_nodes!(root.to_siblings.select_keys do |key, _node|
+          keys = (root.children || empty_forest).select_keys(root: false) do |key, _node|
             depluralized_key = depluralize_key(key, root.key)
             !ignore_key?(key, :unused) &&
               (strict || !(used_in_expr?(key) || used_in_expr?(depluralized_key))) &&
               !key_used?(depluralized_key, root_used_key_names)
-          end)
-        end.reduce(:merge!)
+          end
+          forest.merge! root.key => collapse_plural_nodes!(keys)
+        end
       end
 
       def resolve_candidate_key_names(used, locale, base_used_key_names, root: nil)

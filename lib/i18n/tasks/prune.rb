@@ -1,18 +1,16 @@
 # frozen_string_literal: true
 
 module I18n::Tasks::Prune
+  # @return [Siblings] a forest whose roots are the locales. Adapter for {#prunable_locale_forest}.
   def prunable_keys(base_locale:, locales:)
-    diff_forest = empty_forest
-    locales.each do |locale|
-      # Based on the docs, missing_diff_tree only returns keys that are in the second argument but not in the first
-      locale_forest =
-        missing_diff_tree(base_locale, locale).tap do |locale_forest|
-          locale_forest.mv_key!(compile_key_pattern(base_locale), locale, root: true)
-        end
+    prunable_locale_forest(base_locale: base_locale, locales: locales).to_siblings
+  end
 
-      diff_forest.merge!(locale_forest)
+  # @return [Data::LocaleForest] per locale, the keys that the base locale does not have.
+  def prunable_locale_forest(base_locale:, locales:)
+    locales.each_with_object(I18n::Tasks::Data::LocaleForest.new) do |locale, forest|
+      # missing_diff_keys(base, locale) returns the keys of `locale` that `base` does not have
+      forest.merge! locale => missing_diff_keys(base_locale, locale)
     end
-
-    diff_forest
   end
 end

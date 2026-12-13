@@ -32,7 +32,7 @@ module I18n::Tasks
           args: %i[locales out_format strict]
 
         def unused(opt = {})
-          forest = i18n.unused_keys(**opt.slice(:locales, :strict))
+          forest = i18n.unused_locale_forest(**opt.slice(:locales, :strict))
           print_forest forest, opt, :unused_keys
           :exit1 unless forest.empty?
         end
