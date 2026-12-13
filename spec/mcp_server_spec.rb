@@ -109,8 +109,14 @@ RSpec.describe "MCP server" do
       expect(call_tool("project_info")).to include(
         "base_locale" => "en",
         "locales" => %w[en es ru],
-        "data" => {"read" => ["config/locales/%{locale}.yml"], "write" => ["config/locales/%{locale}.yml"]}
+        "data" => {"read" => ["config/locales/%{locale}.yml"], "write" => ["config/locales/%{locale}.yml"]},
+        "missing" => {"en" => 1, "es" => 5, "ru" => 5}
       )
+    end
+
+    it "counts the missing keys as list_missing_translations lists them" do
+      counts = %w[en es ru].to_h { |locale| [locale, call_tool("list_missing_translations", "locales" => [locale])["total"]] }
+      expect(call_tool("project_info")["missing"]).to eq(counts)
     end
   end
 
@@ -119,7 +125,8 @@ RSpec.describe "MCP server" do
       items = call_tool("list_missing_translations", "locales" => ["es"])["items"]
       expect(items).to include(
         {"locale" => "es", "key" => "greeting", "type" => "diff", "source_locale" => "en",
-         "source_value" => "Hello, %{name}!", "interpolations" => ["%{name}"]},
+         "source_value" => "Hello, %{name}!", "interpolations" => ["%{name}"],
+         "usages" => [{"path" => "app/views/index.html.erb", "line_num" => 1, "line" => '<%= t "greeting", name: "x" %>'}]},
         {"locale" => "es", "key" => "apples.one", "type" => "diff", "source_locale" => "en",
          "source_value" => "%{count} apple", "interpolations" => ["%{count}"]}
       )
@@ -135,7 +142,9 @@ RSpec.describe "MCP server" do
         .not_to include("farewell")
       items = call_tool("list_missing_translations", "locales" => ["es"], "types" => ["eq_base"])["items"]
       expect(items).to eq([{"locale" => "es", "key" => "farewell", "type" => "eq_base", "source_locale" => "en",
-                            "source_value" => "Goodbye", "interpolations" => []}])
+                            "source_value" => "Goodbye", "interpolations" => [],
+                            "usages" => [{"path" => "app/views/index.html.erb", "line_num" => 2,
+                                          "line" => '<%= t "farewell" %>'}]}])
 
       call_tool("write_translations", "locale" => "es", "translations" => {"farewell" => "Adiós"})
       expect(call_tool("list_missing_translations", "types" => ["eq_base"])["items"]).to eq([])

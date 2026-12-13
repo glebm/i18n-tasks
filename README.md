@@ -221,7 +221,7 @@ The server offers these tools:
 
 | Tool                        | What it does                                                                                     |
 |-----------------------------|--------------------------------------------------------------------------------------------------|
-| `project_info`              | The base locale, the locales, and where the locale files and the source are.                     |
+| `project_info`              | The base locale, the locales, where the locale files and the source are, and the missing counts. |
 | `list_missing_translations` | The keys to translate, with the value to translate, its interpolation variables and its usages. |
 | `get_translations`          | The values of keys in each locale, to keep the wording consistent.                               |
 | `write_translations`        | Writes translations to the locale files. Rejects those that change interpolation variables.     |

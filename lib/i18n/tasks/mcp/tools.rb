@@ -46,7 +46,8 @@ module I18n::Tasks
         {
           name: "project_info",
           description: "The i18n setup of the project: the base locale, the locales, where the locale files are, " \
-                       "and where the source is searched for keys. Call this first.",
+                       "where the source is searched for keys, and how many keys each locale is missing " \
+                       "(`missing`, as `list_missing_translations` counts them by default). Call this first.",
           inputSchema: {type: "object", properties: {}},
           annotations: {readOnlyHint: true}
         },
@@ -62,6 +63,7 @@ module I18n::Tasks
                        "- `eq_base`: only if requested in `types`. The value in `locale` is the same as the base " \
                        "locale's, so it is probably untranslated; translate `source_value`. If it is right as it is, " \
                        "skip it: the project can list it under `ignore_eq_base`.\n" \
+                       "`diff` and `eq_base` items have `usages` too when the key is used in the source.\n" \
                        "`interpolations` lists the variables, such as `%{name}`, that the translation must keep " \
                        "unchanged. Only values that are text are listed: copy numbers, booleans and symbols with " \
                        "`i18n-tasks add-missing`. Write the translations with `write_translations`. Written keys " \
@@ -182,7 +184,8 @@ module I18n::Tasks
           base_locale: task.base_locale,
           locales: task.locales,
           data: config["data"].slice("read", "write"),
-          search: {paths: config.dig("search", "paths"), strict: task.search_config[:strict]}
+          search: {paths: config.dig("search", "paths"), strict: task.search_config[:strict]},
+          missing: missing_counts(task)
         }
       end
 
@@ -193,9 +196,30 @@ module I18n::Tasks
 
         forest = missing_forest(task, locales_arg(task, args), types)
         rows = sorted_rows(filter_forest(task, forest, args["pattern"])).select { |_, _, node| translatable?(node) }
+        used = nil
         page({base_locale: task.base_locale}, :items, rows, args) do |locale, key, node|
-          missing_item(task, locale, key, node)
+          item = missing_item(task, locale, key, node)
+          if %w[diff eq_base].include?(item[:type])
+            occurrences = (used ||= used_occurrences(task))[key]
+            item[:usages] = usages(occurrences) if occurrences
+          end
+          item
         end
+      end
+
+      # @return [Hash{String => Integer}] the number of keys to translate per locale, for the default types
+      def missing_counts(task)
+        counts = task.locales.to_h { |locale| [locale, 0] }
+        forest = task.missing_keys(locales: task.locales, types: MissingKeys::MISSING_TYPES.map(&:to_sym))
+        sorted_rows(forest).each { |locale, _key, node| counts[locale] += 1 if translatable?(node) }
+        counts
+      end
+
+      # @return [Hash{String => Array}] the occurrences of each key used in the source
+      def used_occurrences(task)
+        task.used_tree.flat_map { |root| root.children.keys.to_a }
+          .to_h { |key, node| [key, node.data[:occurrences]] }
+          .select { |_key, occurrences| occurrences.present? }
       end
 
       def missing_forest(task, locales, types)
