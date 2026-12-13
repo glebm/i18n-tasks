@@ -40,6 +40,14 @@ module I18n::Tasks
       LocaleForest.from_siblings(data[locale])[locale] || empty_forest
     end
 
+    # @return [Data::Tree::Siblings] the stored children of the locale root, not a copy: do not modify them.
+    #   Cheaper than {#locale_tree} for read-only lookups. Their nodes still have the locale root as an ancestor,
+    #   so their full keys omit the locale only with `root: false`, and the trees derived from them with
+    #   `select_keys` are key trees (no locale root).
+    def locale_tree_view(locale)
+      data[locale].detect { |node| node.key == locale.to_s }&.children || empty_forest
+    end
+
     def t(key, locale = base_locale)
       data.t(key, locale)
     end

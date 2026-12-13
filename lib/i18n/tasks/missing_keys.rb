@@ -35,10 +35,19 @@ module I18n::Tasks
       end
     end
 
+    # @return [Siblings] a forest whose roots are the locales.
+    #   Adapter for {#eq_base_locale_forest}, which new code should use.
     def eq_base_keys(opts = {})
-      locales = Array(opts[:locales]).presence || self.locales
-      (locales - [base_locale]).inject(empty_forest) do |tree, locale|
-        tree.merge! equal_values_tree(locale, base_locale)
+      eq_base_locale_forest(locales: opts[:locales]).to_siblings
+    end
+
+    # @return [Data::LocaleForest] per locale, the keys whose value is the same as in the base locale.
+    def eq_base_locale_forest(locales: nil, base_locale: nil)
+      base = base_locale || self.base_locale
+      locales = Array(locales).presence || self.locales
+      base_tree = locale_tree_view(base)
+      (locales - [base]).each_with_object(Data::LocaleForest.new) do |locale, forest|
+        forest.merge! locale => equal_values_keys(locale, base_tree)
       end
     end
 
@@ -172,12 +181,18 @@ module I18n::Tasks
       Data::LocaleForest.detach(used_tree(strict: true).get("used")&.children)
     end
 
+    # @return [Siblings] a forest with a `locale` root. Adapter for {#equal_values_keys}.
     def equal_values_tree(locale, compare_to = base_locale)
-      base = data[compare_to].first.children
-      data[locale].select_keys(root: false) do |key, node|
-        other_node = base[key]
+      Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to))).to_siblings
+    end
+
+    # @param base_tree [Siblings] the tree to compare with, e.g. `locale_tree_view(base_locale)`.
+    # @return [Siblings] a key tree of the keys of `locale` whose value is the same as in `base_tree`.
+    def equal_values_keys(locale, base_tree)
+      locale_tree_view(locale).select_keys(root: false) do |key, node|
+        other_node = base_tree[key]
         other_node && !node.reference? && node.value == other_node.value && !ignore_key?(key, :eq_base, locale)
-      end.set_root_key!(locale, type: :eq_base)
+      end.tap { |tree| tree.leaves { |node| node.data[:type] = :eq_base } }
     end
 
     def locale_key_missing?(locale, key)

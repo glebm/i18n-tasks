@@ -12,7 +12,7 @@ module I18n::Tasks
           args: %i[locales out_format]
 
         def eq_base(opt = {})
-          forest = i18n.eq_base_keys(opt)
+          forest = i18n.eq_base_locale_forest(locales: opt[:locales])
           print_forest forest, opt, :eq_base_keys
           :exit1 unless forest.empty?
         end

@@ -35,6 +35,26 @@ RSpec.describe "Files holding several locales" do
     end
   end
 
+  describe "with every locale in one file" do
+    before do
+      setup_app({"locales" => %w[de en], "data" => {"read" => %w[config/locales/all.yml]}},
+        "all.yml" => {"de" => {"hello" => "Hallo", "a" => "Name: %{name}", "same" => "OK"},
+                      "en" => {"hello" => "Hello", "a" => "Name: %{name}", "same" => "OK"}})
+    end
+
+    it "compares each locale with the base locale in eq-base" do
+      expect(TestCodebase.run_cmd("eq-base", "-fkeys").split("\n")).to eq(%w[de.a de.same])
+    end
+
+    it "compares each locale with the base locale in check-consistent-interpolations" do
+      TestCodebase.in_test_app_dir do
+        File.write("config/locales/all.yml",
+          {"en" => {"hello" => "Hello", "a" => "Name: %{name}"}, "de" => {"hello" => "Hallo %{name}", "a" => "Name"}}.to_yaml)
+      end
+      expect(TestCodebase.run_cmd("check-consistent-interpolations", "-fkeys").split("\n")).to contain_exactly("de.a", "de.hello")
+    end
+  end
+
   describe "with en-GB keys in en.yml" do
     before do
       setup_app({"locales" => %w[en]},

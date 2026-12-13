@@ -32,5 +32,9 @@ RSpec.describe "Reserved commands" do
     it "returns reserved keys" do
       expect(YAML.load(run_cmd("check-reserved-interpolations", "-fyaml"))).to eq(wrong_subtree)
     end
+
+    it "only checks the given locales" do
+      expect(YAML.load(run_cmd("check-reserved-interpolations", "-fyaml", "es"))).to eq(wrong_subtree.slice("es"))
+    end
   end
 end
