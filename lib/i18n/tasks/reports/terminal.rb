@@ -6,15 +6,17 @@ module I18n
   module Tasks
     module Reports
       class Terminal < Base # rubocop:disable Metrics/ClassLength
-        def missing_keys(forest = task.missing_keys)
-          forest = collapse_missing_tree! forest
-          if forest.present?
-            print_title missing_title(forest)
+        # @param forest [I18n::Tasks::Data::LocaleForest, I18n::Tasks::Data::Tree::Siblings]
+        def missing_keys(forest = task.missing_locale_forest)
+          forest = I18n::Tasks::Data::LocaleForest.from_siblings(forest) if forest.is_a?(I18n::Tasks::Data::Tree::Siblings)
+          rows = missing_rows(forest)
+          if rows.present?
+            print_title missing_title(rows)
             print_table headings: [Rainbow(I18n.t("i18n_tasks.common.locale")).cyan.bright,
               Rainbow(I18n.t("i18n_tasks.common.key")).cyan.bright,
               I18n.t("i18n_tasks.missing.details_title")] do |t|
-              t.rows = sort_by_attr!(forest_to_attr(forest)).map do |a|
-                [{value: Rainbow(format_locale(a[:locale])).cyan, alignment: :center},
+              t.rows = rows.map do |a|
+                [{value: Rainbow(format_locales(a[:locales])).cyan, alignment: :center},
                   format_key(a[:key], a[:data]),
                   missing_key_info(a)]
               end

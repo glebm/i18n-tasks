@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "i18n/tasks/data/file_system"
+require "i18n/tasks/data/locale_forest"
 
 module I18n::Tasks
   module Data
@@ -31,6 +32,12 @@ module I18n::Tasks
       locales.inject(empty_forest) do |tree, locale|
         tree.merge! data[locale]
       end
+    end
+
+    # @return [Data::Tree::Siblings] a copy of the stored key tree of the locale, without the locale root.
+    #   Files read from `data.read` paths without `%{locale}` hold other locales too, these are left out.
+    def locale_tree(locale)
+      LocaleForest.from_siblings(data[locale])[locale] || empty_forest
     end
 
     def t(key, locale = base_locale)
