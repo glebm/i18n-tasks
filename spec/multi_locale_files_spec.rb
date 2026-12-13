@@ -35,6 +35,56 @@ RSpec.describe "Files holding several locales" do
     end
   end
 
+  describe "warning about a file whose top-level key is not its locale" do
+    def warning_for(path)
+      /#{Regexp.escape(path)} was read for locale/
+    end
+
+    it "warns once when a %{locale} path matches a file holding another locale" do
+      setup_app({"locales" => %w[en pt]},
+        "en.yml" => {"en" => {"hello" => "Hello", "a" => "A"}},
+        "pt.yml" => {"pt" => {"hello" => "Olá", "a" => "A"}},
+        "views.pt.yml" => {"en" => {"views" => {"title" => "Title"}}})
+      TestCodebase.in_test_app_dir do
+        File.write("config/i18n-tasks.yml",
+          {"base_locale" => "en", "locales" => %w[en pt],
+           "data" => {"read" => %w[config/locales/%{locale}.yml config/locales/*.%{locale}.yml]}}.to_yaml)
+      end
+      stderr = TestCodebase.run_cmd_capture_stderr("missing")
+      expect(stderr.scan(warning_for("config/locales/views.pt.yml")).size).to eq(1)
+      expect(stderr).to include('views.pt.yml was read for locale "pt" but has no "pt" top-level key (config/locales/views.pt.yml has "en")')
+      expect(stderr).not_to include("config/locales/pt.yml was read")
+    end
+
+    it "warns once per locale about several such files" do
+      setup_app({"locales" => %w[en pt]},
+        "en.yml" => {"en" => {"hello" => "Hello", "a" => "A"}},
+        "pt.yml" => {"pt" => {"hello" => "Olá", "a" => "A"}},
+        "views.pt.yml" => {"en" => {"views" => {"title" => "Title"}}},
+        "zz.pt.yml" => {"pt-BR" => {"x" => "X"}})
+      TestCodebase.in_test_app_dir do
+        File.write("config/i18n-tasks.yml",
+          {"base_locale" => "en", "locales" => %w[en pt],
+           "data" => {"read" => %w[config/locales/%{locale}.yml config/locales/*.%{locale}.yml]}}.to_yaml)
+      end
+      stderr = TestCodebase.run_cmd_capture_stderr("missing")
+      expect(stderr.scan(/was read for locale|were read for locale/).size).to eq(1)
+      expect(stderr).to include('config/locales/views.pt.yml and 1 more file were read for locale "pt"')
+    end
+
+    it "does not warn about a file holding its own locale and others" do
+      setup_app({"locales" => %w[en]},
+        "en.yml" => {"en" => {"hello" => "Hello", "a" => "A"}, "en-GB" => {"hello" => "Hello GB"}})
+      expect(TestCodebase.run_cmd_capture_stderr("missing")).not_to match(/was read for locale/)
+    end
+
+    it "does not warn about files read by a path without %{locale}" do
+      setup_app({"locales" => %w[en de], "data" => {"read" => %w[config/locales/all.yml]}},
+        "all.yml" => {"en" => {"hello" => "Hello", "a" => "A"}})
+      expect(TestCodebase.run_cmd_capture_stderr("missing")).not_to match(/was read for locale/)
+    end
+  end
+
   describe "with en-GB keys in en.yml" do
     before do
       setup_app({"locales" => %w[en]},

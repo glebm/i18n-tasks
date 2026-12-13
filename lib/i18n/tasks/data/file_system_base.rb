@@ -253,8 +253,16 @@ module I18n::Tasks
       end
 
       def read_locale(locale, paths: config[:read])
+        locale_paths = Set.new(read_paths(locale, paths: Array(paths).select { |path| path.include?("%{locale}") }))
+        mismatched = {}
         read_paths(locale, paths: paths).map do |path|
           [path.freeze, load_file(path) || {}]
+        end.tap do |files|
+          files.each do |path, data|
+            keys = other_locale_keys(locale, data) if locale_paths.include?(path)
+            mismatched[path] = keys if keys.present?
+          end
+          warn_locale_key_mismatch(locale, mismatched)
         end.map do |path, data|
           if isolating_router?
             data.transform_values! { |tree| {"<#{router.alternate_path_for(path, base_locale)}>" => tree} }
@@ -264,6 +272,33 @@ module I18n::Tasks
             s.leaves { |x| x.data.update(path: path, locale: locale) }
           end
         end.reduce(Tree::Siblings[locale => {}], :merge!)
+      end
+
+      # @return [Array<String>, nil] the top-level keys of a file's data if none of them is `locale`.
+      def other_locale_keys(locale, data)
+        return unless data.is_a?(Hash) && data.present?
+
+        keys = data.keys.map(&:to_s)
+        keys unless keys.include?(locale)
+      end
+
+      # Warns about the files read for `locale` because their path matches a `%{locale}` pattern, but whose
+      # top-level keys are other locales, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for `locale`.
+      # @param mismatched [Hash{String => Array<String>}] path => top-level keys
+      def warn_locale_key_mismatch(locale, mismatched)
+        return if mismatched.empty?
+        # data is read again after it is written: warn once per locale
+        return unless (@warned_locale_key_mismatch ||= Set.new).add?(locale)
+
+        path, keys = mismatched.first
+        files = if mismatched.size == 1
+          "#{path} was"
+        else
+          "#{path} and #{mismatched.size - 1} more #{(mismatched.size == 2) ? "file" : "files"} were"
+        end
+        log_warn "#{files} read for locale #{locale.inspect} but #{(mismatched.size == 1) ? "has" : "have"} no " \
+          "#{locale.inspect} top-level key (#{path} has #{keys.map(&:inspect).join(", ")}), so their keys are not used. " \
+          "Rename the top-level key or the file, or change data.read in the i18n-tasks config."
       end
 
       def filter_nil_keys!(path, data, suffix = [])

@@ -4,6 +4,11 @@
 
 - If your `data.read` paths lack `%{locale}`, check your locale files: v1.2.0 and v1.2.1 could write every locale into each of them. This release stops that, but cannot tell copies already written from real content. Restore those files from version control. [#813](https://github.com/glebm/i18n-tasks/issues/813)
 
+### Added
+
+- Every command warns about locale files whose top-level key is not the locale they were read for, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for that locale, which used to happen silently.
+  - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
+
 ### Fixed
 
 - Prism: No longer crashes on a `before_action` whose callback is an object or a class, e.g. `before_action AuthFilter.new`. Such a callback is skipped. [#819](https://github.com/glebm/i18n-tasks/pull/819)
