@@ -26,9 +26,10 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
   - [Add missing keys](#add-missing-keys)
   - [Translate missing keys](#translate-missing-keys)
   - [Remove unused keys](#remove-unused-keys)
-  - [Prune](#prune)
+  - [Prune keys not in base locale](#prune-keys-not-in-base-locale)
   - [Normalize](#normalize)
   - [Move / rename / merge keys](#move--rename--merge-keys)
+  - [Copy keys](#copy-keys)
   - [Delete keys](#delete-keys)
   - [Compose tasks](#compose-tasks)
 - [Configuration](#configuration)
@@ -62,16 +63,16 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
   - [Interactive console](#interactive-console)
   - [CSV import / export](#csv-import--export)
   - [Add custom tasks](#add-custom-tasks)
-- [Development](#development)
+- [Contributing](#contributing)
 
 ## Quick Start
 
-i18n-tasks can be used with any project using the ruby [i18n gem][i18n-gem] (default in Rails).
+i18n-tasks can be used with any project using the ruby [i18n gem][i18n-gem] (default in Rails). It requires Ruby 3.1 or later.
 
 1. Add to your `Gemfile`:
 
    ```ruby
-   gem 'i18n-tasks', '~> 1.2.1', group: :development
+   gem 'i18n-tasks', '~> 1.2', group: :development
    ```
 
 2. Copy the default [configuration file](#configuration):
@@ -112,6 +113,18 @@ and that all the locale files are normalized (auto-formatted):
 $ bundle exec i18n-tasks health
 ```
 
+Each check is also available on its own:
+
+```sh
+$ bundle exec i18n-tasks missing
+$ bundle exec i18n-tasks unused
+$ bundle exec i18n-tasks check-consistent-interpolations
+$ bundle exec i18n-tasks check-reserved-interpolations
+$ bundle exec i18n-tasks check-normalized
+```
+
+`bundle exec i18n-tasks eq-base` lists translations that are equal to the base locale's value, which are often untranslated.
+
 ### Find usages
 
 See where the keys are used with `bundle exec i18n-tasks find`:
@@ -143,10 +156,13 @@ Pass `--help` for more information:
 ```sh
 $ bundle exec i18n-tasks add-missing --help
 Usage: i18n-tasks add-missing [options] [locale ...]
-    -l, --locales  Comma-separated list of locale(s) to process. Default: all. Special: base.
-    -f, --format   Output format: terminal-table, yaml, json, keys, inspect. Default: terminal-table.
-    -v, --value    Value. Interpolates: %{value}, %{human_key}, %{value_or_human_key}, %{key}. Default: %{value_or_human_key}.
-    -h, --help     Display this help message.
+    -l, --locales en,es,ru           Locale(s) to process. Special: base. Default: all
+    -f, --format FORMAT              Output format: terminal-table, yaml, json, keys, inspect, key-values
+    -p, --pattern PATTERN            Filter by key pattern (e.g. 'common.*')
+    -v, --value VALUE                Value. Interpolates: %{value}, %{human_key}, %{key}, %{default}, %{value_or_human_key}, %{value_or_default_or_human_key}. Default: %{value_or_default_or_human_key}
+        --nil-value                  Set value to nil. Takes precedence over the value argument.
+        --verbose                    Verbose output
+    -h, --help                       Show this message
 ```
 
 ### Translate missing keys
@@ -185,8 +201,8 @@ If you want to keep the ordering from the original language file when using remo
 
 Remove keys from non-base locales that are absent in the base locale:
 
-```bash
-$ i18n-tasks prune
+```sh
+$ bundle exec i18n-tasks prune
 ```
 
 Pass `-k` or `--keep-order` to preserve the original key ordering in the locale files.
@@ -239,6 +255,14 @@ Merge (non-leaf) nodes into parent:
 
 ```sh
 $ bundle exec i18n-tasks mv '{pages}.{a,b}' '\1'
+```
+
+### Copy keys
+
+`bundle exec i18n-tasks cp <pattern> <target>` works like `mv`, but keeps the original keys:
+
+```sh
+$ bundle exec i18n-tasks cp user account
 ```
 
 ### Delete keys
@@ -298,6 +322,9 @@ The default data adapter supports YAML and JSON files.
 i18n-tasks can manage multiple translation files and read translations from other gems.
 To find out more see the `data` options in the [config][config].
 NB: By default, only `%{locale}.yml` files are read, not `namespace.%{locale}.yml`. Make sure to check the config.
+
+A `data.read` path without `%{locale}`, such as `config/locales/all.yml`, may hold several locales in one file.
+i18n-tasks compares each locale with its own keys only, and when it writes a locale to such a file, it keeps the other locales in it.
 
 For writing to locale files i18n-tasks provides three routers.
 
@@ -388,6 +415,7 @@ truck.contents.description_body ⮕ truck.attributes.description.body
 #### Custom adapters
 
 If you store data somewhere but in the filesystem, e.g. in the database or mongodb, you can implement a custom adapter.
+See the [file system adapter][adapter-example] for an example.
 If you have implemented a custom adapter please share it on [the wiki][wiki].
 
 #### Rails credentials
@@ -408,7 +436,7 @@ translation:
 
 ### Usage search
 
-i18n-tasks uses an AST scanner for `.rb` and `.html.erb` files, and a regexp scanner for all other files.
+i18n-tasks uses an AST scanner for `.rb` and `.erb` files, and a regexp scanner for all other files.
 New scanners can be added easily: please refer to [this example](https://github.com/glebm/i18n-tasks/wiki/A-custom-scanner-example).
 
 See the `search` section in the [config file][config] for all available configuration options.
@@ -416,7 +444,8 @@ NB: By default, only the `app/` directory is searched.
 
 #### Prism-based scanner
 
-There is a scanner based on [Prism](https://github.com/ruby/prism) usable in two different modes.
+There is an opt-in scanner based on [Prism](https://github.com/ruby/prism), usable in two different modes.
+The default scanner, used when `search.prism` is not set, is based on whitequark/parser.
 
 - `rails` mode parses Rails code and handles context such as controllers, before_actions, model translations and more.
 - `ruby` mode parses Ruby code only, and works similar to the existing whitequark/parser-implementation.
@@ -446,8 +475,6 @@ It finds all `I18n.t`, `I18n.translate`, `t` and `translate` calls in Ruby code.
 search:
   prism: "ruby"
 ```
-
-The goal is to replace the whitequark/parser-based scanner with this one in the future.
 
 ##### Help us out with testing
 
@@ -495,14 +522,9 @@ i18n-tasks will continue to work normally using system environment variables.
 
 ### Google Translate
 
-`i18n-tasks translate-missing` requires a Google Translate API key, get it at [Google API Console](https://code.google.com/apis/console).
-
-Where this key is depends on your Google API console:
-
-- Old console: API Access -> Simple API Access -> Key for server apps.
-- New console: Nav Menu -> APIs & Services -> Credentials -> Create Credentials -> API Keys -> Restrict Key -> Cloud Translation API
-
-In both cases, you may need to create the key if it doesn't exist.
+`i18n-tasks translate-missing` requires a Google Translate API key. Create one in the [Google Cloud console](https://console.cloud.google.com/apis/credentials):
+enable the Cloud Translation API for your project, then go to APIs & Services -> Credentials -> Create Credentials -> API key,
+and restrict the key to the Cloud Translation API.
 
 Put the key in `GOOGLE_TRANSLATE_API_KEY` environment variable or in the config file.
 
@@ -594,6 +616,8 @@ OPENAI_API_KEY=<OpenAI API key>
 OPENAI_MODEL=<optional>
 ```
 
+The model defaults to `gpt-4o-mini`.
+
 The translator sends temperature as usual when `openai_reasoning_effort` is unset or `none`. With other reasoning efforts, it omits temperature; do not configure `openai_temperature` at the same time.
 
 ### watsonx
@@ -619,7 +643,7 @@ WATSONX_MODEL=<optional>
 
 ## Features & limitations
 
-`i18n-tasks` uses an AST scanner for `.rb` and `.html.erb` files, and a regexp-based scanner for other files, such as `.haml`.
+`i18n-tasks` uses an AST scanner for `.rb` and `.erb` files, and a regexp-based scanner for other files, such as `.haml`.
 
 ### Relative keys
 
@@ -700,25 +724,14 @@ See [i18n-tasks wiki: CSV import and export tasks](https://github.com/glebm/i18n
 Tasks that come with the gem are defined in [lib/i18n/tasks/command/commands](lib/i18n/tasks/command/commands).
 Custom tasks can be added easily, see the examples [on the wiki](https://github.com/glebm/i18n-tasks/wiki#custom-tasks).
 
-## Development
+## Contributing
 
-- Install dependencies using `bundle install`
-- Run tests using `bundle exec rspec`
-- Install [Overcommit](https://github.com/sds/overcommit) by running `overcommit --install`
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to set up the project, run the tests, and write release notes.
 
-### Skip Overcommit hooks
-
-- `SKIP=RuboCop git commit`
-- `OVERCOMMIT_DISABLE=1 git commit`
-
-[MIT license]: /LICENSE.txt
 [ci]: https://github.com/glebm/i18n-tasks/actions/workflows/tests.yml
 [badge-ci]: https://github.com/glebm/i18n-tasks/actions/workflows/tests.yml/badge.svg
 [config]: https://github.com/glebm/i18n-tasks/blob/main/templates/config/i18n-tasks.yml
 [wiki]: https://github.com/glebm/i18n-tasks/wiki "i18n-tasks wiki"
 [i18n-gem]: https://github.com/svenfuchs/i18n "svenfuchs/i18n on Github"
-[screenshot-i18n-tasks]: https://i.imgur.com/XZBd8l7.png "i18n-tasks screenshot"
-[screenshot-find]: https://i.imgur.com/VxBrSfY.png "i18n-tasks find output screenshot"
 [adapter-example]: https://github.com/glebm/i18n-tasks/blob/main/lib/i18n/tasks/data/file_system_base.rb
 [custom-scanner-docs]: https://github.com/glebm/i18n-tasks/wiki/A-custom-scanner-example
-[overcommit]: https://github.com/sds/overcommit#installation
