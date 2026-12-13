@@ -54,6 +54,7 @@ en:
         prune: removes keys from non-base locales that are not present in base locale
         remove_unused: remove unused keys
         rm: remove the keys in locale data that match the given pattern
+        translate: translate the keys that match a pattern again, overwriting their values
         translate_missing: translate missing keys with Google Translate or DeepL Pro, optionally match
           a pattern
         tree_convert: convert tree between formats
@@ -140,6 +141,16 @@ en:
     reserved_interpolations:
       details_title: Reserved interpolation keys
       none: No reserved interpolations found.
+    translate:
+      errors:
+        pattern_required: Pass a key pattern with -p, e.g. -p 'cart.*', or -p '*' for every key.
+      none: No keys in %{from} match %{pattern}.
+      plural_forms_left: 'Not in the source locale, so not translated: %{keys}'
+      title:
+        one: "%{count} value will be translated from %{from} into %{locales}, replacing the current
+          one:"
+        other: "%{count} values will be translated from %{from} into %{locales}, replacing the current
+          ones:"
     translate_missing:
       translated: Translated %{count} keys
     unused:
