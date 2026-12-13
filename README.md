@@ -25,6 +25,7 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
   - [Find usages](#find-usages)
   - [Add missing keys](#add-missing-keys)
   - [Translate missing keys](#translate-missing-keys)
+  - [Translate keys again](#translate-keys-again)
   - [Remove unused keys](#remove-unused-keys)
   - [Prune](#prune)
   - [Normalize](#normalize)
@@ -167,6 +168,28 @@ Available backends:
 - `yandex` – [Yandex](#yandex)
 - `openai` – [OpenAI](#openai)
 - `watsonx` – [watsonx](#watsonx)
+
+### Translate keys again
+
+When a base locale value changes, e.g. `cart.title` from "Cart" to "Basket", translate it again into the other locales with `translate`, using the same backends as `translate-missing`.
+Unlike `translate-missing`, it overwrites the values that the other locales already have, so it needs a key pattern (`-p '*'` for every key):
+
+```sh
+# every locale
+$ bundle exec i18n-tasks translate -p cart.title
+
+# only Swedish and German, every key under `cart`, from British English, with DeepL
+$ bundle exec i18n-tasks translate sv de -p cart --from en-GB --backend deepl
+```
+
+It translates:
+
+- The keys of the `--from` locale (default: base) that match the pattern. A pattern that matches a parent key, e.g. `cart`, selects every key under it, plural forms included.
+- Into each locale given (default: all but `--from`), whether the key is there already or missing.
+- Except a key that `translate-missing` would also leave out of that locale: one that `ignore_missing` or `ignore` [in the config](#configuration) matches, or that is in external data.
+- Where a locale already has plural forms for a key, only the forms it has, e.g. not `one` for Japanese. Forms the source locale lacks, e.g. Russian `few` and `many` from English, keep their value and are listed in a warning.
+
+It lists the values it will replace and asks before translating. Pass `-y` / `--confirm` to skip the question, e.g. in CI.
 
 ### Remove unused keys
 

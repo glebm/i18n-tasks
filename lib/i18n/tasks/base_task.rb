@@ -20,6 +20,7 @@ require "i18n/tasks/data"
 require "i18n/tasks/configuration"
 require "i18n/tasks/stats"
 require "i18n/tasks/prune"
+require "i18n/tasks/translate_keys"
 
 module I18n
   module Tasks
@@ -40,6 +41,7 @@ module I18n
       include Data
       include Stats
       include Prune
+      include TranslateKeys
 
       def initialize(config_file: nil, **config)
         @config_override = config_file
