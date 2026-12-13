@@ -33,6 +33,7 @@
 - Prism: `human_attribute_name` produces a key only when called on a model constant, e.g. `Event.human_attribute_name(:title)`, as in the legacy scanner. Calls such as `@cable.class.human_attribute_name(:category)` no longer produce keys like `activerecord.attributes.class.category`. [#740](https://github.com/glebm/i18n-tasks/issues/740)
 - Prism: `human_attribute_name` and `model_name.human` follow single-table inheritance chains when resolving model translations, stopping before abstract and framework base classes. [#739](https://github.com/glebm/i18n-tasks/issues/739)
   - `unused` treats keys matched through these fallback candidates as used.
+- Fixes `to_hash` on a tree (and so the YAML/JSON written from it) returning stale content after a value or a nested key changed, or after a caller modified a hash it had returned: the result is no longer cached.
 
 ## v1.2.1
 

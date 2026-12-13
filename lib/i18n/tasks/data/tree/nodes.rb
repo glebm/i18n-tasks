@@ -30,12 +30,9 @@ module I18n::Tasks::Data::Tree
       self.class.new(attr)
     end
 
+    # Not cached: see Node#to_hash.
     def to_hash(sort = false)
-      (@hash ||= {})[sort] ||= if sort
-        sort_by(&:key)
-      else
-        self
-      end.map { |node| node.to_hash(sort) }.reduce({}, :deep_merge!)
+      (sort ? sort_by(&:key) : self).map { |node| node.to_hash(sort) }.reduce({}, :deep_merge!)
     end
 
     delegate :to_json, to: :to_hash
@@ -53,13 +50,11 @@ module I18n::Tasks::Data::Tree
 
     def remove!(node)
       @list.delete(node) || fail("#{node.full_key} not found in #{inspect}")
-      dirty!
       self
     end
 
     def append!(other)
       @list += other.to_a
-      dirty!
       self
     end
 
@@ -71,7 +66,6 @@ module I18n::Tasks::Data::Tree
 
     def merge!(nodes)
       @list += nodes.to_a
-      dirty!
       self
     end
     alias_method :+, :merge!
@@ -85,11 +79,5 @@ module I18n::Tasks::Data::Tree
     end
 
     alias_method :children?, :any?
-
-    protected
-
-    def dirty!
-      @hash = nil
-    end
   end
 end
