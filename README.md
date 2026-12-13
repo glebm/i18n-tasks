@@ -226,9 +226,10 @@ The server offers these tools:
 | `get_translations`          | The values of keys in each locale, to keep the wording consistent.                               |
 | `write_translations`        | Writes translations to the locale files. Rejects those that change interpolation variables.     |
 | `find_key_usages`           | Where keys are used in the source, with the line of code.                                        |
-| `list_unused_keys`          | Keys the source does not use.                                                                    |
 | `check_interpolations`      | Translations whose interpolation variables differ from the base locale's.                        |
-| `normalize`                 | Sorts the keys and moves them to the files they belong in.                                       |
+
+`list_missing_translations` can also list values that are the same as the base locale's, as `i18n-tasks eq-base`
+does, which are often untranslated: ask the agent to translate them, or pass `types: ["eq_base"]`.
 
 Each tool call reads the locale files and the source again, so the server sees changes made while it runs.
 `i18n-tasks --config path/to/i18n-tasks.yml mcp` uses another configuration file.

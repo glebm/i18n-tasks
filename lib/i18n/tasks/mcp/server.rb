@@ -21,7 +21,7 @@ module I18n::Tasks
       INTERNAL_ERROR = -32_603
 
       INSTRUCTIONS = <<~TEXT
-        i18n-tasks manages the translations of this project. It finds missing and unused keys, writes translations
+        i18n-tasks manages the translations of this project. It finds the keys to translate, writes translations
         to the right locale files, and checks them. You translate: there is no translation service to call.
         To translate, call `list_missing_translations`, translate each item, and save them with `write_translations`.
         Saved keys leave the missing list, so list again from the start after saving instead of paging with an offset.

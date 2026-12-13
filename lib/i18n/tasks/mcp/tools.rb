@@ -12,6 +12,8 @@ module I18n::Tasks
     # Each call reads the locale files and the source again, so the agent sees the changes it made in between.
     class Tools # rubocop:disable Metrics/ClassLength
       DEFAULT_LIMIT = 200
+      # `eq_base` is opt-in: a value equal to the base locale's is often meant to be, e.g. "OK" or a brand name.
+      MISSING_TYPES = (MissingKeys::MISSING_TYPES + %w[eq_base]).freeze
       MAX_USAGES = 3
 
       LOCALES_PROPERTY = {
@@ -57,6 +59,9 @@ module I18n::Tasks
                        "key, its `default` and its `usages`.\n" \
                        "- `plural`: the plural key lacks the `missing_forms` the language needs; " \
                        "`present_forms` has the forms it has.\n" \
+                       "- `eq_base`: only if requested in `types`. The value in `locale` is the same as the base " \
+                       "locale's, so it is probably untranslated; translate `source_value`. If it is right as it is, " \
+                       "skip it: the project can list it under `ignore_eq_base`.\n" \
                        "`interpolations` lists the variables, such as `%{name}`, that the translation must keep " \
                        "unchanged. Only values that are text are listed: copy numbers, booleans and symbols with " \
                        "`i18n-tasks add-missing`. Write the translations with `write_translations`. Written keys " \
@@ -67,8 +72,8 @@ module I18n::Tasks
               locales: LOCALES_PROPERTY,
               types: {
                 type: "array",
-                items: {type: "string", enum: MissingKeys::MISSING_TYPES},
-                description: "The types of missing keys. Default: all."
+                items: {type: "string", enum: MISSING_TYPES},
+                description: "The types of keys to list. Default: `used`, `diff` and `plural`."
               },
               pattern: PATTERN_PROPERTY,
               limit: LIMIT_PROPERTY,
@@ -96,7 +101,7 @@ module I18n::Tasks
         },
         {
           name: "write_translations",
-          description: "Write translations of one locale to its locale files, as `normalize` would place them. " \
+          description: "Write translations of one locale to its locale files, as `i18n-tasks normalize` would place them. " \
                        "Keys are full keys without the locale, e.g. `users.show.title`. A value is a string, " \
                        "an array of strings, or an object of plural forms such as `{\"one\": ..., \"other\": ...}`. " \
                        "A translation whose interpolation variables differ from the base locale's value is " \
@@ -140,21 +145,6 @@ module I18n::Tasks
           annotations: {readOnlyHint: true}
         },
         {
-          name: "list_unused_keys",
-          description: "Keys in the locale files that the source does not use.",
-          inputSchema: {
-            type: "object",
-            properties: {
-              locales: LOCALES_PROPERTY,
-              pattern: PATTERN_PROPERTY,
-              strict: STRICT_PROPERTY,
-              limit: LIMIT_PROPERTY,
-              offset: OFFSET_PROPERTY
-            }
-          },
-          annotations: {readOnlyHint: true}
-        },
-        {
           name: "check_interpolations",
           description: "Translations whose interpolation variables, such as `%{name}`, differ from those of " \
                        "the base locale. Plural forms are checked against the counts each form is used for.",
@@ -163,13 +153,6 @@ module I18n::Tasks
             properties: {locales: LOCALES_PROPERTY, limit: LIMIT_PROPERTY, offset: OFFSET_PROPERTY}
           },
           annotations: {readOnlyHint: true}
-        },
-        {
-          name: "normalize",
-          description: "Sort the keys of the locale files and move them to the files they belong in, " \
-                       "as `i18n-tasks normalize` does.",
-          inputSchema: {type: "object", properties: {locales: LOCALES_PROPERTY}},
-          annotations: {destructiveHint: true, idempotentHint: true}
         }
       ].freeze
 
@@ -205,14 +188,21 @@ module I18n::Tasks
 
       def list_missing_translations(task, args)
         types = Array(args["types"]).presence || MissingKeys::MISSING_TYPES
-        invalid = types - MissingKeys::MISSING_TYPES
+        invalid = types - MISSING_TYPES
         fail CommandError, "invalid types: #{invalid * ", "}" if invalid.any?
 
-        forest = task.missing_keys(locales: locales_arg(task, args), types: types.map(&:to_sym))
+        forest = missing_forest(task, locales_arg(task, args), types)
         rows = sorted_rows(filter_forest(task, forest, args["pattern"])).select { |_, _, node| translatable?(node) }
         page({base_locale: task.base_locale}, :items, rows, args) do |locale, key, node|
           missing_item(task, locale, key, node)
         end
+      end
+
+      def missing_forest(task, locales, types)
+        missing_types = types - %w[eq_base]
+        forest = missing_types.empty? ? task.empty_forest : task.missing_keys(locales: locales, types: missing_types.map(&:to_sym))
+        forest.merge!(task.eq_base_keys(locales: locales)) if types.include?("eq_base")
+        forest
       end
 
       def missing_item(task, locale, key, node)
@@ -227,6 +217,9 @@ module I18n::Tasks
           {locale: locale, key: key, type: "plural", present_forms: node.value, missing_forms: node.data[:missing_keys],
            base_forms: (base_forms if base_forms.is_a?(Hash)),
            interpolations: variables(task, *Array(base_forms.try(:values)), *node.value.values)}.compact
+        when :eq_base
+          {locale: locale, key: key, type: "eq_base", source_locale: task.base_locale,
+           source_value: node.value, interpolations: variables(task, *Array(node.value))}
         else
           {locale: locale, key: key, type: "diff", source_locale: node.data[:missing_diff_locale],
            source_value: node.value, interpolations: variables(task, *Array(node.value))}
@@ -281,24 +274,11 @@ module I18n::Tasks
         end
       end
 
-      def list_unused_keys(task, args)
-        forest = task.unused_keys(locales: locales_arg(task, args), strict: args["strict"])
-        page({}, :items, sorted_rows(filter_forest(task, forest, args["pattern"])), args) do |locale, key, node|
-          {locale: locale, key: key, value: node.value}
-        end
-      end
-
       def check_interpolations(task, args)
         forest = task.inconsistent_interpolations(locales: locales_arg(task, args))
         page({base_locale: task.base_locale}, :items, sorted_rows(forest), args) do |locale, key, node|
           {locale: locale, key: key, value: node.value, base_value: base_value(task, key)}
         end
-      end
-
-      def normalize(task, args)
-        locales = locales_arg(task, args)
-        task.normalize_store!(locales: locales)
-        {normalized: locales}
       end
 
       # Plural forms given as an object are written as keys of their own, like `users.count.one`.
@@ -353,7 +333,7 @@ module I18n::Tasks
       def translatable?(node)
         return false if node.reference?
 
-        node.data[:type] != :missing_diff || node.value.is_a?(String) || (node.value.is_a?(Array) && node.value.all?(String))
+        !%i[missing_diff eq_base].include?(node.data[:type]) || node.value.is_a?(String) || (node.value.is_a?(Array) && node.value.all?(String))
       end
 
       # @return [String, nil] why the key cannot take a value, nil if it can

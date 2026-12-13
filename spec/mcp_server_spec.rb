@@ -129,6 +129,18 @@ RSpec.describe "MCP server" do
                                      "line" => '<%= t "welcome", default: "Welcome %{user}" %>'}])
     end
 
+    it "lists values equal to the base locale's only when asked for eq_base" do
+      TestCodebase.setup("config/locales/es.yml" => {"es" => {"farewell" => "Goodbye"}}.to_yaml)
+      expect(call_tool("list_missing_translations", "locales" => ["es"])["items"].map { |item| item["key"] })
+        .not_to include("farewell")
+      items = call_tool("list_missing_translations", "locales" => ["es"], "types" => ["eq_base"])["items"]
+      expect(items).to eq([{"locale" => "es", "key" => "farewell", "type" => "eq_base", "source_locale" => "en",
+                            "source_value" => "Goodbye", "interpolations" => []}])
+
+      call_tool("write_translations", "locale" => "es", "translations" => {"farewell" => "Adiós"})
+      expect(call_tool("list_missing_translations", "types" => ["eq_base"])["items"]).to eq([])
+    end
+
     it "filters by type and pattern, and pages" do
       result = call_tool("list_missing_translations", "types" => ["diff"], "pattern" => "apples.*", "limit" => 3)
       expect(result["total"]).to eq(4)
@@ -266,7 +278,7 @@ RSpec.describe "MCP server" do
     end
   end
 
-  describe "find_key_usages, list_unused_keys, check_interpolations and normalize" do
+  describe "find_key_usages and check_interpolations" do
     it "returns where keys are used" do
       keys = call_tool("find_key_usages", "pattern" => "farewell")["keys"]
       expect(keys).to eq([{"key" => "farewell", "usages" => [
@@ -274,22 +286,11 @@ RSpec.describe "MCP server" do
       ]}])
     end
 
-    it "returns the unused keys" do
-      expect(call_tool("list_unused_keys", "locales" => ["en"])["items"])
-        .to eq([{"locale" => "en", "key" => "unused_thing", "value" => "Nope"}])
-    end
-
     it "returns the inconsistent interpolations" do
       TestCodebase.setup("config/locales/es.yml" => {"es" => {"greeting" => "¡Hola, %{nombre}!"}}.to_yaml)
       expect(call_tool("check_interpolations")["items"]).to eq([
         {"locale" => "es", "key" => "greeting", "value" => "¡Hola, %{nombre}!", "base_value" => "Hello, %{name}!"}
       ])
-    end
-
-    it "normalizes the locale files" do
-      TestCodebase.setup("config/locales/es.yml" => "es:\n  b: B\n  a: A\n")
-      expect(call_tool("normalize", "locales" => ["es"])).to eq("normalized" => ["es"])
-      expect(File.read("config/locales/es.yml")).to eq("---\nes:\n  a: A\n  b: B\n")
     end
   end
 
