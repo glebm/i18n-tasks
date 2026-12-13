@@ -12,7 +12,7 @@ module I18n::Tasks
           args: %i[locales out_format]
 
         def check_consistent_interpolations(opt = {})
-          forest = i18n.inconsistent_interpolations(**opt.slice(:locales, :base_locale))
+          forest = i18n.inconsistent_interpolations_locale_forest(**opt.slice(:locales, :base_locale))
           print_forest forest, opt, :inconsistent_interpolations
           :exit1 unless forest.empty?
         end
@@ -23,7 +23,7 @@ module I18n::Tasks
           args: %i[locales out_format]
 
         def check_reserved_interpolations(opt = {})
-          forest = i18n.reserved_interpolations(**opt.slice(:locale))
+          forest = i18n.reserved_interpolations_locale_forest(**opt.slice(:locales))
           print_forest forest, opt, :reserved_interpolations
           :exit1 unless forest.empty?
         end

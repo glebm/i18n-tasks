@@ -27,6 +27,7 @@ module I18n
         end
 
         def inconsistent_interpolations(forest = task.inconsistent_interpolations)
+          forest = forest.to_siblings if forest.is_a?(I18n::Tasks::Data::LocaleForest)
           if forest.present?
             print_title inconsistent_interpolations_title(forest)
             show_tree(forest)
@@ -36,6 +37,7 @@ module I18n
         end
 
         def reserved_interpolations(forest = task.reserved_interpolations)
+          forest = forest.to_siblings if forest.is_a?(I18n::Tasks::Data::LocaleForest)
           if forest.present?
             print_title reserved_interpolations_title(forest)
             print_table headings: [Rainbow(I18n.t("i18n_tasks.common.locale")).cyan.bright,
@@ -79,6 +81,7 @@ module I18n
         end
 
         def eq_base_keys(tree = task.eq_base_keys)
+          tree = tree.to_siblings if tree.is_a?(I18n::Tasks::Data::LocaleForest)
           keys = tree.root_key_value_data(true)
           if keys.present?
             print_title eq_base_title(keys)

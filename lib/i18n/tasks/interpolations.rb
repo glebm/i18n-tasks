@@ -7,44 +7,53 @@ module I18n::Tasks
     end
     @variable_regex = /(?<!%)%{[^}]+}/
 
-    def inconsistent_interpolations(locales: nil, base_locale: nil) # rubocop:disable Metrics/AbcSize
+    # @return [Siblings] a forest whose roots are the locales.
+    #   Adapter for {#inconsistent_interpolations_locale_forest}, which new code should use.
+    def inconsistent_interpolations(locales: nil, base_locale: nil)
+      inconsistent_interpolations_locale_forest(locales: locales, base_locale: base_locale).to_siblings.tap do |forest|
+        forest.each { |root| root.data[:type] = :inconsistent_interpolations }
+      end
+    end
+
+    # @return [Data::LocaleForest] per locale other than the base locale, the keys whose interpolation variables
+    #   differ from those of the base locale.
+    def inconsistent_interpolations_locale_forest(locales: nil, base_locale: nil) # rubocop:disable Metrics/AbcSize
       locales ||= self.locales
       base_locale ||= self.base_locale
-      result = empty_forest
+      base_tree = locale_tree_view(base_locale)
+      trees = (locales - [base_locale]).to_h { |locale| [locale, locale_tree_view(locale)] }
+      result = Data::LocaleForest.new
       plural_keys = Set.new
-      plural_nodes(data[base_locale]) do |base_node|
+      plural_nodes(base_tree) do |base_node|
+        # skip the locale root itself
         next unless base_node.parent?
 
         group_key = base_node.full_key(root: false)
         base_node.children.each { |form| plural_keys << "#{group_key}.#{form.key}" }
         next if ignore_key?(group_key, :inconsistent_interpolations)
 
-        (locales - [base_locale]).each do |current_locale|
-          node = data[current_locale].first.children[group_key]
-          inconsistent_plural_forms(current_locale, base_node, node).each do |form|
-            next if ignore_key?("#{group_key}.#{form.key}", :inconsistent_interpolations)
+        trees.each do |locale, tree|
+          inconsistent_plural_forms(locale, base_node, tree[group_key]).each do |form|
+            key = "#{group_key}.#{form.key}"
+            next if ignore_key?(key, :inconsistent_interpolations)
 
-            result.merge!(form.walk_to_root.reduce(nil) { |c, p| [p.derive(children: c)] })
+            result.fetch_or_create(locale)[key] = form.derive
           end
         end
       end
 
-      data[base_locale].key_values.each do |key, value|
+      base_tree.key_values(root: false).each do |key, value|
         next if plural_keys.include?(key)
         next if !value.is_a?(String) || ignore_key?(key, :inconsistent_interpolations)
 
         base_vars = interpolation_variables(value)
-        (locales - [base_locale]).each do |current_locale|
-          node = data[current_locale].first.children[key]
+        trees.each do |locale, tree|
+          node = tree[key]
           next unless node&.value.is_a?(String)
 
-          if base_vars != interpolation_variables(node.value)
-            result.merge!(node.walk_to_root.reduce(nil) { |c, p| [p.derive(children: c)] })
-          end
+          result.fetch_or_create(locale)[key] = node.derive if base_vars != interpolation_variables(node.value)
         end
       end
-
-      result.each { |root| root.data[:type] = :inconsistent_interpolations }
       result
     end
 
@@ -91,24 +100,29 @@ module I18n::Tasks
       value.is_a?(String) ? Set.new(value.scan(I18n::Tasks::Interpolations.variable_regex)) : Set.new
     end
 
+    # @return [Siblings] a forest whose roots are the locales.
+    #   Adapter for {#reserved_interpolations_locale_forest}, which new code should use.
     def reserved_interpolations(locales: nil)
-      locales ||= self.locales
-      result = empty_forest
-
-      locales.each do |current_locale|
-        data[current_locale].key_values.each do |key, value|
-          next unless value.is_a?(String)
-
-          reserved_variables = value.scan(::I18n.reserved_keys_pattern).flatten
-          next if reserved_variables.empty?
-
-          result.merge!(data[current_locale].first.children[key].walk_to_root.reduce(nil) do |c, p|
-            [p.derive(children: c, value: reserved_variables)]
-          end)
-        end
+      reserved_interpolations_locale_forest(locales: locales).to_siblings.tap do |forest|
+        forest.each { |root| root.data[:type] = :inconsistent_interpolations }
       end
-      result.each { |root| root.data[:type] = :inconsistent_interpolations }
-      result
+    end
+
+    # @return [Data::LocaleForest] per locale, the keys whose values use reserved interpolation variables.
+    #   Each node's value is the list of those variables.
+    def reserved_interpolations_locale_forest(locales: nil)
+      locales ||= self.locales
+      locales.each_with_object(Data::LocaleForest.new) do |locale, result|
+        # Selects the leaves themselves rather than looking them up by key: a key such as `nested.` (a "" segment)
+        # resolves to its parent.
+        tree = locale_tree_view(locale).select_keys(root: false) do |_key, node|
+          node.value.is_a?(String) && node.value.match?(::I18n.reserved_keys_pattern)
+        end
+        next if tree.empty?
+
+        tree.leaves { |node| node.value = node.value.scan(::I18n.reserved_keys_pattern).flatten }
+        result[locale] = tree
+      end
     end
   end
 end

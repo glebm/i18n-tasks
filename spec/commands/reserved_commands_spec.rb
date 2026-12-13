@@ -32,5 +32,21 @@ RSpec.describe "Reserved commands" do
     it "returns reserved keys" do
       expect(YAML.load(run_cmd("check-reserved-interpolations", "-fyaml"))).to eq(wrong_subtree)
     end
+
+    it "only checks the given locales" do
+      expect(YAML.load(run_cmd("check-reserved-interpolations", "-fyaml", "es"))).to eq(wrong_subtree.slice("es"))
+    end
+
+    context "with an empty key segment" do
+      let(:base_keys) { {"nested" => {"" => "hello %{object}", "safe" => "OK"}} }
+      let(:test_keys) { {} }
+
+      it "reports that key only" do
+        expect(YAML.load(run_cmd("check-reserved-interpolations", "-fyaml"))).to eq("en" => {"nested" => {"" => ["object"]}})
+        table = run_cmd("check-reserved-interpolations")
+        expect(table).to include("object")
+        expect(table).not_to include("safe")
+      end
+    end
   end
 end

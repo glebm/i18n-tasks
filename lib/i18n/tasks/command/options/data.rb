@@ -77,7 +77,7 @@ module I18n::Tasks
         end
 
         # @param forest [I18n::Tasks::Data::Tree::Siblings, I18n::Tasks::Data::LocaleForest]
-        #   only the terminal-table report of `version` needs to support a LocaleForest.
+        #   the terminal-table report of `version` must accept a LocaleForest.
         def print_forest(forest, opts, version = :show_tree)
           format = opts[:format].to_s
           if format == "terminal-table"
