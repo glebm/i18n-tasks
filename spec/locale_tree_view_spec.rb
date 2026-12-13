@@ -1,0 +1,54 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+
+# `locale_tree_view` hands out the stored trees without copying them, so the commands that read through it
+# must neither change them nor return nodes that share state with them.
+RSpec.describe "Commands reading the stored locale trees" do
+  let(:task) { I18n::Tasks::BaseTask.new }
+
+  around do |ex|
+    TestCodebase.setup(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de],
+                                  "data" => {"read" => %w[config/locales/all.yml]}}.to_yaml,
+      "config/locales/all.yml" => {
+        "en" => {"same" => "OK", "greet" => "Hi %{name}", "scoped" => "In %{scope}",
+                 "items" => {"one" => "%{count} item", "other" => "%{count} items"}},
+        "de" => {"same" => "OK", "greet" => "Hallo %{nom}", "scoped" => "In %{scope}",
+                 "items" => {"one" => "ein Element", "other" => "Elemente"}},
+        "en-GB" => {"same" => "OK"}
+      }.to_yaml
+    )
+    TestCodebase.in_test_app_dir { ex.call }
+    TestCodebase.teardown
+  end
+
+  # Every node of the stored trees, with its value, data and children.
+  def snapshot
+    %w[en de].to_h do |locale|
+      [locale, task.data[locale].nodes.map do |node|
+        [node.object_id, node.full_key(root: true), node.value.dup, node.data.dup, node.children&.map(&:object_id)]
+      end]
+    end
+  end
+
+  def change_everything!(result)
+    result = result.to_siblings if result.is_a?(I18n::Tasks::Data::LocaleForest)
+    result.nodes do |node|
+      node.data[:changed] = true
+      node.value = "changed" if node.leaf?
+    end
+  end
+
+  it "leaves them unchanged, and returns nothing that shares state with them" do
+    before = snapshot
+    results = [
+      task.eq_base_locale_forest, task.eq_base_keys, task.equal_values_tree("de"),
+      task.inconsistent_interpolations_locale_forest, task.inconsistent_interpolations,
+      task.reserved_interpolations_locale_forest, task.reserved_interpolations
+    ]
+    expect(results.map { |result| (result.try(:to_siblings) || result).leaves.count }).to all(be_positive)
+    results.each { |result| change_everything!(result) }
+    expect(snapshot).to eq(before)
+  end
+end
