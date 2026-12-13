@@ -71,6 +71,7 @@ module I18n
         end
 
         def unused_keys(tree = task.unused_keys)
+          tree = tree.to_siblings if tree.is_a?(I18n::Tasks::Data::LocaleForest)
           keys = tree.root_key_value_data(true)
           if keys.present?
             print_title unused_title(keys)
