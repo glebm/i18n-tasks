@@ -237,7 +237,8 @@ module I18n::Tasks
         locales = locales_arg(task, args)
         keys = Array(args["keys"])
         if args["pattern"].present?
-          keys |= locales.flat_map { |locale| filter_forest(task, task.own_locale_tree(locale), args["pattern"]).key_names }
+          pattern = task.compile_key_pattern(args["pattern"])
+          keys |= locales.flat_map { |locale| task.locale_tree(locale).grep_keys(pattern, root: true).key_names(root: true) }
         end
         fail CommandError, "pass keys or a pattern" if args["keys"].blank? && args["pattern"].blank?
 
