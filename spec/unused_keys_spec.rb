@@ -484,7 +484,7 @@ RSpec.describe "Unused keys" do
 
     it "is not reported as an unused key" do
       expect(task.unused_keys.key_names(root: true)).to be_empty
-      expect(TestCodebase.run_cmd("unused", "-fkeys")).to eq("")
+      expect(TestCodebase.run_cmd("unused", "-fkeys").strip).to eq("") # JRuby prints "\n" for `puts []`
     end
   end
 end
