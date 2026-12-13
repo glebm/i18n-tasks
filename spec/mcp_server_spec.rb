@@ -172,6 +172,21 @@ RSpec.describe "MCP server" do
         "base_forms" => {"one" => "%{count} apple", "other" => "%{count} apples"})
     end
 
+    it "keeps a plural item when its forms also equal the base locale's" do
+      TestCodebase.setup("config/locales/ru.yml" => {"ru" => {"apples" => {"one" => "%{count} apple",
+                                                                           "other" => "%{count} apples"}}}.to_yaml)
+      items = call_tool("list_missing_translations", "locales" => ["ru"], "types" => %w[plural eq_base])["items"]
+      expect(items.map { |item| [item["key"], item["type"]] })
+        .to include(%w[apples plural], %w[apples.one eq_base], %w[apples.other eq_base])
+    end
+
+    it "lists the variables of a plural default" do
+      TestCodebase.setup("app/views/index.html.erb" =>
+        '<%= t "items", count: 1, name: "x", default: {one: "One item for %{name}", other: "%{count} items for %{name}"} %>')
+      item = call_tool("list_missing_translations", "locales" => ["en"], "types" => ["used"])["items"].find { |i| i["key"] == "items" }
+      expect(item["interpolations"]).to eq(%w[%{count} %{name}])
+    end
+
     it "returns an error for unknown locales and types" do
       expect(tool_error("list_missing_translations", "locales" => ["xx"])).to include("unknown locales: xx")
       expect(tool_error("list_missing_translations", "types" => ["nope"])).to include("invalid types: nope")
@@ -221,11 +236,25 @@ RSpec.describe "MCP server" do
       expect(result["written"]).to eq(0)
       expect(result["rejected"].to_h { |r| [r["key"], r["reason"]] }).to eq(
         "apples" => "the key has nested keys: write those, or plural forms as an object",
-        "farewell.title" => "`farewell` has a value of its own, which this key would replace",
+        "farewell.title" => "`farewell` has a value of its own in this or the base locale, so it cannot have nested keys",
         "es.greeting" => "the key must not start with the locale: write `greeting`",
         "a..b" => "the key must be a full key such as `users.show.title`"
       )
       expect(locale_file("es")).to eq("farewell" => "Adiós", "apples" => {"one" => "una", "other" => "varias"})
+    end
+
+    it "rejects a key under one that has a value in the base locale" do
+      result = call_tool("write_translations", "locale" => "es", "translations" => {"greeting.title" => "Hola"})
+      expect(result["rejected"].map { |r| r["key"] }).to eq(["greeting.title"])
+      expect(locale_file("es")).to eq("farewell" => "Adiós")
+    end
+
+    it "rejects arrays that lose interpolation variables" do
+      TestCodebase.setup("config/locales/en.yml" => {"en" => {"lines" => ["Hello %{name}", "Bye"]}}.to_yaml)
+      result = call_tool("write_translations", "locale" => "es", "translations" => {"lines" => %w[Hola Adiós]})
+      expect(result["rejected"].map { |r| [r["key"], r["expected"], r["actual"]] }).to eq([["lines", ["%{name}"], []]])
+      result = call_tool("write_translations", "locale" => "es", "translations" => {"lines" => ["Hola %{name}", "Adiós"]})
+      expect(result["written"]).to eq(1)
     end
 
     it "rejects keys of one write that would overwrite each other" do

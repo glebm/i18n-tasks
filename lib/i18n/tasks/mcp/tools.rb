@@ -194,8 +194,7 @@ module I18n::Tasks
         invalid = types - MISSING_TYPES
         fail CommandError, "invalid types: #{invalid * ", "}" if invalid.any?
 
-        forest = missing_forest(task, locales_arg(task, args), types)
-        rows = sorted_rows(filter_forest(task, forest, args["pattern"])).select { |_, _, node| translatable?(node) }
+        rows = missing_rows(task, locales_arg(task, args), types, args["pattern"])
         used = nil
         page({base_locale: task.base_locale}, :items, rows, args) do |locale, key, node|
           item = missing_item(task, locale, key, node)
@@ -222,11 +221,16 @@ module I18n::Tasks
           .select { |_key, occurrences| occurrences.present? }
       end
 
-      def missing_forest(task, locales, types)
+      # The rows of each kind are collected separately: merged into one tree, an `eq_base` form such as
+      # `apples.one` would turn the `apples` item of a `plural` result into a parent and hide it.
+      def missing_rows(task, locales, types, pattern)
         missing_types = types - %w[eq_base]
-        forest = missing_types.empty? ? task.empty_forest : task.missing_keys(locales: locales, types: missing_types.map(&:to_sym))
-        forest.merge!(task.eq_base_keys(locales: locales)) if types.include?("eq_base")
-        forest
+        forests = []
+        forests << task.missing_keys(locales: locales, types: missing_types.map(&:to_sym)) if missing_types.any?
+        forests << task.eq_base_keys(locales: locales) if types.include?("eq_base")
+        forests.flat_map { |forest| sorted_rows(filter_forest(task, forest, pattern)) }
+          .select { |_, _, node| translatable?(node) }
+          .sort_by { |locale, key, _| [locale, key] }
       end
 
       def missing_item(task, locale, key, node)
@@ -235,7 +239,7 @@ module I18n::Tasks
           occurrences = node.data[:occurrences] || []
           default = occurrences.detect { |occ| occ.default_arg.presence }&.default_arg
           {locale: locale, key: key, type: "used", default: default, usages: usages(occurrences),
-           interpolations: variables(task, default)}.compact
+           interpolations: variables(task, *(default.is_a?(Hash) ? default.values : Array(default)))}.compact
         when :missing_plural
           base_forms = task.t(key, task.base_locale)
           {locale: locale, key: key, type: "plural", present_forms: node.value, missing_forms: node.data[:missing_keys],
@@ -319,7 +323,7 @@ module I18n::Tasks
       # Checks a value as `check-consistent-interpolations` does. Plural forms are checked as a group, once written.
       # @return [Hash, nil] why the value is rejected, nil if it is valid
       def invalid_value(task, locale, key, value)
-        if !value.is_a?(String) && !(value.is_a?(Array) && value.all?(String))
+        if !value.is_a?(String) && !string_array?(value)
           return {key: key, reason: "the value must be a string, an array of strings, or an object of plural forms"}
         end
         if (reason = invalid_key(task, locale, key))
@@ -350,14 +354,18 @@ module I18n::Tasks
 
       # Whether the value can be translated: text, or no value
       def text?(value)
-        value.nil? || value.is_a?(String) || value.is_a?(Hash) || (value.is_a?(Array) && value.all?(String))
+        value.nil? || value.is_a?(String) || value.is_a?(Hash) || string_array?(value)
+      end
+
+      def string_array?(value)
+        value.is_a?(Array) && value.all?(String)
       end
 
       # Whether a missing key's value can be translated: not a reference, and text if it has a value
       def translatable?(node)
         return false if node.reference?
 
-        !%i[missing_diff eq_base].include?(node.data[:type]) || node.value.is_a?(String) || (node.value.is_a?(Array) && node.value.all?(String))
+        !%i[missing_diff eq_base].include?(node.data[:type]) || node.value.is_a?(String) || string_array?(node.value)
       end
 
       # @return [String, nil] why the key cannot take a value, nil if it can
@@ -374,20 +382,21 @@ module I18n::Tasks
         end
 
         parent = (1...parts.size).map { |n| parts.first(n).join(".") }.detect do |prefix|
-          !task.t(prefix, locale).nil? && !task.t(prefix, locale).is_a?(Hash)
+          [locale, task.base_locale].any? { |loc| !task.t(prefix, loc).nil? && !task.t(prefix, loc).is_a?(Hash) }
         end
-        "`#{parent}` has a value of its own, which this key would replace" if parent
+        "`#{parent}` has a value of its own in this or the base locale, so it cannot have nested keys" if parent
       end
 
       def interpolation_error(task, locale, key, value)
-        return if !value.is_a?(String) || locale == task.base_locale || plural_form?(task, key)
+        return if locale == task.base_locale || plural_form?(task, key)
         return if task.ignore_key?(key, :inconsistent_interpolations)
 
         base_value = task.t(key, task.base_locale)
-        return unless base_value.is_a?(String)
+        return unless base_value.is_a?(String) || string_array?(base_value)
 
-        expected = variables(task, base_value)
-        actual = variables(task, value)
+        # Arrays are compared by the variables of all their strings together
+        expected = variables(task, *Array(base_value))
+        actual = variables(task, *Array(value))
         return if expected == actual
 
         {key: key, reason: "the interpolation variables differ from the base locale's",
