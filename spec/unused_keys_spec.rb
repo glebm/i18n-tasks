@@ -468,4 +468,23 @@ RSpec.describe "Unused keys" do
       TestCodebase.teardown
     end
   end
+
+  describe "a locale root without keys" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "search" => {"paths" => ["app/"]}}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"used" => "Used"}}.to_yaml,
+        # e.g. a translation file created for a locale that has no translations yet
+        "config/locales/am-ET.yml" => "---\nam:\n",
+        "app/views/example.html.erb" => "<%= t(\"used\") %>\n"
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "is not reported as an unused key" do
+      expect(task.unused_keys.key_names(root: true)).to be_empty
+      expect(TestCodebase.run_cmd("unused", "-fkeys")).to eq("")
+    end
+  end
 end
