@@ -113,15 +113,15 @@ module I18n::Tasks
     def reserved_interpolations_locale_forest(locales: nil)
       locales ||= self.locales
       locales.each_with_object(Data::LocaleForest.new) do |locale, result|
-        tree = locale_tree_view(locale)
-        tree.key_values(root: false).each do |key, value|
-          next unless value.is_a?(String)
-
-          reserved_variables = value.scan(::I18n.reserved_keys_pattern).flatten
-          next if reserved_variables.empty?
-
-          result.fetch_or_create(locale)[key] = tree[key].derive(value: reserved_variables)
+        # Selects the leaves themselves rather than looking them up by key: a key such as `nested.` (a "" segment)
+        # resolves to its parent.
+        tree = locale_tree_view(locale).select_keys(root: false) do |_key, node|
+          node.value.is_a?(String) && node.value.match?(::I18n.reserved_keys_pattern)
         end
+        next if tree.empty?
+
+        tree.leaves { |node| node.value = node.value.scan(::I18n.reserved_keys_pattern).flatten }
+        result[locale] = tree
       end
     end
   end
