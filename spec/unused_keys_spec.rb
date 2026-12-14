@@ -557,4 +557,24 @@ RSpec.describe "Unused keys" do
       expect(task.unused_keys.key_names(root: true)).to be_empty
     end
   end
+
+  describe "plural keys under a dotted key, used through a dynamic key" do
+    around do |ex|
+      plural = {"one" => "%{count} thing", "other" => "%{count} things"}
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          "base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"], "strict" => false}
+        }.to_yaml,
+        "config/locales/en.yml" => {"en" => {"a.b" => plural, "shop" => {"c.d" => plural}}}.to_yaml,
+        # `a.b` and `shop.c.d` match the dynamic keys, but `a.b.one` and `shop.c.d.one` do not
+        "app/views/example.html.erb" => "<%= t(\"a.\#{x}\", count: 2) %> <%= t(\"shop.c.\#{y}\", count: 2) %>\n"
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "are found as one plural key" do
+      expect(task.unused_keys.key_names(root: true)).to be_empty
+    end
+  end
 end
