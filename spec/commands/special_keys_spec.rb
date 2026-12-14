@@ -104,6 +104,39 @@ RSpec.describe "Commands with blank and dotted key segments" do
     end
   end
 
+  describe "flat dotted keys in data-remove input" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"common" => {"save" => "Save", "cancel" => "Cancel"}}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "remove the nested key" do
+      run_cmd("data-remove", "-fjson", "-S", {"en" => {"common.save" => 1}}.to_json)
+      expect(YAML.load_file("config/locales/en.yml")).to eq("en" => {"common" => {"cancel" => "Cancel"}})
+    end
+  end
+
+  describe "a dotted key the base locale has only nested" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"a" => {"b" => "nested"}}}.to_yaml,
+        "config/locales/de.yml" => {"de" => {"a.b" => "punktiert", "a" => {"b" => "verschachtelt"}}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "prune removes it" do
+      run_cmd("prune", "-y")
+      expect(YAML.load_file("config/locales/de.yml")).to eq("de" => {"a" => {"b" => "verschachtelt"}})
+    end
+  end
+
   describe "explicit 0 and 1 plural forms" do
     around do |ex|
       TestCodebase.setup(

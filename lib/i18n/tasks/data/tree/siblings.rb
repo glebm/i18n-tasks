@@ -177,7 +177,9 @@ module I18n::Tasks::Data::Tree
     end
 
     # Removes the nodes at the paths of the leaves of `other`, matched segment by segment, so that a blank segment
-    # (`en.""`) or a dot in a segment (`"a.b"`) is not taken for its parent or a nested key.
+    # (`en.""`) or a dot in a segment (`"a.b"`) is not taken for its parent or a nested key. A leaf whose path is not
+    # found and has no blank segment is looked up by its full key, so that flat dotted keys in `data-remove` input,
+    # e.g. `{"en" => {"common.save" => 1}}`, still remove `common: {save: }`.
     def subtract_by_key(other)
       remove_nodes_and_emptied_ancestors(find_nodes_at_paths_of_leaves(other))
     end
@@ -234,7 +236,9 @@ module I18n::Tasks::Data::Tree
     def find_nodes_at_paths_of_leaves(other)
       set = Set.new
       other.leaves do |leaf|
-        node = dig(*leaf.walk_to_root.map(&:key).reverse)
+        parts = leaf.walk_to_root.map(&:key).reverse
+        # a blank segment is never looked up by key: `get("en.")` is the whole `en` root
+        node = dig(*parts) || (get(parts.join(".")) unless parts.any?(&:empty?))
         set << node if node
       end
       set
