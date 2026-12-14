@@ -103,7 +103,9 @@ RSpec.describe "File system i18n" do
         TestCodebase.in_test_app_dir do
           File.symlink(File.expand_path("config/other/real/x"), "config/other/link")
           data.config = {read: ["config/other/%{locale}.yml", "config/other/link/../%{locale}.yml"]}
-          expect(data.get("en").to_hash["en"].keys).to eq %w[top real]
+          # MRI opens `link/../en.yml` through the symlink; JRuby opens it as written, which is `config/other/en.yml`
+          through_link = File.read("config/other/link/../en.yml") != File.read("config/other/en.yml")
+          expect(data.get("en").to_hash["en"].keys).to eq(through_link ? %w[top real] : %w[top])
         end
       end
 

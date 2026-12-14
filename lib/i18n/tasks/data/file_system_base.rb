@@ -259,8 +259,7 @@ module I18n::Tasks
         # still merged in the order the patterns match them
         parsed = {}
         read_paths(locale, paths: paths).map do |path|
-          # By the real path: `a/link/../en.yml` is not `a/en.yml` when `link` is a symlink
-          file = File.realpath(path)
+          file = file_identity(path)
           data = parsed.key?(file) ? copy_parsed(parsed[file]) { load_file(path) || {} } : (parsed[file] = load_file(path) || {})
           [path.freeze, data]
         end.tap do |files|
@@ -278,6 +277,14 @@ module I18n::Tasks
             s.leaves { |x| x.data.update(path: path, locale: locale) }
           end
         end.reduce(Tree::Siblings[locale => {}], :merge!)
+      end
+
+      # What tells files apart: `a/link/../en.yml` is not `a/en.yml` when `link` is a symlink, unless the platform
+      # opens the path as written (as JRuby does). The device and inode of the file the path opens, as `File.stat` and
+      # `File.open` resolve paths alike; the real path where there are no inodes.
+      def file_identity(path)
+        stat = File.stat(path)
+        stat.ino.zero? ? File.realpath(path) : [stat.dev, stat.ino]
       end
 
       # A deep copy of a file's parsed data, or the block's result if it cannot be copied (e.g. data with a Proc,
