@@ -91,7 +91,7 @@ RSpec.describe "MissingKeys" do
       # Stub the scanner to return our key occurrence
       allow(i18n).to receive_messages(external_key?: false, scanner: double(keys: [key_occ])) # rubocop:disable RSpec/VerifiedDoubles
 
-      missing = i18n.missing_used_forest(%w[en])
+      missing = i18n.missing_used_locale_forest(%w[en]).to_siblings
 
       expect(missing.leaves.to_a).to be_empty
     end
@@ -330,19 +330,19 @@ RSpec.describe "MissingKeys" do
     end
 
     it "checks the plural forms of the locale's own keys only" do
-      missing = in_task(%w[en fr]) { |task| task.missing_plural_forest([:en]).to_hash }
+      missing = in_task(%w[en fr]) { |task| task.missing_plural_locale_forest([:en]).to_siblings.to_hash }
       expect(missing).to eq("en" => {"apples" => {"one" => "Apple"}})
     end
   end
 
-  describe "#missing_used_forest" do
+  describe "#missing_used_locale_forest" do
     it "finds the used keys once for all the locales" do
       i18n = I18n::Tasks::BaseTask.new
       allow(i18n).to receive(:scanner).and_return(double(keys: [])) # rubocop:disable RSpec/VerifiedDoubles
 
       expect(i18n).to receive(:used_tree).once.and_call_original
 
-      i18n.missing_used_forest(%w[en es])
+      i18n.missing_used_locale_forest(%w[en es])
     end
   end
 

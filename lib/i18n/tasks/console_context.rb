@@ -56,7 +56,8 @@ module I18n::Tasks
             tree.select_keys { |key, leaf| } # new tree with only selected keys
             tree.grep_keys(/hello/)          # grep, using ===
             tree.keys { |key, leaf| }        # enumerate over [full_key, leaf_node]
-            # Pass {root: true} to include root node in full_key (usually locale)
+            # These skip the first key segment, the locale in a tree from data[locale]. The key trees from
+            # missing_diff_keys and the like have no locale root: pass {root: true} to get their full keys.
 
           #{Rainbow("Nodes").yellow}
             node = node(key, locale)

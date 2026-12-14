@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "set"
+
 module I18n::Tasks::Logging
   module_function
 
@@ -12,11 +14,12 @@ module I18n::Tasks::Logging
   end
 
   # Warns that `method_name` is deprecated, once per process.
-  def warn_deprecated_method(method_name, replacement)
+  def warn_deprecated_method(method_name, replacement, note = nil)
     first = MUTEX.synchronize { DEPRECATED_METHODS_WARNED.add?(method_name) }
     return unless first
 
-    warn_deprecated "#{method_name} is deprecated and will be removed in a later release. Use #{replacement} instead."
+    warn_deprecated "#{method_name} is deprecated and will be removed in the next major release. " \
+                    "Use #{replacement} instead.#{" #{note}" if note}"
   end
 
   def log_verbose(message = nil)

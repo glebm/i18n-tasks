@@ -28,6 +28,12 @@ RSpec.describe "Deprecated methods" do
       ->(t) { I18n::Tasks::Data::LocaleForest.new("de" => t.missing_diff_keys("de")).to_siblings }],
     "missing_used_tree" => [->(t) { t.missing_used_tree("de") },
       ->(t) { I18n::Tasks::Data::LocaleForest.new("de" => t.missing_used_keys("de")).to_siblings }],
+    "missing_used_tree with used:" => [->(t) { t.missing_used_tree("de", used: t.used_tree(strict: true)) },
+      lambda { |t|
+        used = t.used_tree(strict: true)
+        keys = t.missing_used_keys("de", I18n::Tasks::Data::LocaleForest.detach(used.get("used").children))
+        I18n::Tasks::Data::LocaleForest.new("de" => keys).to_siblings
+      }],
     "equal_values_tree" => [->(t) { t.equal_values_tree("de") },
       ->(t) { I18n::Tasks::Data::LocaleForest.new("de" => t.equal_values_keys("de", t.locale_tree_view("en"))).to_siblings }]
   }.each do |name, (deprecated, replacement)|
@@ -37,10 +43,12 @@ RSpec.describe "Deprecated methods" do
         result = deprecated.call(task)
         deprecated.call(task)
       end
-      expect(err.scan("[DEPRECATED] #{name} is deprecated").size).to eq 1
+      expect(err.scan("[DEPRECATED] #{name.split.first} is deprecated and will be removed in the next major release").size).to eq 1
       expect(err).to include("Use ")
       expect(result.to_hash).to eq replacement.call(task).to_hash
       expect(result.to_hash).to be_present unless name == "missing_plural_forest"
+      # The replacements' keys keep the locale, as the deprecated methods' do
+      expect(result.key_names(root: true)).to eq replacement.call(task).key_names(root: true)
     end
   end
 end

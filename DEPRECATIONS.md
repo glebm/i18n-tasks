@@ -15,8 +15,8 @@ Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove
 | `PrismScanner` | `RubyScanner` with `prism: "rails"` or `prism: "ruby"` | `lib/i18n/tasks/scanners/ruby_scanner.rb` | v1.1.0 | next major |
 | `BaseTask#missing_used_forest` | `missing_used_locale_forest(locales).to_siblings` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
 | `BaseTask#missing_plural_forest` | `missing_plural_locale_forest(locales).to_siblings` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
-| `BaseTask#missing_diff_tree` | `missing_diff_keys(locale)`, without the locale root | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
-| `BaseTask#missing_used_tree` | `missing_used_keys(locale)`, without the locale root | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
-| `BaseTask#equal_values_tree` | `equal_values_keys(locale, locale_tree_view(base_locale))`, without the locale root | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
+| `BaseTask#missing_diff_tree` | `Data::LocaleForest.new(locale => missing_diff_keys(locale, compared_to)).to_siblings` (`missing_diff_keys` alone has no locale root: its keys need `root: true`) | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
+| `BaseTask#missing_used_tree` | `Data::LocaleForest.new(locale => missing_used_keys(locale, used_keys)).to_siblings`; `used_keys` is a key tree, not the `used:` forest with its `used` root: `Data::LocaleForest.detach(used.get("used").children)` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
+| `BaseTask#equal_values_tree` | `Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to))).to_siblings` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
 
 When you add a `warn_deprecated` or `warn_deprecated_method` call, add a row here; `spec/deprecations_doc_spec.rb` checks that each call has one. When releasing, replace "Unreleased" with the version. When releasing a major version, remove what is listed here and its rows.
