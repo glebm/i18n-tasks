@@ -487,4 +487,74 @@ RSpec.describe "Unused keys" do
       expect(TestCodebase.run_cmd("unused", "-fkeys").strip).to eq("") # JRuby prints "\n" for `puts []`
     end
   end
+
+  describe "plural keys of a locale that is not configured" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"]}}.to_yaml,
+        # `en-GB` keys in `en.yml`, with no `en-GB.yml` and no such plural forms in `en`
+        "config/locales/en.yml" => {
+          "en" => {"title" => "Title"},
+          "en-GB" => {"colours" => {"one" => "%{count} colour", "other" => "%{count} colours"}}
+        }.to_yaml,
+        "app/views/example.html.erb" => "<%= t(\"title\") %> <%= t(\"colours\", count: 2) %>\n"
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "does not read the locale's files again for a candidate key" do
+      root = task.data["en"].get("en-GB")
+      expect(task.data).not_to receive(:[]).with("en-GB")
+      allow(task.data).to receive(:[]).and_call_original
+      used = Set.new
+      task.send(:add_resolved_key_and_references!, used, "colours.one", "en-GB", root)
+      expect(used).to contain_exactly("colours.one", "colours")
+    end
+
+    it "does not read the locale's files again" do
+      expect(task.data).not_to receive(:[]).with("en-GB")
+      allow(task.data).to receive(:[]).and_call_original
+      task.unused_keys
+    end
+  end
+
+  describe "plural keys under a blank key of a locale that is not configured" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"]}}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"title" => "Title"}, "en-GB" => {"" => {"one" => "a", "other" => "b"}}}.to_yaml,
+        "app/views/example.html.erb" => "<%= t(\"title\") %>\n"
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "are reported as one plural key" do
+      expect(task.unused_keys.key_names(root: true)).to eq ["en-GB."]
+    end
+  end
+
+  describe "plural keys of a locale that is not configured, used through a dynamic key" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          "base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"], "strict" => false}
+        }.to_yaml,
+        # `en-GB` keys in `en.yml`, with no `en-GB.yml` and no such plural forms in `en`
+        "config/locales/en.yml" => {
+          "en" => {"title" => "Title"},
+          "en-GB" => {"shop" => {"colours" => {"one" => "%{count} colour", "other" => "%{count} colours"}}}
+        }.to_yaml,
+        # `shop.colours` matches the dynamic key `shop.#{name}`, but `shop.colours.one` does not
+        "app/views/example.html.erb" => "<%= t(\"title\") %> <%= t(\"shop.\#{name}\", count: 2) %>\n"
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "are found in the locale's own keys" do
+      expect(task.unused_keys.key_names(root: true)).to be_empty
+    end
+  end
 end
