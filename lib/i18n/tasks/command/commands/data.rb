@@ -42,7 +42,8 @@ module I18n::Tasks
           to_pattern = opt[:arguments].shift
           forest = i18n.locale_forest_copy
           results = forest.mv_key!(compile_key_pattern(from_pattern), to_pattern)
-          i18n.data.write forest
+          # Locale roots, as custom data adapters expect them; an emptied locale is written empty
+          i18n.data.write forest.to_siblings!(keep_empty: true)
           terminal_report.mv_results results
         end
 
@@ -56,7 +57,8 @@ module I18n::Tasks
           to_pattern = opt[:arguments].shift
           forest = i18n.locale_forest_copy
           results = forest.mv_key!(compile_key_pattern(from_pattern), to_pattern, retain: true)
-          i18n.data.write forest
+          # Locale roots, as custom data adapters expect them; an emptied locale is written empty
+          i18n.data.write forest.to_siblings!(keep_empty: true)
           terminal_report.cp_results results
         end
 
@@ -70,7 +72,8 @@ module I18n::Tasks
           results = opt[:arguments].each_with_object({}) do |key_pattern, h|
             h.merge! forest.mv_key!(compile_key_pattern(key_pattern), "")
           end
-          i18n.data.write forest
+          # Locale roots, as custom data adapters expect them; an emptied locale is written empty
+          i18n.data.write forest.to_siblings!(keep_empty: true)
           terminal_report.mv_results results
         end
 
