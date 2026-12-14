@@ -36,8 +36,7 @@ module I18n::Tasks::Data::Tree
     # @param to_pattern [Regexp]
     # @param root [Boolean]
     # @return {old key => new key}
-    # @param keep_emptied_roots [Boolean] keep a root emptied by the move, so that writing the forest empties that locale
-    def mv_key!(from_pattern, to_pattern, root: false, retain: false, keep_emptied_roots: false) # rubocop:disable Metrics/AbcSize,Metrics/MethodLength
+    def mv_key!(from_pattern, to_pattern, root: false, retain: false) # rubocop:disable Metrics/AbcSize,Metrics/MethodLength
       moved_forest = Siblings.new
       moved_nodes = []
       old_key_to_new_key = {}
@@ -70,11 +69,7 @@ module I18n::Tasks::Data::Tree
           node.value = new_target.to_sym
         end
       end
-      unless retain
-        roots = keep_emptied_roots ? to_a - moved_nodes : []
-        remove_nodes_and_emptied_ancestors!(moved_nodes)
-        merge!(roots.to_h { |node| [node.key, {}] })
-      end
+      remove_nodes_and_emptied_ancestors!(moved_nodes) unless retain
       merge! moved_forest
       old_key_to_new_key
     end
@@ -153,6 +148,16 @@ module I18n::Tasks::Data::Tree
 
     def append(nodes)
       derive.append!(nodes)
+    end
+
+    # Makes `new_parent` the parent of these siblings in place, without copying them, unlike `Node#children=` and
+    # `Siblings.new`. The keys memoized on the nodes are dropped, as their full keys change.
+    # Only for siblings that nothing else holds, e.g. a key tree that is about to be written.
+    # @return [self]
+    def adopt!(new_parent)
+      @parent = new_parent
+      each { |node| node.adopt!(new_parent) }
+      self
     end
 
     # @param on_leaves_merge [Proc] invoked when a leaf is merged with another leaf
