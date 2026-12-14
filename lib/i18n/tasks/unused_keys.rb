@@ -62,14 +62,26 @@ module I18n
             base_used_key_names,
             root: (root.key == locale_str) ? nil : root
           )
+          own = root.key == locale_str
           keys = (root.children || empty_forest).select_keys(root: false) do |key, _node|
-            depluralized_key = depluralize_key(key, root.key)
+            depluralized_key = own ? depluralize_key(key, root.key) : depluralize_key_in(key, root)
             !ignore_key?(key, :unused) &&
               (strict || !(used_in_expr?(key) || used_in_expr?(depluralized_key))) &&
               !key_used?(depluralized_key, root_used_key_names)
           end
           forest.merge! root.key => collapse_plural_nodes!(keys)
         end
+      end
+
+      # {#depluralize_key} for the keys of a locale that is not configured, e.g. `en-GB` keys in `en.yml`: looks for
+      # the plural forms in the root they were read in, then in the base locale. `data[root.key]` would read every
+      # file of that locale again, and with `data.read` paths without `%{locale}` that is every file.
+      def depluralize_key_in(key, root)
+        return key if key !~ PluralKeys::PLURAL_KEY_RE
+
+        parent_key = key[0..-(last_key_part(key).length + 2)]
+        nodes = root.children&.get(parent_key)&.children.presence || tree("#{base_locale}.#{parent_key}")
+        (nodes && plural_forms?(nodes)) ? parent_key : key
       end
 
       def resolve_candidate_key_names(used, locale, base_used_key_names, root: nil)

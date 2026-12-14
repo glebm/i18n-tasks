@@ -487,4 +487,30 @@ RSpec.describe "Unused keys" do
       expect(TestCodebase.run_cmd("unused", "-fkeys").strip).to eq("") # JRuby prints "\n" for `puts []`
     end
   end
+
+  describe "plural keys of a locale that is not configured" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"]}}.to_yaml,
+        # `en-GB` keys in `en.yml`, with no `en-GB.yml` and no such plural forms in `en`
+        "config/locales/en.yml" => {
+          "en" => {"title" => "Title"},
+          "en-GB" => {"colours" => {"one" => "%{count} colour", "other" => "%{count} colours"}}
+        }.to_yaml,
+        "app/views/example.html.erb" => "<%= t(\"title\") %> <%= t(\"colours\", count: 2) %>\n"
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "are found in the locale's own keys" do
+      expect(task.unused_keys.key_names(root: true)).to be_empty
+    end
+
+    it "does not read the locale's files again" do
+      expect(task.data).not_to receive(:[]).with("en-GB")
+      allow(task.data).to receive(:[]).and_call_original
+      task.unused_keys
+    end
+  end
 end
