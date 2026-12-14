@@ -10,41 +10,70 @@ module I18n::Tasks
     #
     # Unlike {LocaleForest}, whose key trees have no parent, the nodes here keep their locale root as an ancestor.
     # Their `full_key` includes the locale, and calling it memoizes a key on every stored node, so this class builds
-    # the keys while walking down instead. Methods that return trees copy only the nodes they select.
+    # the keys while walking down instead. Methods that return a {LocaleForest} copy only the nodes they select.
     #
-    # Do not modify the nodes it yields.
+    # The nodes it yields or returns may be the stored nodes: callers must not modify them.
     class LocaleView
-      # @param roots [Array<Tree::Node>] locale root nodes, e.g. those of `data[locale]` for each locale.
-      #   A locale may have several roots, one per locale whose files hold it (e.g. an `all.yml`).
-      def initialize(roots)
-        @roots = roots.to_a
+      # @param locales [Array<String>] the locales whose files to read, in order.
+      # @yieldparam locale [String]
+      # @yieldreturn [Tree::Siblings] the stored forest of the locale's files, whose roots are locales,
+      #   e.g. `data[locale]`. A locale may be held by the files of several locales (e.g. an `all.yml`).
+      def initialize(locales, &forest_of)
+        @locales = locales
+        @forest_of = forest_of
       end
 
-      # @param forests [Array<Tree::Siblings>] forests whose roots are locales, e.g. `data[locale]` for each locale.
-      def self.of(forests)
-        new(forests.flat_map(&:to_a))
+      # @return [Array<Tree::Node>] every stored locale root, in the order the files were read.
+      def stored_roots
+        @stored_roots ||= @locales.flat_map { |locale| @forest_of.call(locale).to_a }
       end
 
-      # @return [Array<String>] the locales, in the order they were first read.
-      def locales
-        @roots.map(&:key).uniq
+      # Each locale once, with its stored root, or a merged copy of its roots when several files hold it.
+      # Reads and merges the locales in order, so that merge warnings come in the same order as from
+      # {Data#data_forest}.
+      # @return [Array<Tree::Node>] the roots. Do not modify them.
+      def roots
+        @roots ||= begin
+          merged = Tree::Siblings.new
+          @locales.each_with_object({}) do |locale, roots|
+            @forest_of.call(locale).each do |root|
+              if !roots.key?(root.key)
+                roots[root.key] = root
+              else
+                merged.merge_node!(roots[root.key]) unless merged.key_to_node.key?(root.key)
+                merged.merge_node!(root)
+                roots[root.key] = merged.key_to_node[root.key]
+              end
+            end
+          end.values
+        end
       end
 
-      # Every leaf key, with its locale. A key held by several roots of a locale is yielded once for each.
+      # @return [Tree::Siblings] a forest whose roots are the locales, as {Data#data_forest} returns it,
+      #   but holding the stored roots where a locale has only one. Do not modify it.
+      def to_siblings
+        Tree::Siblings.new(nodes: roots)
+      end
+
+      # Every leaf key, with its locale. A key held by several stored roots of a locale is yielded once for each.
       # @yieldparam locale [String]
       # @yieldparam key [String] the full key, without the locale
       # @yieldparam node [Tree::Node] the stored node
       def keys(&block)
         return to_enum(:keys) unless block
 
-        @roots.each { |root| each_leaf_key(root.children, nil) { |key, node| yield root.key, key, node } if root.children }
+        stored_roots.each do |root|
+          each_leaf_key(root.children, nil) { |key, node| yield root.key, key, node } if root.children
+        end
         self
       end
 
       # @yieldparam (see #keys)
       # @return [LocaleForest] copies of the keys for which the block returns true, the roots of a locale merged.
       def select_keys
-        @roots.each_with_object(LocaleForest.new) do |root, forest|
+        fail ArgumentError, "select_keys needs a block" unless block_given?
+
+        stored_roots.each_with_object(LocaleForest.new) do |root, forest|
           next unless root.children
 
           matches = Set.new.compare_by_identity
@@ -55,16 +84,9 @@ module I18n::Tasks
           end
           next if matches.empty?
 
-          forest.merge! root.key => root.children.select_nodes(parent: nil) { |node| matches.include?(node) }
+          selected = root.children.select_nodes(parent: nil) { |node| matches.include?(node) }
+          forest.locale?(root.key) ? forest.merge!(root.key => selected) : forest[root.key] = selected
         end
-      end
-
-      # @return [Tree::Siblings] a forest whose roots are the locales, as {Data#data_forest} returns it.
-      #   The stored roots themselves when each locale has one, else a merged copy.
-      def to_siblings
-        return Tree::Siblings.new(nodes: @roots) if @roots.map(&:key).uniq.size == @roots.size
-
-        @roots.each_with_object(Tree::Siblings.new) { |root, forest| forest.merge_node!(root) }
       end
 
       private

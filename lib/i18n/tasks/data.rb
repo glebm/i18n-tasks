@@ -32,7 +32,7 @@ module I18n::Tasks
     # @return [Data::LocaleView] the stored trees of every locale in the files read for `locales`, not copies,
     #   including the locales that are not in `locales` (e.g. `en-GB` keys in `en.yml`).
     def data_view(locales = self.locales)
-      LocaleView.of(locales.map { |locale| data[locale] })
+      LocaleView.new(locales) { |locale| data[locale] }
     end
 
     # @return [Siblings] a copy of the stored trees. `mv`, `cp` and `rm` change it and write it back;

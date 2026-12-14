@@ -79,8 +79,6 @@ module I18n::Tasks
     end
 
     # Given a forest of references, merge trees into one tree, ensuring there are no conflicting references.
-    # @param roots [I18n::Tasks::Data::Tree::Siblings]
-    # @return [I18n::Tasks::Data::Tree::Siblings]
     # @param forest [Data::LocaleForest]
     # @return [Data::Tree::Siblings] the references of all the locales in one key tree.
     def merge_reference_trees(forest)

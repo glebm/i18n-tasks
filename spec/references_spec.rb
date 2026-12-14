@@ -100,10 +100,13 @@ RSpec.describe "Reference keys" do
       ).to_stderr
     end
 
+    # As on main: a nested reference that points to different keys in different locales is not reported as
+    # conflicting, and the later locale's value wins.
     it "merges the references of all the locales" do
-      _raw, resolved, refs = task.process_references(build_tree("nested" => {"ref" => nil}))
+      _raw, resolved, refs = nil
+      expect { _raw, resolved, refs = task.process_references(build_tree("nested" => {"ref" => nil})) }
+        .to output(/Self-referencing key "nested.self"/).to_stderr
       expect(refs.key_names(root: true)).to eq ["nested.ref"]
-      # the later locale's value wins, as before
       expect(resolved.key_names(root: true)).to eq ["target.de"]
     end
   end

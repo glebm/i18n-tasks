@@ -51,6 +51,10 @@ RSpec.describe "LocaleView" do
 
     it_behaves_like "a view of the stored trees"
 
+    it "needs a block to select keys" do
+      expect { task.data_view.select_keys }.to raise_error(ArgumentError)
+    end
+
     it "hands out the stored roots, not copies" do
       expect(task.data_view.to_siblings.map(&:object_id)).to eq stored_nodes.select { |node| node.parent.nil? }.map(&:object_id)
     end
@@ -73,5 +77,41 @@ RSpec.describe "LocaleView" do
     let(:expected_keys) { %w[en:a.b en:a. en:link en-GB:a.b de:a.b] * 2 }
 
     it_behaves_like "a view of the stored trees"
+  end
+
+  context "with a locale in the files of two locales" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"a" => "A"}, "de" => {"a" => "en.yml"}}.to_yaml,
+        "config/locales/de.yml" => {"de" => {"a" => {"b" => "B"}}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "merges the locale's roots in the order data_forest does, with the same warnings" do
+      expected = nil
+      main_warnings = capture_stderr { expected = I18n::Tasks::BaseTask.new.data_forest.to_hash }
+      view = I18n::Tasks::BaseTask.new.data_view
+      view_warnings = capture_stderr { expect(view.to_siblings.to_hash).to eq expected }
+      expect(view_warnings).to eq main_warnings
+      expect(main_warnings).to include "'de.a' was a leaf, now has children"
+    end
+
+    it "copies a locale held by several files" do
+      before = snapshot
+      capture_stderr { task.data_view.to_siblings.get("de").nodes { |node| node.data[:changed] = true } }
+      expect(snapshot).to eq before
+    end
+  end
+
+  def capture_stderr
+    old = $stderr
+    $stderr = StringIO.new
+    yield
+    $stderr.string
+  ensure
+    $stderr = old
   end
 end
