@@ -13,9 +13,11 @@ RSpec.describe "Commands reading the stored locale trees" do
                                   "data" => {"read" => %w[config/locales/all.yml]}}.to_yaml,
       "config/locales/all.yml" => {
         "en" => {"same" => "OK", "greet" => "Hi %{name}", "scoped" => "In %{scope}",
-                 "items" => {"one" => "%{count} item", "other" => "%{count} items"}},
+                 "items" => {"one" => "%{count} item", "other" => "%{count} items"},
+                 "things" => {"one" => "%{count} thing", "other" => "%{count} things"}, "only_en" => "Only"},
         "de" => {"same" => "OK", "greet" => "Hallo %{nom}", "scoped" => "In %{scope}",
-                 "items" => {"one" => "ein Element", "other" => "Elemente"}},
+                 "items" => {"one" => "ein Element", "other" => "Elemente"},
+                 "things" => {"other" => "%{count} Dinge"}},
         "en-GB" => {"same" => "OK"}
       }.to_yaml
     )
@@ -45,7 +47,9 @@ RSpec.describe "Commands reading the stored locale trees" do
     results = [
       task.eq_base_locale_forest, task.eq_base_keys, task.equal_values_tree("de"),
       task.inconsistent_interpolations_locale_forest, task.inconsistent_interpolations,
-      task.reserved_interpolations_locale_forest, task.reserved_interpolations
+      task.reserved_interpolations_locale_forest, task.reserved_interpolations,
+      task.missing_locale_forest(types: %i[diff]), task.missing_locale_forest(types: %i[plural]), task.missing_keys,
+      task.missing_diff_tree("de")
     ]
     expect(results.map { |result| (result.try(:to_siblings) || result).leaves.count }).to all(be_positive)
     results.each { |result| change_everything!(result) }
