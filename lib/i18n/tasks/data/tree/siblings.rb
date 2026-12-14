@@ -238,11 +238,22 @@ module I18n::Tasks::Data::Tree
       set = Set.new
       other.leaves do |leaf|
         parts = leaf.walk_to_root.map(&:key).reverse
-        # a blank segment is never looked up by key: `get("en.")` is the whole `en` root
-        node = dig(*parts) || (get(parts.join(".")) unless parts.any?(&:empty?))
+        node = dig(*parts) || node_at_full_key(parts)
         set << node if node
       end
       set
+    end
+
+    # The node at the full key of `parts` split on its dots, nil if a segment would be blank or lost in the split:
+    # `get("en.nested.")` is `en.nested`, and `get("en.")` is the whole `en` root.
+    def node_at_full_key(parts)
+      return if parts.any? { |part| part.nil? || part.empty? }
+
+      full_key = parts.join(".")
+      split = split_key(full_key)
+      return if split.any?(&:empty?) || split.join(".") != full_key
+
+      get(full_key)
     end
 
     def find_nodes(keys)

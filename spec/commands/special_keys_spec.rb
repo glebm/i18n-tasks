@@ -118,6 +118,17 @@ RSpec.describe "Commands with blank and dotted key segments" do
       run_cmd("data-remove", "-fjson", "-S", {"en" => {"common.save" => 1}}.to_json)
       expect(YAML.load_file("config/locales/en.yml")).to eq("en" => {"common" => {"cancel" => "Cancel"}})
     end
+
+    it "do not remove a parent for a key with a trailing dot" do
+      run_cmd("data-remove", "-fjson", "-S", {"en" => {"common." => 1, "x" => 1}, "en." => 1}.to_json)
+      expect(YAML.load_file("config/locales/en.yml"))
+        .to eq("en" => {"common" => {"save" => "Save", "cancel" => "Cancel"}})
+    end
+
+    it "skip a null key" do
+      run_cmd("data-remove", "-fyaml", "-S", "en:\n  ~: x\n  common:\n    save: 1\n")
+      expect(YAML.load_file("config/locales/en.yml")).to eq("en" => {"common" => {"cancel" => "Cancel"}})
+    end
   end
 
   describe "a dotted key the base locale has only nested" do
