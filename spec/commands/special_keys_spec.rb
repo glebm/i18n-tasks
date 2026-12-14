@@ -72,9 +72,51 @@ RSpec.describe "Commands with blank and dotted key segments" do
       expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq("de" => {"" => "Blank"})
     end
 
+    it "remove-unused removes only it" do
+      File.write("config/locales/de.yml", {"de" => {"" => "Blank", "title" => "Titel"}}.to_yaml)
+      FileUtils.mkdir_p("app")
+      File.write("app/a.rb", 't("title")')
+      run_cmd("remove-unused", "-y")
+      expect(YAML.load_file("config/locales/en.yml")).to eq("en" => {"title" => "Title"})
+      expect(YAML.load_file("config/locales/de.yml")).to eq("de" => {"title" => "Titel"})
+    end
+
     it "eq-base does not ignore it" do
       File.write("config/locales/de.yml", {"de" => {"" => "Blank", "title" => "Titel"}}.to_yaml)
       expect(YAML.load(run_cmd("eq-base", "-fyaml"))).to eq("de" => {"" => "Blank"})
+    end
+  end
+
+  describe "a blank key next to a used key" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "ignore_unused" => ["other.*"]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"nested" => {"" => "Blank", "used" => "Used"}}}.to_yaml,
+        "app/a.rb" => 't("nested.used")'
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "remove-unused keeps the used key" do
+      run_cmd("remove-unused", "-y")
+      expect(YAML.load_file("config/locales/en.yml")).to eq("en" => {"nested" => {"used" => "Used"}})
+    end
+  end
+
+  describe "explicit 0 and 1 plural forms" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"x" => {"0" => "none", "one" => "one", "other" => "many"}}}.to_yaml,
+        "config/locales/de.yml" => {"de" => {"x" => {"one" => "eins", "other" => "viele"}}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "missing reports a missing explicit form" do
+      expect(task.missing_keys(types: %w[diff]).key_names(root: true)).to eq ["de.x.0"]
     end
   end
 
