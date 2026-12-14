@@ -68,8 +68,8 @@ module I18n::Tasks
             [i18n.base_locale] & opt[:locales],
             opt[:locales] - [i18n.base_locale]
           ].reject(&:empty?).each_with_object(i18n.empty_forest) do |locales, added|
-            # The missing keys are copies: their trees are put under locale roots in place, so that `%{key}` and
-            # `--pattern` see the keys with the locale, as before
+            # The missing keys are copies: their trees are put under locale roots in place. As before, `%{key}` sees
+            # the keys with the locale, and `--pattern` without it
             forest = i18n.missing_locale_forest(locales: locales, **opt.slice(:types, :base_locale)).to_siblings!
               .set_each_value!(opt[:"nil-value"] ? nil : opt[:value])
             if opt[:pattern]

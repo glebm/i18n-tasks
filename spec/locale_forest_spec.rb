@@ -191,6 +191,51 @@ RSpec.describe "LocaleForest" do
       expect(forest2.locales).to eq %w[en fr]
     end
 
+    # The same move with Siblings#mv_key!(root: false) on a forest whose roots are the locales, as mv, cp and rm did
+    # before: the trees, the locale order, the results and the warnings must be the same.
+    {
+      "mv de x" => ["de", "x"],
+      "mv '*' x" => ["*", "x"],
+      "rm '*'" => ["*", ""],
+      "mv a.c a.b.z" => ["a.c", "a.b.z"],
+      "mv 'a.*' 'z.\\0'" => ["a.*", 'z.\0'],
+      "mv only a.b" => ["only", "a.b"],
+      "cp a a.b" => ["a", "a.b", true]
+    }.each do |command, (from, to, retain)|
+      it "#{command} does what Siblings#mv_key! did on the locale roots" do
+        siblings = forest.to_siblings
+        expected = nil
+        actual = nil
+        expected_err = capture_stderr do
+          expected = [siblings.mv_key!(pattern(from), to, retain: !!retain), siblings.to_hash, siblings.map(&:key)]
+        end
+        err = capture_stderr do
+          actual = [forest.mv_key!(pattern(from), to, retain: !!retain), forest.to_siblings.to_hash, forest.locales]
+        end
+        expect(actual[0..1]).to eq(expected[0..1])
+        expect(actual[2]).to eq(expected[2]) unless actual[1].empty?
+        expect(err).to eq(expected_err)
+      end
+    end
+
+    it "nests a locale that the pattern matches under the target, and moves it last" do
+      forest.mv_key!(pattern("de"), "x")
+      expect(forest.locales).to eq %w[en fr de]
+      expect(forest["de"].to_hash).to eq("x" => {"a" => {"c" => "DE C"}, "ref" => :"a.b"})
+    end
+
+    it "matches the locale and its keys with *" do
+      results = forest.mv_key!(pattern("*"), "x")
+      expect(results.keys).to include("en", "de", "fr")
+    end
+
+    it "warns with the locale in the key, once per conflict, in the order of the locales" do
+      conflicting = described_class.new("en" => key_tree("a" => "A", "b" => {"c" => "C"}),
+        "de" => key_tree("a" => "DE A", "b" => {"c" => "DE C"}))
+      err = capture_stderr { conflicting.mv_key!(pattern("b"), "a") }
+      expect(err.scan(/'(\w+)\.a' was a leaf/).flatten).to eq %w[en de]
+    end
+
     it "drops a locale that the pattern itself matches, as Siblings#mv_key! drops its root" do
       expect(forest.mv_key!(pattern("de"), "")).to eq("de" => nil)
       expect(forest.locales).to eq %w[en fr]
