@@ -33,6 +33,15 @@ RSpec.describe "LocaleView" do
       selected.to_siblings.nodes { |node| node.data[:changed] = true }
       expect(snapshot).to eq before
     end
+
+    it "prints keys and key-value tables without keeping keys or data on the stored nodes" do
+      before = snapshot
+      forest = task.data_view.to_siblings
+      forest.key_names(root: true)
+      forest.key_values(root: true)
+      forest.root_key_value_data(true)
+      expect(snapshot).to eq before
+    end
   end
 
   context "with a file per locale" do
