@@ -73,13 +73,14 @@ module I18n::Tasks
 
       # Every leaf key with its locale.
       # @yieldparam locale [String]
-      # @yieldparam key [String] the full key, without the locale
+      # @yieldparam path [KeyPath] the key, without the locale. A blank or dotted segment is kept as it is:
+      #   `forest[locale].dig(*path)` is the node. Use `path.to_s` for display and key patterns.
       # @yieldparam node [Tree::Node]
       def keys(&block)
         return to_enum(:keys) unless block
 
         @trees.each do |locale, tree|
-          tree.keys(root: true) { |key, node| yield locale, key, node }
+          tree.key_paths { |path, node| yield locale, path, node }
         end
         self
       end
@@ -92,13 +93,13 @@ module I18n::Tasks
       # @yieldparam (see #keys)
       # @return [LocaleForest] a new forest with the keys for which the block returns true.
       def select_keys(&block)
-        map_locales { |locale, tree| tree.select_keys(root: true) { |key, node| block.call(locale, key, node) } }
+        map_locales { |locale, tree| tree.select_key_paths { |path, node| block.call(locale, path, node) } }
       end
 
       # @yieldparam (see #keys)
       # @return [self] with only the keys for which the block returns true.
       def select_keys!(&block)
-        @trees.each { |locale, tree| tree.select_keys!(root: true) { |key, node| block.call(locale, key, node) } }
+        @trees.each { |locale, tree| tree.select_key_paths! { |path, node| block.call(locale, path, node) } }
         self
       end
 

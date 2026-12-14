@@ -24,7 +24,7 @@ module I18n::Tasks
       (locales - [base_locale]).each_with_object(Data::LocaleForest.new) do |locale, result|
         tree = locale_tree_view(locale)
         matches = Set.new.compare_by_identity
-        collect_inconsistent_interpolations(locale, base_tree, tree, matches)
+        collect_inconsistent_interpolations(locale, base_tree, tree, KeyPath::EMPTY, matches)
         result[locale] = tree.select_nodes { |node| matches.include?(node) } unless matches.empty?
       end
     end
@@ -32,22 +32,27 @@ module I18n::Tasks
     # Walks the base tree and the locale's tree side by side, child by child, so that a key with a blank segment
     # (`nested.`) or a dot in a segment (`"a.b"`) is compared with itself, not with its parent or a nested key.
     # Adds the inconsistent nodes of `nodes` and their ancestors to `matches`.
-    def collect_inconsistent_interpolations(locale, base_nodes, nodes, matches)
+    # @param path [KeyPath] the path of the parent of `nodes`: `full_key` would keep a key on each stored node.
+    def collect_inconsistent_interpolations(locale, base_nodes, nodes, path, matches)
       base_nodes.each do |base_node|
         node = nodes.key_to_node[base_node.key]
         next unless node
 
         if base_node.children?
+          node_path = path.child(base_node.key)
           if plural_forms?(base_node.children)
-            next if ignore_key?(base_node.full_key(root: false), :inconsistent_interpolations)
+            next if ignore_key?(node_path.to_s, :inconsistent_interpolations)
 
             inconsistent_plural_forms(locale, base_node, node).each do |form|
-              add_with_ancestors(form, matches) unless ignore_key?(form.full_key(root: false), :inconsistent_interpolations)
+              next if ignore_key?(node_path.child(form.key).to_s, :inconsistent_interpolations)
+
+              add_with_ancestors(form, matches)
             end
           elsif node.children?
-            collect_inconsistent_interpolations(locale, base_node.children, node.children, matches)
+            collect_inconsistent_interpolations(locale, base_node.children, node.children, node_path, matches)
           end
-        elsif inconsistent_interpolation?(base_node, node)
+        elsif inconsistent_interpolation?(base_node, node) &&
+            !ignore_key?(path.child(base_node.key).to_s, :inconsistent_interpolations)
           add_with_ancestors(node, matches)
         end
       end
@@ -55,7 +60,6 @@ module I18n::Tasks
 
     def inconsistent_interpolation?(base_node, node)
       base_node.value.is_a?(String) && node.value.is_a?(String) &&
-        !ignore_key?(base_node.full_key(root: false), :inconsistent_interpolations) &&
         interpolation_variables(base_node.value) != interpolation_variables(node.value)
     end
 
@@ -121,7 +125,7 @@ module I18n::Tasks
       locales.each_with_object(Data::LocaleForest.new) do |locale, result|
         # Selects the leaves themselves rather than looking them up by key: a key such as `nested.` (a "" segment)
         # resolves to its parent.
-        tree = locale_tree_view(locale).select_keys(root: false) do |_key, node|
+        tree = locale_tree_view(locale).select_key_paths do |_path, node|
           node.value.is_a?(String) && node.value.match?(::I18n.reserved_keys_pattern)
         end
         next if tree.empty?

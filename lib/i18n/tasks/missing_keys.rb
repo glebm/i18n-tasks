@@ -98,18 +98,17 @@ module I18n::Tasks
 
         tree = empty_forest
         # Reads the stored tree, not a copy, and copies only the reported groups
-        each_stored_plural_group(locale_tree_view(locale)) do |key, node|
+        each_stored_plural_group(locale_tree_view(locale)) do |path, node|
           children = node.children
           present_keys = Set.new(children.map { |c| c.key.to_sym })
-          next if ignore_key?(key, :missing)
+          next if ignore_key?(path.to_s, :missing)
           next if present_keys.superset?(required_keys)
 
-          # `derive` copies the data, so the stored node's data is not created or changed. Merged at the node's own
-          # path: `tree[key] =` would split a blank or dotted segment of `key` on its dots.
+          # `derive` copies the data, so the stored node's data is not created or changed
           copy = node.derive(value: children.to_hash, children: nil).tap do |c|
             c.data.update(type: :missing_plural, missing_keys: (required_keys - present_keys).to_a)
           end
-          tree.merge! key_tree_at_path_of(node, copy)
+          tree.merge! key_tree_at(path, copy)
         end
         forest.merge! locale => tree
       end
@@ -134,15 +133,14 @@ module I18n::Tasks
       locale_nodes = locale_tree_view(locale)
       external_nodes = data.external(locale)[locale.to_s]&.children
       # Copies only the selected nodes of the stored tree, so their data can be changed below
-      select_stored_keys(locale_tree_view(compared_to)) do |key, node, parts|
+      locale_tree_view(compared_to).select_key_paths do |path, node|
         # a plural form is present if its group is: the group is the node's parent, not looked up by key.
         # Explicit `0` and `1` forms are not depluralized, as with {#depluralize_key}: they are reported themselves.
-        if parts.size > 1 && PluralKeys::PLURAL_KEY_SUFFIXES.include?(node.key) && plural_forms?(node.parent.children)
-          key = key[0...-(node.key.length + 1)]
-          parts = parts[0...-1]
+        if path.size > 1 && PluralKeys::PLURAL_KEY_SUFFIXES.include?(node.key) && plural_forms?(node.parent.children)
+          path = path.parent
         end
-        !stored_value?(locale_nodes.dig(*parts)) && !external_nodes&.dig(*parts) &&
-          !ignore_key?(key, :missing, locale)
+        !stored_value?(locale_nodes.dig(*path)) && !external_nodes&.dig(*path) &&
+          !ignore_key?(path.to_s, :missing, locale)
       end.tap do |tree|
         tree.leaves do |node|
           # change path and locale to base
@@ -202,7 +200,7 @@ module I18n::Tasks
     # @return [Siblings] a key tree of the keys of `locale` whose value is the same as in `base_tree`.
     def equal_values_keys(locale, base_tree)
       matches = Set.new.compare_by_identity
-      collect_equal_values(locale, base_tree, locale_tree_view(locale), matches)
+      collect_equal_values(locale, base_tree, locale_tree_view(locale), KeyPath::EMPTY, matches)
       locale_tree_view(locale).select_nodes { |node| matches.include?(node) }
         .tap { |tree| tree.leaves { |node| node.data[:type] = :eq_base } }
     end
@@ -210,61 +208,37 @@ module I18n::Tasks
     # Walks the base tree and the locale's tree side by side, child by child, so that a key with a blank segment
     # (`nested.`) or a dot in a segment (`"a.b"`) is compared with itself, not with its parent or a nested key.
     # Adds the nodes of `nodes` whose value is the same as in the base and their ancestors to `matches`.
-    def collect_equal_values(locale, base_nodes, nodes, matches)
+    # @param path [KeyPath] the path of the parent of `nodes`: `full_key` would keep a key on each stored node.
+    def collect_equal_values(locale, base_nodes, nodes, path, matches)
       nodes.each do |node|
         base_node = base_nodes.key_to_node[node.key]
         next unless base_node
 
         if node.children?
-          collect_equal_values(locale, base_node.children, node.children, matches) if base_node.children?
+          if base_node.children?
+            collect_equal_values(locale, base_node.children, node.children, path.child(node.key), matches)
+          end
         # an empty mapping (`section: {}`) has no children but is not a value
         elsif node.leaf? && !node.reference? && node.value == base_node.value &&
-            !ignore_key?(node.full_key(root: false), :eq_base, locale)
+            !ignore_key?(path.child(node.key).to_s, :eq_base, locale)
           node.walk_to_root { |ancestor| matches << ancestor }
         end
       end
     end
 
-    # Like `select_keys(root: false)` on a tree from {#locale_tree_view}, but builds each key while walking down
-    # instead of with `Node#full_key`, which would keep the key of every stored node in memory.
-    # @yieldparam key [String] the full key, without the locale
-    # @yieldparam node [Node] the leaf
-    # @yieldparam parts [Array<String>] the keys of the leaf and its ancestors, without the locale. Blank or dotted
-    #   segments are kept as they are, so `Siblings#dig(*parts)` finds the same key in another tree.
-    #   The array is reused for the next leaf: copy it to keep it.
-    # @return [Siblings] a key tree with copies of the selected leaves and their ancestors
-    def select_stored_keys(tree, &)
-      matches = Set.new.compare_by_identity
-      collect_stored_keys(tree, nil, [], matches, &)
-      tree.select_nodes { |node| matches.include?(node) }
-    end
-
-    def collect_stored_keys(nodes, prefix, parts, matches, &block)
-      nodes.each do |node|
-        key = prefix ? "#{prefix}.#{node.key}" : node.key
-        parts.push(node.key)
-        if node.children
-          collect_stored_keys(node.children, key, parts, matches, &block)
-        elsif block.call(key, node, parts)
-          node.walk_to_root { |ancestor| break unless matches.add?(ancestor) }
-        end
-        parts.pop
-      end
-    end
-
-    # Like {#plural_nodes}, for a tree from {#locale_tree_view}: yields each group of plural forms with its full key,
-    # built while walking down instead of with `Node#full_key`, which would keep it on the stored node.
-    # @yieldparam key [String] the full key, without the locale
+    # Like {#plural_nodes}, for a tree from {#locale_tree_view}: yields each group of plural forms with its path,
+    # built while walking down instead of with `Node#full_key`, which would keep a key on the stored node.
+    # @yieldparam path [KeyPath] the path of the group, without the locale
     # @yieldparam node [Data::Tree::Node] the stored node of the group
-    def each_stored_plural_group(nodes, prefix = nil, &)
+    def each_stored_plural_group(nodes, prefix = KeyPath::EMPTY, &)
       nodes.each do |node|
         next unless node.children?
 
-        key = prefix ? "#{prefix}.#{node.key}" : node.key
+        path = prefix.child(node.key)
         if plural_forms?(node.children)
-          yield key, node
+          yield path, node
         else
-          each_stored_plural_group(node.children, key, &)
+          each_stored_plural_group(node.children, path, &)
         end
       end
     end
@@ -274,16 +248,12 @@ module I18n::Tasks
       !node.nil? && (!node.children.nil? || !node.value.nil?)
     end
 
-    # @param node [Node] a node of a tree from {#locale_tree_view}
-    # @param copy [Node] the node to put at the path of `node`
-    # @return [Siblings] a key tree (no locale root) with `copy` at the path of `node`
-    def key_tree_at_path_of(node, copy)
-      ancestor = node.parent
-      while ancestor.parent?
-        copy = Data::Tree::Node.new(key: ancestor.key, children: [copy])
-        ancestor = ancestor.parent
-      end
-      Data::Tree::Siblings.new(nodes: [copy])
+    # @param path [KeyPath] the path of `node`, without the locale
+    # @return [Siblings] a key tree (no locale root) with `node` at `path`. Unlike `tree[path.to_s] = node`, keeps a
+    #   blank or dotted segment as it is.
+    def key_tree_at(path, node)
+      path.parent.segments.reverse_each { |segment| node = Data::Tree::Node.new(key: segment, children: [node]) }
+      Data::Tree::Siblings.new(nodes: [node])
     end
 
     def locale_key_missing?(locale, key)

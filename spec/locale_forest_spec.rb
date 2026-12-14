@@ -48,7 +48,7 @@ RSpec.describe "LocaleForest" do
 
   describe "#keys" do
     it "yields the locale, the key without the locale, and the node" do
-      expect(forest.keys.map { |locale, key, node| [locale, key, node.value] }).to eq [
+      expect(forest.keys.map { |locale, path, node| [locale, path.to_s, node.value] }).to eq [
         ["en", "common.save", "Save"],
         ["en", "common.cancel", "Cancel"],
         ["en", "title", "Title"],
@@ -56,15 +56,22 @@ RSpec.describe "LocaleForest" do
       ]
       expect(forest.key_count).to eq 4
     end
+
+    it "yields key paths that keep blank and dotted segments" do
+      forest = described_class.new("en" => I18n::Tasks::Data::Tree::Siblings.from_nested_hash("a.b" => "dotted", "a" => {"b" => "nested", "" => "blank"}))
+      paths = forest.keys.map { |_locale, path, _node| path }
+      expect(paths).to eq [I18n::Tasks::KeyPath["a.b"], I18n::Tasks::KeyPath["a", "b"], I18n::Tasks::KeyPath["a", ""]]
+      expect(paths.map { |path| forest["en"].dig(*path).value }).to eq %w[dotted nested blank]
+    end
   end
 
   describe "#select_keys and #select_keys!" do
     it "filters by locale and key" do
-      selected = forest.select_keys { |locale, key, _node| locale == "en" && key.end_with?("save") }
+      selected = forest.select_keys { |locale, path, _node| locale == "en" && path.last == "save" }
       expect(selected.to_hash).to eq("en" => {"common" => {"save" => "Save"}}, "de" => {})
       expect(forest.key_count).to eq 4
 
-      forest.select_keys! { |_locale, key, _node| key == "title" }
+      forest.select_keys! { |_locale, path, _node| path == I18n::Tasks::KeyPath["title"] }
       expect(forest.to_hash).to eq("en" => {"title" => "Title"}, "de" => {})
     end
   end

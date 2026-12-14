@@ -208,4 +208,57 @@ RSpec.describe "Commands with blank and dotted key segments" do
       expect(YAML.load(run_cmd("check-consistent-interpolations", "-fyaml"))).to eq({})
     end
   end
+
+  describe "unused with blank and dotted keys" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {
+          "a.b" => "dotted",
+          "a" => {"b" => "nested"},
+          "nested" => {"" => "Blank", "x" => "X"}
+        }}.to_yaml,
+        "app/a.rb" => 't("a.b")' + "\n" + 't("nested")'
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    # I18n looks `t("a.b")` up as `a: {b: }`: it never finds the dotted key.
+    it "reports a dotted key that is used only as a nested key" do
+      expect(YAML.load(run_cmd("unused", "-fyaml"))).to eq("en" => {"a.b" => "dotted"})
+    end
+
+    it "remove-unused removes only the dotted key" do
+      run_cmd("remove-unused", "-y")
+      expect(YAML.load_file("config/locales/en.yml"))
+        .to eq("en" => {"a" => {"b" => "nested"}, "nested" => {"" => "Blank", "x" => "X"}})
+    end
+  end
+
+  describe "reading the stored trees" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          "base_locale" => "en", "locales" => %w[en de],
+          "ignore_eq_base" => {"all" => ["ignored.*"]},
+          "ignore_inconsistent_interpolations" => ["ignored.*"]
+        }.to_yaml,
+        "config/locales/en.yml" => {"en" => {"a" => {"same" => "Same", "var" => "%{x}"}, "ignored" => {"x" => "X"}}}.to_yaml,
+        "config/locales/de.yml" => {"de" => {"a" => {"same" => "Same", "var" => "%{y}"}, "ignored" => {"x" => "X"}}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    # A key memoized on every stored node costs too much memory on large apps
+    it "eq-base and check-consistent-interpolations keep no key on the stored nodes" do
+      expect(task.eq_base_locale_forest.keys.map { |locale, path, _| "#{locale}.#{path}" }).to eq ["de.a.same"]
+      expect(task.inconsistent_interpolations_locale_forest.keys.map { |locale, path, _| "#{locale}.#{path}" })
+        .to eq ["de.a.var"]
+      %w[en de].each do |locale|
+        task.data[locale].nodes { |node| expect(node.instance_variable_get(:@full_key)).to be_nil, node.key }
+      end
+    end
+  end
 end
