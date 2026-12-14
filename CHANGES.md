@@ -9,6 +9,13 @@
 - Every command warns about locale files whose top-level key is not the locale they were read for, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for that locale, which used to happen silently.
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
 
+### Changed
+
+- These `BaseTask` methods, which nothing in i18n-tasks calls any more, warn once when called and will be removed in the next major release. [DEPRECATIONS.md](DEPRECATIONS.md) lists them. [#849](https://github.com/glebm/i18n-tasks/pull/849)
+  - `missing_diff_forest`, `missing_used_forest`, `missing_plural_forest` and `prunable_keys`: use `missing_diff_locale_forest`, `missing_used_locale_forest`, `missing_plural_locale_forest` and `prunable_locale_forest`, with `to_siblings` for a forest whose roots are the locales.
+  - `missing_diff_tree`, `missing_used_tree` and `equal_values_tree`: use `missing_diff_keys`, `missing_used_keys` and `equal_values_keys` in `Data::LocaleForest.new(locale => ...).to_siblings`. On their own they return the key tree without the locale root, whose keys need `root: true`.
+  - The `used:` of `missing_used_tree` is a forest with a `used` root, but `missing_used_keys` takes a key tree: `Data::LocaleForest.detach(used.get("used").children)`.
+
 ### Fixed
 
 - `mv` and `cp` refuse an empty target key, or one that becomes empty once its `\1` groups are filled in, and change nothing. `mv a ''` used to remove the keys, and `mv a '\1'` crashed. Use `rm` to remove keys. [#852](https://github.com/glebm/i18n-tasks/pull/852)

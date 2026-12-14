@@ -47,11 +47,11 @@ RSpec.describe "Commands reading the stored locale trees" do
   it "leaves them unchanged, and returns nothing that shares state with them" do
     before = snapshot
     results = [
-      task.eq_base_locale_forest, task.eq_base_keys, task.equal_values_tree("de"),
+      task.eq_base_locale_forest, task.eq_base_keys, task.equal_values_keys("de", task.locale_tree_view("en")),
       task.inconsistent_interpolations_locale_forest, task.inconsistent_interpolations,
       task.reserved_interpolations_locale_forest, task.reserved_interpolations,
       task.missing_locale_forest(types: %i[diff]), task.missing_locale_forest(types: %i[plural]), task.missing_keys,
-      task.missing_diff_tree("de")
+      task.missing_diff_keys("de")
     ]
     expect(results.map { |result| (result.try(:to_siblings) || result).leaves.count }).to all(be_positive)
     results.each { |result| change_everything!(result) }

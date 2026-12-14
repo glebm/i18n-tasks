@@ -42,7 +42,7 @@ module I18n::Tasks
             build_tree('es' => {'hello' => 'Hola'})
 
           #{Rainbow("Traversal").yellow}
-            tree = missing_diff_tree('es')
+            tree = missing_diff_keys('es')
             tree.nodes { |node| }
             tree.nodes.to_a
             tree.leaves { |node| }
@@ -56,7 +56,8 @@ module I18n::Tasks
             tree.select_keys { |key, leaf| } # new tree with only selected keys
             tree.grep_keys(/hello/)          # grep, using ===
             tree.keys { |key, leaf| }        # enumerate over [full_key, leaf_node]
-            # Pass {root: true} to include root node in full_key (usually locale)
+            # These skip the first key segment, the locale in a tree from data[locale]. The key trees from
+            # missing_diff_keys and the like have no locale root: pass {root: true} to get their full keys.
 
           #{Rainbow("Nodes").yellow}
             node = node(key, locale)

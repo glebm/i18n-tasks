@@ -83,9 +83,9 @@ RSpec.describe "Plural keys" do
     end
   end
 
-  describe "#missing_plural_forest" do
+  describe "#missing_plural_locale_forest" do
     it "returns keys with missing pluralizations" do
-      wrong = task.missing_plural_forest(%w[en ar])
+      wrong = task.missing_plural_locale_forest(%w[en ar]).to_siblings
       leaves = wrong.leaves.to_a
 
       expect(leaves.size).to eq 3
