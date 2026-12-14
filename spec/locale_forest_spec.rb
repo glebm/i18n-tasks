@@ -94,6 +94,12 @@ RSpec.describe "LocaleForest" do
     end
   end
 
+  it "#merge! warns about a leaf that gets children with the locale in the key" do
+    merged = described_class.new("de" => key_tree("x" => "a"))
+    expect { merged.merge!("de" => key_tree("x" => {"y" => "b"})) }
+      .to output(/'de\.x' was a leaf, now has children/).to_stderr
+  end
+
   describe "adapters" do
     let(:siblings) do
       key_tree("en" => {"common" => {"save" => "Save"}}, "de" => {"common" => {"save" => "Speichern"}})

@@ -156,10 +156,11 @@ module I18n::Tasks::Data::Tree
     end
 
     # @param on_leaves_merge [Proc] invoked when a leaf is merged with another leaf
-    def merge!(nodes, on_leaves_merge: nil)
+    # @param warn_key_prefix [String, nil] prepended to the keys in warnings, e.g. the locale of a key tree
+    def merge!(nodes, on_leaves_merge: nil, warn_key_prefix: nil)
       nodes = Siblings.from_nested_hash(nodes) if nodes.is_a?(Hash)
       nodes.each do |node|
-        merge_node! node, on_leaves_merge: on_leaves_merge
+        merge_node! node, on_leaves_merge: on_leaves_merge, warn_key_prefix: warn_key_prefix
       end
       self
     end
@@ -193,7 +194,7 @@ module I18n::Tasks::Data::Tree
     end
 
     # @param on_leaves_merge [Proc] invoked when a leaf is merged with another leaf
-    def merge_node!(node, on_leaves_merge: nil) # rubocop:disable Metrics/AbcSize
+    def merge_node!(node, on_leaves_merge: nil, warn_key_prefix: nil) # rubocop:disable Metrics/AbcSize
       if key_to_node.key?(node.key)
         our = key_to_node[node.key]
         return if our == node
@@ -202,9 +203,9 @@ module I18n::Tasks::Data::Tree
         our.data.merge!(node.data) if node.data?
         if node.children?
           if our.children
-            our.children.merge!(node.children)
+            our.children.merge!(node.children, warn_key_prefix: warn_key_prefix)
           else
-            conditionally_warn_add_children_to_leaf(our, node.children)
+            conditionally_warn_add_children_to_leaf(our, node.children, warn_key_prefix)
             our.children = node.children
           end
         elsif on_leaves_merge
@@ -244,15 +245,16 @@ module I18n::Tasks::Data::Tree
       end
     end
 
-    def conditionally_warn_add_children_to_leaf(node, children)
+    def conditionally_warn_add_children_to_leaf(node, children, key_prefix = nil)
       return unless @warn_about_add_children_to_leaf
       return if plural_forms?(children)
 
-      warn_add_children_to_leaf(node)
+      warn_add_children_to_leaf(node, key_prefix)
     end
 
-    def warn_add_children_to_leaf(node)
-      ::I18n::Tasks::Logging.log_warn "'#{node.full_key}' was a leaf, now has children (value <- scope conflict)"
+    def warn_add_children_to_leaf(node, key_prefix = nil)
+      key = key_prefix ? "#{key_prefix}.#{node.full_key}" : node.full_key
+      ::I18n::Tasks::Logging.log_warn "'#{key}' was a leaf, now has children (value <- scope conflict)"
     end
 
     class << self

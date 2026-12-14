@@ -2,6 +2,7 @@
 
 require "i18n/tasks/data/file_system"
 require "i18n/tasks/data/locale_forest"
+require "i18n/tasks/data/locale_view"
 
 module I18n::Tasks
   module Data
@@ -28,6 +29,14 @@ module I18n::Tasks
       ::I18n::Tasks::Data::Tree::Siblings.new
     end
 
+    # @return [Data::LocaleView] the stored trees of every locale in the files read for `locales`, not copies,
+    #   including the locales that are not in `locales` (e.g. `en-GB` keys in `en.yml`).
+    def data_view(locales = self.locales)
+      LocaleView.new(locales) { |locale| data[locale] }
+    end
+
+    # @return [Siblings] a copy of the stored trees. `mv`, `cp` and `rm` change it and write it back;
+    #   read it through {#data_view} otherwise.
     def data_forest(locales = self.locales)
       locales.inject(empty_forest) do |tree, locale|
         tree.merge! data[locale]

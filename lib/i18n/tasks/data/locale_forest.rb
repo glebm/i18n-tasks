@@ -106,7 +106,8 @@ module I18n::Tasks
       # @return [self]
       def merge!(other)
         other.each do |locale, tree|
-          fetch_or_create(locale).merge!(self.class.check_key_tree!(tree))
+          # The keys in warnings start with the locale, as in a forest whose roots are the locales
+          fetch_or_create(locale).merge!(self.class.check_key_tree!(tree), warn_key_prefix: locale)
         end
         self
       end

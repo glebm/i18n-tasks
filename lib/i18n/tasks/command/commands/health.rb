@@ -12,7 +12,7 @@ module I18n::Tasks
           args: %i[locales out_format config]
 
         def health(opt = {})
-          forest = i18n.data_forest(opt[:locales])
+          forest = i18n.data_view(opt[:locales]).to_siblings
           stats = i18n.forest_stats(forest)
           fail CommandError, t("i18n_tasks.health.no_keys_detected") if stats[:key_count].zero?
 
