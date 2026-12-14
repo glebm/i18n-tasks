@@ -259,8 +259,9 @@ module I18n::Tasks
         # still merged in the order the patterns match them
         parsed = {}
         read_paths(locale, paths: paths).map do |path|
-          file = File.expand_path(path)
-          data = parsed.key?(file) ? Marshal.load(Marshal.dump(parsed[file])) : (parsed[file] = load_file(path) || {})
+          # By the real path: `a/link/../en.yml` is not `a/en.yml` when `link` is a symlink
+          file = File.realpath(path)
+          data = parsed.key?(file) ? copy_parsed(parsed[file]) { load_file(path) || {} } : (parsed[file] = load_file(path) || {})
           [path.freeze, data]
         end.tap do |files|
           files.each do |path, data|
@@ -277,6 +278,14 @@ module I18n::Tasks
             s.leaves { |x| x.data.update(path: path, locale: locale) }
           end
         end.reduce(Tree::Siblings[locale => {}], :merge!)
+      end
+
+      # A deep copy of a file's parsed data, or the block's result if it cannot be copied (e.g. data with a Proc,
+      # from a custom `load_file`).
+      def copy_parsed(data)
+        Marshal.load(Marshal.dump(data))
+      rescue TypeError
+        yield
       end
 
       # @return [Array<String>, nil] the top-level keys of a file's data if none of them is `locale`.

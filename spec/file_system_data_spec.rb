@@ -94,6 +94,29 @@ RSpec.describe "File system i18n" do
         end
       end
 
+      it "reads files that only look alike through a symlink as different files" do
+        TestCodebase.setup(
+          "config/other/real/x/keep.txt" => "",
+          "config/other/real/en.yml" => {"en" => {"real" => "R"}}.to_yaml,
+          "config/other/en.yml" => {"en" => {"top" => "T"}}.to_yaml
+        )
+        TestCodebase.in_test_app_dir do
+          File.symlink(File.expand_path("config/other/real/x"), "config/other/link")
+          data.config = {read: ["config/other/%{locale}.yml", "config/other/link/../%{locale}.yml"]}
+          expect(data.get("en").to_hash["en"].keys).to eq %w[top real]
+        end
+      end
+
+      it "reads a file again when its parsed data cannot be copied" do
+        data.config = {read: ["config/locales/a.%{locale}.yml", "config/locales/a.%{locale}.yml"]}
+        TestCodebase.in_test_app_dir do
+          expect(data).to receive(:load_file).twice.and_wrap_original do |original, path|
+            original.call(path).tap { |parsed| parsed["en"]["proc"] = proc {} }
+          end
+          expect(data.get("en")["en.key"].value).to eq("a")
+        end
+      end
+
       it "keeps the order of the keys of a file matched by several patterns" do
         TestCodebase.setup(
           "config/other/aa/en.yml" => {"en" => {"b" => "B"}}.to_yaml,
