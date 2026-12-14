@@ -13,6 +13,7 @@
 
 - `mv`, `cp` and `rm` are faster on large data, e.g. `rm 'decidim.admin.*'` on Decidim takes 16 s instead of 230 s. They no longer rewrite a file that holds only a locale key without a value (e.g. `am:`), which they used to rewrite with a `---` line.
 - `eq-base` and `check-consistent-interpolations` compare a key with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) with the same key in the base locale. They used to compare it with its parent or with the nested key, missing real findings and reporting unrelated keys.
+- A locale file matched by several `data.read` patterns (e.g. `config/locales/*.yml` and `config/locales/**/*.yml`) is parsed once instead of once per pattern. It is still merged where each pattern matches it, so values and key order are as before.
 - `missing` finds a key with a dot in a segment (`"a.b"`) in the other locales. It used to look for the nested key `a: {b: }` and report the key as missing in every locale.
 - `missing` reports a plural group with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) under its own key, and finds the plural forms of such a group in the other locales. It used to report the group under its parent or under another key, and its forms as missing.
 - `prune` removes a key with a blank segment or a dot in a segment that the base locale does not have, e.g. a `"a.b"` key when the base locale only has `a: {b: }`. It used to keep it, taking it for the nested key.

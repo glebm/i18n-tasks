@@ -84,6 +84,78 @@ RSpec.describe "File system i18n" do
         data.config = {read: ["config/locales/*.%{locale}.yml"]}
         TestCodebase.in_test_app_dir { expect(data.get("en")["en.key"].value).to eq("b") }
       end
+
+      it "parses a file matched by several patterns once, and merges it where each of them matches it" do
+        data.config = {read: ["config/locales/*.%{locale}.yml", "config/locales/b.%{locale}.yml",
+          "config/locales/a.%{locale}.yml"]}
+        TestCodebase.in_test_app_dir do
+          expect(data).to receive(:load_file).twice.and_call_original
+          expect(data.get("en")["en.key"].value).to eq("a")
+        end
+      end
+
+      it "reads a file again when copying its parsed data raises ArgumentError" do
+        uncopyable = Class.new { def marshal_dump = fail(ArgumentError, "cannot dump") }
+        data.config = {read: ["config/locales/a.%{locale}.yml", "config/locales/a.%{locale}.yml"]}
+        TestCodebase.in_test_app_dir do
+          expect(data).to receive(:load_file).twice.and_wrap_original do |original, path|
+            original.call(path).tap { |parsed| parsed["en"]["obj"] = uncopyable.new }
+          end
+          expect(data.get("en")["en.key"].value).to eq("a")
+        end
+      end
+
+      it "parses a .json link to a .yml file as JSON, as its own file" do
+        TestCodebase.setup("config/other/en.yml" => {"en" => {"yml" => "Y"}}.to_yaml)
+        TestCodebase.in_test_app_dir do
+          File.symlink(File.expand_path("config/other/en.yml"), "config/other/en2.json")
+          data.config = {read: ["config/other/%{locale}.yml", "config/other/%{locale}2.json"]}
+          expect { data.get("en") }.to raise_error(I18n::Tasks::CommandError, /json parse error/i)
+        end
+      end
+
+      it "reads paths that are not files, as a custom adapter's may be" do
+        data.config = {read: ["db/%{locale}"]}
+        allow(data).to receive(:read_paths).and_return(%w[db/en db/en])
+        expect(data).to receive(:load_file).once.with("db/en").and_return("en" => {"db" => "D"})
+        expect(data.get("en")["en.db"].value).to eq("D")
+      end
+
+      it "reads files that only look alike through a symlink as different files" do
+        TestCodebase.setup(
+          "config/other/real/x/keep.txt" => "",
+          "config/other/real/en.yml" => {"en" => {"real" => "R"}}.to_yaml,
+          "config/other/en.yml" => {"en" => {"top" => "T"}}.to_yaml
+        )
+        TestCodebase.in_test_app_dir do
+          File.symlink(File.expand_path("config/other/real/x"), "config/other/link")
+          data.config = {read: ["config/other/%{locale}.yml", "config/other/link/../%{locale}.yml"]}
+          # MRI opens `link/../en.yml` through the symlink; JRuby opens it as written, which is `config/other/en.yml`
+          through_link = File.read("config/other/link/../en.yml") != File.read("config/other/en.yml")
+          expect(data.get("en").to_hash["en"].keys).to eq(through_link ? %w[top real] : %w[top])
+        end
+      end
+
+      it "reads a file again when its parsed data cannot be copied" do
+        data.config = {read: ["config/locales/a.%{locale}.yml", "config/locales/a.%{locale}.yml"]}
+        TestCodebase.in_test_app_dir do
+          expect(data).to receive(:load_file).twice.and_wrap_original do |original, path|
+            original.call(path).tap { |parsed| parsed["en"]["proc"] = proc {} }
+          end
+          en = data.get("en")
+          expect(en["en.key"].value).to eq("a")
+          expect(en["en.proc"].value).to be_a(Proc)
+        end
+      end
+
+      it "keeps the order of the keys of a file matched by several patterns" do
+        TestCodebase.setup(
+          "config/other/aa/en.yml" => {"en" => {"b" => "B"}}.to_yaml,
+          "config/other/en.yml" => {"en" => {"a" => "A"}}.to_yaml
+        )
+        data.config = {read: ["config/other/*.yml", "config/other/**/*.yml"]}
+        TestCodebase.in_test_app_dir { expect(data.get("en").to_hash["en"].keys).to eq %w[a b] }
+      end
     end
   end
 
