@@ -85,12 +85,22 @@ RSpec.describe "File system i18n" do
         TestCodebase.in_test_app_dir { expect(data.get("en")["en.key"].value).to eq("b") }
       end
 
-      it "reads a file matched by several patterns once, where the last of them matches it" do
-        data.config = {read: ["config/locales/*.%{locale}.yml", "config/locales/a.%{locale}.yml"]}
+      it "parses a file matched by several patterns once, and merges it where each of them matches it" do
+        data.config = {read: ["config/locales/*.%{locale}.yml", "config/locales/b.%{locale}.yml",
+          "config/locales/a.%{locale}.yml"]}
         TestCodebase.in_test_app_dir do
           expect(data).to receive(:load_file).twice.and_call_original
           expect(data.get("en")["en.key"].value).to eq("a")
         end
+      end
+
+      it "keeps the order of the keys of a file matched by several patterns" do
+        TestCodebase.setup(
+          "config/other/aa/en.yml" => {"en" => {"b" => "B"}}.to_yaml,
+          "config/other/en.yml" => {"en" => {"a" => "A"}}.to_yaml
+        )
+        data.config = {read: ["config/other/*.yml", "config/other/**/*.yml"]}
+        TestCodebase.in_test_app_dir { expect(data.get("en").to_hash["en"].keys).to eq %w[a b] }
       end
     end
   end

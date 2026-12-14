@@ -249,16 +249,19 @@ module I18n::Tasks
       end
 
       def read_paths(locale, paths: config[:read])
-        # A file matched by several patterns is read once, where the last of them matches it, so that its values win as
-        # if it were read each time
-        Array(paths).flat_map { |path| Dir.glob format(path, locale: locale) }.reverse.uniq.reverse
+        Array(paths).flat_map { |path| Dir.glob format(path, locale: locale) }
       end
 
       def read_locale(locale, paths: config[:read])
         locale_paths = Set.new(read_paths(locale, paths: Array(paths).select { |path| path.include?("%{locale}") }))
         mismatched = {}
+        # A file matched by several patterns is parsed once, and copied for each further match, so that the files are
+        # still merged in the order the patterns match them
+        parsed = {}
         read_paths(locale, paths: paths).map do |path|
-          [path.freeze, load_file(path) || {}]
+          file = File.expand_path(path)
+          data = parsed.key?(file) ? Marshal.load(Marshal.dump(parsed[file])) : (parsed[file] = load_file(path) || {})
+          [path.freeze, data]
         end.tap do |files|
           files.each do |path, data|
             keys = other_locale_keys(locale, data) if locale_paths.include?(path)
