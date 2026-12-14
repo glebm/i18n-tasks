@@ -98,7 +98,10 @@ module I18n::Tasks
         slices.reject { |path, tree_slice| others[path] && normalized?(path, tree_slice.merge(others[path])) }.keys
       end
 
+      # @param forest [Tree::Siblings, LocaleForest] a forest whose roots are locales, or a {LocaleForest}, whose
+      #   locales with an empty tree are written empty. A {LocaleForest} is used up: its trees are written in place.
       def write(forest)
+        forest = forest.to_siblings!(keep_empty: true) if forest.is_a?(LocaleForest)
         # An adapter overriding `set` gets one locale, as before
         whole = method(:set).owner == FileSystemBase
         forest.each { |root| set(root.key, whole ? forest : root.to_siblings) }

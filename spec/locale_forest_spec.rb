@@ -124,6 +124,15 @@ RSpec.describe "LocaleForest" do
       expect(forest.to_siblings(keep_empty: true).map(&:key)).to eq %w[en de fr]
     end
 
+    it "#to_siblings! puts the key trees under the locale roots without copying them, using up the forest" do
+      save = forest["en"].get("common.save")
+      expect(save.full_key).to eq "common.save"
+      result = forest.to_siblings!
+      expect(result.get("en.common.save")).to equal save
+      expect(save.full_key).to eq "en.common.save"
+      expect(forest.locales).to be_empty
+    end
+
     it "round-trips" do
       expect(described_class.from_siblings(siblings).to_siblings.to_hash).to eq siblings.to_hash
     end
@@ -133,6 +142,58 @@ RSpec.describe "LocaleForest" do
       expect(detached.parent).to be_nil
       expect(detached.key_names(root: true)).to eq %w[common.save]
       expect(described_class.detach(nil)).to be_empty
+    end
+  end
+
+  describe "#mv_key!" do
+    let(:forest) do
+      described_class.new(
+        "en" => key_tree("a" => {"b" => "B", "c" => "C"}, "ref" => :"a.b", "only" => "x"),
+        "de" => key_tree("a" => {"c" => "DE C"}, "ref" => :"a.b"),
+        "fr" => key_tree("only" => "y")
+      )
+    end
+
+    def pattern(key_pattern)
+      Object.new.extend(I18n::Tasks::KeyPatternMatching).compile_key_pattern(key_pattern)
+    end
+
+    it "moves the keys in every locale and updates the references to them in every locale" do
+      results = forest.mv_key!(pattern("a.b"), "x.y")
+      expect(results).to eq("a.b" => "x.y")
+      expect(forest.to_hash).to eq(
+        "en" => {"a" => {"c" => "C"}, "ref" => :"x.y", "only" => "x", "x" => {"y" => "B"}},
+        "de" => {"a" => {"c" => "DE C"}, "ref" => :"x.y"},
+        "fr" => {"only" => "y"}
+      )
+    end
+
+    it "copies the keys with retain, keeping the old reference on the copy" do
+      forest.mv_key!(pattern("ref"), "ref2", retain: true)
+      expect(forest["en"].get("ref").value).to eq :"a.b"
+      expect(forest["en"].get("ref2").value).to eq :"a.b"
+    end
+
+    it "keeps an emptied locale, last, so that it is written empty" do
+      forest.mv_key!(pattern("only"), "")
+      expect(forest.locales).to eq %w[en de fr]
+      forest.mv_key!(pattern("{a,ref,only}"), "")
+      expect(forest.locales).to eq %w[fr en de]
+      expect(forest).to be_empty
+    end
+
+    it "moves an emptied locale last" do
+      forest.mv_key!(pattern("only"), "")
+      expect(forest.locales).to eq %w[en de fr]
+      expect(forest["fr"]).to be_empty
+      forest2 = described_class.new("fr" => key_tree("only" => "y"), "en" => key_tree("a" => "b"))
+      forest2.mv_key!(pattern("only"), "")
+      expect(forest2.locales).to eq %w[en fr]
+    end
+
+    it "drops a locale that the pattern itself matches, as Siblings#mv_key! drops its root" do
+      expect(forest.mv_key!(pattern("de"), "")).to eq("de" => nil)
+      expect(forest.locales).to eq %w[en fr]
     end
   end
 end

@@ -155,6 +155,16 @@ module I18n::Tasks::Data::Tree
       derive.append!(nodes)
     end
 
+    # Makes `new_parent` the parent of these siblings in place, without copying them, unlike `Node#children=` and
+    # `Siblings.new`. The keys memoized on the nodes are dropped, as their full keys change.
+    # Only for siblings that nothing else holds, e.g. a key tree that is about to be written.
+    # @return [self]
+    def adopt!(new_parent)
+      @parent = new_parent
+      each { |node| node.adopt!(new_parent) }
+      self
+    end
+
     # @param on_leaves_merge [Proc] invoked when a leaf is merged with another leaf
     # @param warn_key_prefix [String, nil] prepended to the keys in warnings, e.g. the locale of a key tree
     def merge!(nodes, on_leaves_merge: nil, warn_key_prefix: nil)

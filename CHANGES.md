@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- `mv`, `cp` and `rm` are faster on large data, e.g. `rm 'decidim.admin.*'` on Decidim takes 16 s instead of 230 s. They no longer rewrite a file that holds only a locale key without a value (e.g. `am:`), which they used to rewrite with a `---` line.
 - `eq-base` and `check-consistent-interpolations` compare a key with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) with the same key in the base locale. They used to compare it with its parent or with the nested key, missing real findings and reporting unrelated keys.
 - `unused` no longer reads the locale files again for each locale that is not configured but has keys in another locale's files (e.g. `en-GB` keys in `en.yml`). With `data.read` paths without `%{locale}`, it used to read every file once per such locale.
 - `unused` no longer lists a locale whose file has no keys (e.g. an `am-ET.yml` holding only `am:`) as an unused key named after the locale.
