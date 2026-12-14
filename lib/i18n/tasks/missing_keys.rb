@@ -97,17 +97,17 @@ module I18n::Tasks
         next if required_keys.empty?
 
         tree = empty_forest
-        plural_nodes locale_tree(locale) do |node|
+        # Reads the stored tree, not a copy, and copies only the reported groups
+        each_stored_plural_group(locale_tree_view(locale)) do |key, node|
           children = node.children
           present_keys = Set.new(children.map { |c| c.key.to_sym })
-          next if ignore_key?(node.full_key, :missing)
+          next if ignore_key?(key, :missing)
           next if present_keys.superset?(required_keys)
 
-          tree[node.full_key] = node.derive(
-            value: children.to_hash,
-            children: nil,
-            data: node.data.merge(type: :missing_plural, missing_keys: (required_keys - present_keys).to_a)
-          )
+          # `derive` copies the data, so the stored node's data is not created or changed
+          tree[key] = node.derive(value: children.to_hash, children: nil).tap do |copy|
+            copy.data.update(type: :missing_plural, missing_keys: (required_keys - present_keys).to_a)
+          end
         end
         forest.merge! locale => tree
       end
@@ -129,7 +129,8 @@ module I18n::Tasks
     # keys present in compared_to, but not in locale
     # @return [Siblings] a key tree (no locale root), its nodes' data pointing at `locale`.
     def missing_diff_keys(locale, compared_to = base_locale)
-      locale_tree(compared_to).select_keys(root: true) do |key, _node|
+      # Copies only the selected nodes of the stored tree, so their data can be changed below
+      select_stored_keys(locale_tree_view(compared_to)) do |key|
         locale_key_missing? locale, depluralize_key(key, compared_to)
       end.tap do |tree|
         tree.leaves do |node|
@@ -209,6 +210,44 @@ module I18n::Tasks
         elsif node.leaf? && !node.reference? && node.value == base_node.value &&
             !ignore_key?(node.full_key(root: false), :eq_base, locale)
           node.walk_to_root { |ancestor| matches << ancestor }
+        end
+      end
+    end
+
+    # Like `select_keys(root: false)` on a tree from {#locale_tree_view}, but builds each key while walking down
+    # instead of with `Node#full_key`, which would keep the key of every stored node in memory.
+    # @yieldparam key [String] the full key, without the locale
+    # @return [Siblings] a key tree with copies of the selected leaves and their ancestors
+    def select_stored_keys(tree, &)
+      matches = Set.new.compare_by_identity
+      collect_stored_keys(tree, nil, matches, &)
+      tree.select_nodes { |node| matches.include?(node) }
+    end
+
+    def collect_stored_keys(nodes, prefix, matches, &block)
+      nodes.each do |node|
+        key = prefix ? "#{prefix}.#{node.key}" : node.key
+        if node.children
+          collect_stored_keys(node.children, key, matches, &block)
+        elsif block.call(key)
+          node.walk_to_root { |ancestor| break unless matches.add?(ancestor) }
+        end
+      end
+    end
+
+    # Like {#plural_nodes}, for a tree from {#locale_tree_view}: yields each group of plural forms with its full key,
+    # built while walking down instead of with `Node#full_key`, which would keep it on the stored node.
+    # @yieldparam key [String] the full key, without the locale
+    # @yieldparam node [Data::Tree::Node] the stored node of the group
+    def each_stored_plural_group(nodes, prefix = nil, &)
+      nodes.each do |node|
+        next unless node.children?
+
+        key = prefix ? "#{prefix}.#{node.key}" : node.key
+        if plural_forms?(node.children)
+          yield key, node
+        else
+          each_stored_plural_group(node.children, key, &)
         end
       end
     end

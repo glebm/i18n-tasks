@@ -345,4 +345,23 @@ RSpec.describe "MissingKeys" do
       i18n.missing_used_forest(%w[en es])
     end
   end
+
+  describe "plural forms at the top level of a locale" do
+    let(:task) { I18n::Tasks::BaseTask.new }
+
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en ru]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"one" => "One", "other" => "Other"}}.to_yaml,
+        "config/locales/ru.yml" => {"ru" => {"one" => "Один"}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    # They are keys of the locale, not a plural group: the locale itself is not reported.
+    it "are not a plural group" do
+      expect(task.missing_locale_forest(types: %i[plural]).key_count).to eq 0
+    end
+  end
 end
