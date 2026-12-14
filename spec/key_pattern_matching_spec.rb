@@ -5,6 +5,13 @@ require "spec_helper"
 RSpec.describe "Key pattern" do
   include I18n::Tasks::KeyPatternMatching
 
+  describe "no patterns" do
+    it "match no key, not even a blank one" do
+      expect(compile_patterns_re([])).not_to match ""
+      expect(compile_patterns_re([])).not_to match "a"
+    end
+  end
+
   describe "matching" do
     describe "*" do
       it "as suffix" do

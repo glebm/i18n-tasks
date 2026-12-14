@@ -117,6 +117,9 @@ module I18n::Tasks
         forest.inject(Tree::Siblings.new) do |removed, root|
           locale = root.key
           locale_data = get(locale)
+          # nothing to remove, e.g. for a root that is not a locale (`en.` in the input)
+          next removed unless locale_data.key_to_node[locale]&.children?
+
           subtracted = locale_data.subtract_by_key(forest)
           # An emptied root stays, so that `set` empties it in a file holding several locales instead of keeping it as read
           subtracted.merge!(locale_data.to_h { |node| [node.key, {}] })
@@ -255,8 +258,13 @@ module I18n::Tasks
       def read_locale(locale, paths: config[:read])
         locale_paths = Set.new(read_paths(locale, paths: Array(paths).select { |path| path.include?("%{locale}") }))
         mismatched = {}
+        # A file matched by several patterns is parsed once, and copied for each further match, so that the files are
+        # still merged in the order the patterns match them
+        parsed = {}
         read_paths(locale, paths: paths).map do |path|
-          [path.freeze, load_file(path) || {}]
+          file = file_identity(path)
+          data = parsed.key?(file) ? copy_parsed(parsed[file]) { load_file(path) || {} } : (parsed[file] = load_file(path) || {})
+          [path.freeze, data]
         end.tap do |files|
           files.each do |path, data|
             keys = other_locale_keys(locale, data) if locale_paths.include?(path)
@@ -272,6 +280,30 @@ module I18n::Tasks
             s.leaves { |x| x.data.update(path: path, locale: locale) }
           end
         end.reduce(Tree::Siblings[locale => {}], :merge!)
+      end
+
+      # What tells files apart: `a/link/../en.yml` is not `a/en.yml` when `link` is a symlink, unless the platform
+      # opens the path as written (as JRuby does). The device and inode of the file the path opens, as `File.stat` and
+      # `File.open` resolve paths alike, with the format the path is parsed as: a `.json` link to a `.yml` file is
+      # parsed as JSON. The path itself where there is no file (a custom adapter's paths) or no inodes.
+      def file_identity(path)
+        format = begin
+          self.class.adapter_name_for_path(path)
+        rescue CommandError
+          nil
+        end
+        stat = File.stat(path)
+        stat.ino.zero? ? [format, path] : [format, stat.dev, stat.ino]
+      rescue SystemCallError
+        [format, path]
+      end
+
+      # A deep copy of a file's parsed data, or the block's result if it cannot be copied (e.g. data with a Proc,
+      # from a custom `load_file`).
+      def copy_parsed(data)
+        Marshal.load(Marshal.dump(data))
+      rescue TypeError, ArgumentError
+        yield
       end
 
       # @return [Array<String>, nil] the top-level keys of a file's data if none of them is `locale`.
