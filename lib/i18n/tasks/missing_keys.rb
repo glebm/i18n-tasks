@@ -31,7 +31,9 @@ module I18n::Tasks
       types ||= missing_keys_types
       base = base_locale || self.base_locale
       types.each_with_object(Data::LocaleForest.new) do |type, forest|
-        forest.merge! send(:"missing_#{type}_locale_forest", locales, base)
+        # A key missing as used (`q`) and keys under it missing from the base locale (`q.r`) are both reported: no
+        # warning that the leaf `q` gets children, as it is not in the data
+        forest.merge_quietly! send(:"missing_#{type}_locale_forest", locales, base)
       end
     end
 

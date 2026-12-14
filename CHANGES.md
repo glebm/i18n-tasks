@@ -11,6 +11,8 @@
 
 ### Fixed
 
+- `mv` and `cp` refuse an empty target key, or one that becomes empty once its `\1` groups are filled in, and change nothing. `mv a ''` used to remove the keys, and `mv a '\1'` crashed. Use `rm` to remove keys. [#852](https://github.com/glebm/i18n-tasks/pull/852)
+- `missing` and `health` no longer warn that a key "was a leaf, now has children" when a key is missing as used and keys under it are missing from the base locale. The warning was about the merged report, not the data. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 - Terminal tables print their rows as they go, instead of building the whole table as one string first. On large projects this string reached hundreds of megabytes: `unused` and `missing` are faster and use about half the memory, and the table is no longer written in one call, which could fail with `Errno::EINVAL`. The output is unchanged.
   - i18n-tasks now depends on `unicode-display_width` instead of `terminal-table`.
 - `mv`, `cp` and `rm` are faster on large data, e.g. `rm 'decidim.admin.*'` on Decidim takes 16 s instead of 230 s. They no longer rewrite a file that holds only a locale key without a value (e.g. `am:`), which they used to rewrite with a `---` line.
@@ -49,6 +51,10 @@
 - Prism: `human_attribute_name` and `model_name.human` follow single-table inheritance chains when resolving model translations, stopping before abstract and framework base classes. [#739](https://github.com/glebm/i18n-tasks/issues/739)
   - `unused` treats keys matched through these fallback candidates as used.
 - Fixes `to_hash` on a tree (and so the YAML/JSON written from it) returning stale content after a value or a nested key changed, or after a caller modified a hash it had returned: the result is no longer cached.
+
+### Performance
+
+- `rm` and `mv` are faster on large trees, e.g. `rm 'decidim.admin.*'` on Decidim takes 9.7 s instead of 15.8 s. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 
 ## v1.2.1
 
