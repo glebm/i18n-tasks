@@ -38,6 +38,7 @@
 - Prism: `human_attribute_name` and `model_name.human` follow single-table inheritance chains when resolving model translations, stopping before abstract and framework base classes. [#739](https://github.com/glebm/i18n-tasks/issues/739)
   - `unused` treats keys matched through these fallback candidates as used.
 - Fixes `to_hash` on a tree (and so the YAML/JSON written from it) returning stale content after a value or a nested key changed, or after a caller modified a hash it had returned: the result is no longer cached.
+- The isolating router keeps each file's keys in that file when one `data.read` pattern has `%{locale}` as a whole file name and another has it as a suffix, e.g. `config/locales/%{locale}.yml` and `config/locales/*.%{locale}.yml`. `normalize` used to move the keys of `devise.en.yml` into `en.yml`. In `data.read` patterns used by the isolating router, `*` no longer matches across `/`, and `%{locale}` no longer matches a `.`. [#607](https://github.com/glebm/i18n-tasks/issues/607)
 
 ## v1.2.1
 

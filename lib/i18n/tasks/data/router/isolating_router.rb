@@ -48,11 +48,19 @@ module I18n::Tasks
         end
       end
 
+      # A placeholder for `%{locale}` that passes through Glob unchanged.
+      LOCALE_PLACEHOLDER = "\u0000locale\u0000"
+      # A locale (e.g. `en`, `pt-BR`, `zh_Hant`) never spans a dot or a slash, so `%{locale}.yml`
+      # does not match `devise.en.yml` with `devise.en` as the locale.
+      LOCALE_RE = "([^/.]+)"
+
       def alternate_path_for(source_path, locale)
         source_path = source_path.dup
 
         config_read_patterns.each do |pattern|
-          regexp = Glob.new(format(pattern, locale: "(*)")).to_regexp
+          regexp = Regexp.new(
+            Glob.new(format(pattern, locale: LOCALE_PLACEHOLDER)).to_regexp_string.gsub(LOCALE_PLACEHOLDER, LOCALE_RE)
+          )
           next unless source_path.match?(regexp)
 
           source_path.match(regexp) do |match_data|
@@ -93,7 +101,7 @@ module I18n::Tasks
 
             case char
             when "**" then "(?:[^/]+/)*"
-            when "*" then ".*"
+            when "*" then "[^/]*"
             when "?" then "."
             when "." then '\.'
             when "{"
