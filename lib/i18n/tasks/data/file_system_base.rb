@@ -281,17 +281,25 @@ module I18n::Tasks
 
       # What tells files apart: `a/link/../en.yml` is not `a/en.yml` when `link` is a symlink, unless the platform
       # opens the path as written (as JRuby does). The device and inode of the file the path opens, as `File.stat` and
-      # `File.open` resolve paths alike; the real path where there are no inodes.
+      # `File.open` resolve paths alike, with the format the path is parsed as: a `.json` link to a `.yml` file is
+      # parsed as JSON. The path itself where there is no file (a custom adapter's paths) or no inodes.
       def file_identity(path)
+        format = begin
+          self.class.adapter_name_for_path(path)
+        rescue CommandError
+          nil
+        end
         stat = File.stat(path)
-        stat.ino.zero? ? File.realpath(path) : [stat.dev, stat.ino]
+        stat.ino.zero? ? [format, path] : [format, stat.dev, stat.ino]
+      rescue SystemCallError
+        [format, path]
       end
 
       # A deep copy of a file's parsed data, or the block's result if it cannot be copied (e.g. data with a Proc,
       # from a custom `load_file`).
       def copy_parsed(data)
         Marshal.load(Marshal.dump(data))
-      rescue TypeError
+      rescue TypeError, ArgumentError
         yield
       end
 
