@@ -203,7 +203,9 @@ module I18n::Tasks
         page({base_locale: task.base_locale}, :items, rows, args) do |locale, key, node|
           item = missing_item(task, locale, key, node)
           if %w[diff eq_base].include?(item[:type])
-            occurrences = (used ||= used_occurrences(task))[key]
+            used ||= used_occurrences(task)
+            # A plural form is used through its group, as in `t "apples", count: n` for `apples.one`
+            occurrences = used[key] || (used[key.sub(/\.[^.]+\z/, "")] if plural_form?(task, key))
             item[:usages] = usages(occurrences) if occurrences
           end
           item
@@ -350,7 +352,7 @@ module I18n::Tasks
 
       # @return [String, nil] why the value does not fit the base value's shape, nil if it does
       def invalid_shape(value, base_value)
-        return "the value must not be an empty array" if value == []
+        return "the value must not be an empty array" if value == [] && base_value != []
         return "the base value is an array: write an array of strings" if base_value.is_a?(Array) && !value.is_a?(Array)
 
         "the base value is a string: write a string" if base_value.is_a?(String) && !value.is_a?(String)
@@ -377,8 +379,9 @@ module I18n::Tasks
         value.nil? || value.is_a?(String) || value.is_a?(Hash) || string_array?(value)
       end
 
+      # An array of strings, which may hold nil entries like Rails' `abbr_month_names: [~, Jan, ...]`
       def string_array?(value)
-        value.is_a?(Array) && value.all?(String)
+        value.is_a?(Array) && value.all? { |entry| entry.nil? || entry.is_a?(String) } && (value.empty? || value.any?(String))
       end
 
       # Whether a missing key's value can be translated: not a reference, and text if it has a value
@@ -414,11 +417,13 @@ module I18n::Tasks
       end
 
       def interpolation_error(task, locale, key, value)
-        return if locale == task.base_locale || plural_form?(task, key)
-        return if task.ignore_key?(key, :inconsistent_interpolations)
+        return if plural_form?(task, key) || task.ignore_key?(key, :inconsistent_interpolations)
 
         base_value = text_value(task.t(key, task.base_locale))
         if base_value
+          # The base locale's own value is what the others are checked against
+          return if locale == task.base_locale
+
           # Arrays are compared by the variables of all their strings together
           expected = variables(task, *Array(base_value))
         elsif (default = used_default(task, key))
@@ -471,8 +476,9 @@ module I18n::Tasks
         group.any? && task.plural_forms?(task.node(group.join("."), task.base_locale)&.children)
       end
 
+      # A key of the base locale that only other locales have. One the code uses is kept: it is a `used` key too.
       def base_diff_item?(task, locale, node)
-        locale == task.base_locale && node.data[:type] == :missing_diff
+        locale == task.base_locale && node.data[:type] == :missing_diff && node.data[:occurrences].blank?
       end
 
       # A string or array of strings, else nil
@@ -504,7 +510,7 @@ module I18n::Tasks
       end
 
       def variables(task, *values)
-        values.reduce(Set.new) { |vars, value| vars | task.interpolation_variables(value) }.to_a.sort
+        values.compact.reduce(Set.new) { |vars, value| vars | task.interpolation_variables(value) }.to_a.sort
       end
 
       def locales_arg(task, args)

@@ -158,6 +158,9 @@ module I18n::Tasks
 
       def write(message)
         @output.write("#{JSON.generate(message)}\n")
+      rescue JSON::GeneratorError => e
+        # E.g. an id such as 1e400, parsed as Infinity, cannot be written back: answer without it
+        @output.write("#{JSON.generate(error_response(nil, INVALID_REQUEST, "Invalid request: #{e.message}"))}\n")
       end
     end
   end

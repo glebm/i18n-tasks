@@ -128,7 +128,8 @@ RSpec.describe "MCP server" do
          "source_value" => "Hello, %{name}!", "interpolations" => ["%{name}"],
          "usages" => [{"path" => "app/views/index.html.erb", "line_num" => 1, "line" => '<%= t "greeting", name: "x" %>'}]},
         {"locale" => "es", "key" => "apples.one", "type" => "diff", "source_locale" => "en",
-         "source_value" => "%{count} apple", "interpolations" => ["%{count}"]}
+         "source_value" => "%{count} apple", "interpolations" => ["%{count}"],
+         "usages" => [{"path" => "app/views/index.html.erb", "line_num" => 3, "line" => '<%= t "apples", count: 2 %>'}]}
       )
       used = items.find { |item| item["key"] == "welcome" }
       expect(used).to include("type" => "used", "default" => "Welcome %{user}", "interpolations" => ["%{user}"])
@@ -197,6 +198,26 @@ RSpec.describe "MCP server" do
       expect(call_tool("list_missing_translations")["items"].map { |i| [i["locale"], i["key"]] }).not_to include(%w[en old_only])
       expect(call_tool("project_info")["missing"]["en"]).to eq(call_tool("list_missing_translations", "locales" => ["en"])["total"] - 1)
       expect(call_tool("list_missing_translations", "locales" => ["en"])["items"].map { |i| i["key"] }).to include("old_only")
+    end
+
+    it "lists a used key the base locale lacks even when another locale has it" do
+      TestCodebase.setup("config/locales/es.yml" => {"es" => {"farewell" => "Adiós", "welcome" => "Bienvenido %{user}"}}.to_yaml)
+      expect(call_tool("list_missing_translations")["items"].map { |i| [i["locale"], i["key"]] }).to include(%w[en welcome])
+      expect(call_tool("project_info")["missing"]["en"]).to eq(call_tool("list_missing_translations", "locales" => ["en"])["total"])
+    end
+
+    it "gives plural forms the usages of their group" do
+      item = call_tool("list_missing_translations", "locales" => ["es"], "pattern" => "apples.one")["items"].first
+      expect(item["usages"].map { |usage| usage["line"] }).to eq(['<%= t "apples", count: 2 %>'])
+    end
+
+    it "lists and writes arrays with nil entries, like Rails' month names" do
+      TestCodebase.setup("config/locales/en.yml" => {"en" => {"months" => [nil, "Jan", "Feb"]}}.to_yaml)
+      item = call_tool("list_missing_translations", "locales" => ["es"], "pattern" => "months")["items"].first
+      expect(item).to include("key" => "months", "source_value" => [nil, "Jan", "Feb"])
+      result = call_tool("write_translations", "locale" => "es", "translations" => {"months" => [nil, "ene", "feb"]})
+      expect(result["written"]).to eq(1)
+      expect(locale_file("es")["months"]).to eq([nil, "ene", "feb"])
     end
 
     it "returns an error for unknown locales and types" do
@@ -291,6 +312,12 @@ RSpec.describe "MCP server" do
       expect(result["rejected"]).to eq([{"key" => "welcome", "reason" => "the interpolation variables differ from the `default:` in the code",
                                          "expected" => ["%{user}"], "actual" => [], "default" => "Welcome %{user}"}])
       expect(call_tool("write_translations", "locale" => "es", "translations" => {"welcome" => "Hola %{user}"})["written"]).to eq(1)
+    end
+
+    it "checks the base locale against the default: when it has no value" do
+      result = call_tool("write_translations", "locale" => "en", "translations" => {"welcome" => "Welcome %{username}"})
+      expect(result["rejected"].map { |r| [r["key"], r["expected"], r["actual"]] }).to eq([["welcome", ["%{user}"], ["%{username}"]]])
+      expect(call_tool("write_translations", "locale" => "en", "translations" => {"greeting" => "Hi %{other}"})["written"]).to eq(1)
     end
 
     it "rejects values whose shape differs from the base value" do
@@ -403,6 +430,13 @@ RSpec.describe "MCP server" do
                               "params" => {"name" => "project_info", "arguments" => {}}})[:result]
       expect(result[:isError]).to be(true)
       expect(result[:content][0][:text]).to eq("SyntaxError: config/i18n-tasks.yml: bad")
+    end
+
+    it "answers a request whose id cannot be written back, and keeps running" do
+      output = StringIO.new
+      input = StringIO.new("{\"jsonrpc\":\"2.0\",\"id\":1e400,\"method\":\"ping\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n")
+      I18n::Tasks::MCP::Server.new(task_factory: -> { I18n::Tasks::BaseTask.new }, input: input, output: output).run
+      expect(output.string.lines.map { |line| JSON.parse(line)["id"] }).to eq([nil, 2])
     end
   end
 
