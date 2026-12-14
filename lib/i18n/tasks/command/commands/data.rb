@@ -80,7 +80,7 @@ module I18n::Tasks
           args: %i[locales out_format]
 
         def data(opt = {})
-          print_forest i18n.data_forest(opt[:locales]), opt
+          print_forest i18n.data_view(opt[:locales]).to_siblings, opt
         end
 
         cmd :data_merge,
