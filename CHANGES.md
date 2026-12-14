@@ -9,6 +9,12 @@
 - Every command warns about locale files whose top-level key is not the locale they were read for, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for that locale, which used to happen silently.
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
 
+### Changed
+
+- These `BaseTask` methods, which nothing in i18n-tasks calls any more, warn once when called and will be removed in the next major release. [DEPRECATIONS.md](DEPRECATIONS.md) lists them:
+  - `missing_used_forest` and `missing_plural_forest`: use `missing_used_locale_forest` and `missing_plural_locale_forest`, with `to_siblings` for a forest whose roots are the locales.
+  - `missing_diff_tree`, `missing_used_tree` and `equal_values_tree`: use `missing_diff_keys`, `missing_used_keys` and `equal_values_keys`, which return the key tree without the locale root.
+
 ### Fixed
 
 - `mv`, `cp` and `rm` are faster on large data, e.g. `rm 'decidim.admin.*'` on Decidim takes 16 s instead of 230 s. They no longer rewrite a file that holds only a locale key without a value (e.g. `am:`), which they used to rewrite with a `---` line.

@@ -4,10 +4,19 @@ module I18n::Tasks::Logging
   module_function
 
   MUTEX = Mutex.new
+  DEPRECATED_METHODS_WARNED = Set.new
   PROGRAM_NAME = File.basename($PROGRAM_NAME)
 
   def warn_deprecated(message)
     log_stderr Rainbow("#{program_name}: [DEPRECATED] #{message}").yellow.bright
+  end
+
+  # Warns that `method_name` is deprecated, once per process.
+  def warn_deprecated_method(method_name, replacement)
+    first = MUTEX.synchronize { DEPRECATED_METHODS_WARNED.add?(method_name) }
+    return unless first
+
+    warn_deprecated "#{method_name} is deprecated and will be removed in a later release. Use #{replacement} instead."
   end
 
   def log_verbose(message = nil)

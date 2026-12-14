@@ -56,13 +56,17 @@ module I18n::Tasks
       missing_diff_locale_forest(locales, base).to_siblings
     end
 
+    # @deprecated Use {#missing_used_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
     # @return [Siblings] Adapter for {#missing_used_locale_forest}.
     def missing_used_forest(locales, base = base_locale)
+      warn_deprecated_method "missing_used_forest", "missing_used_locale_forest(locales).to_siblings"
       missing_used_locale_forest(locales, base).to_siblings
     end
 
+    # @deprecated Use {#missing_plural_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
     # @return [Siblings] Adapter for {#missing_plural_locale_forest}.
     def missing_plural_forest(locales, base = base_locale)
+      warn_deprecated_method "missing_plural_forest", "missing_plural_locale_forest(locales).to_siblings"
       missing_plural_locale_forest(locales, base).to_siblings
     end
 
@@ -121,8 +125,10 @@ module I18n::Tasks
     end
 
     # keys present in compared_to, but not in locale
+    # @deprecated Use {#missing_diff_keys}, which returns the key tree without the locale root.
     # @return [Siblings] a forest with a `locale` root. Adapter for {#missing_diff_keys}.
     def missing_diff_tree(locale, compared_to = base_locale)
+      warn_deprecated_method "missing_diff_tree", "missing_diff_keys(locale)"
       Data::LocaleForest.new(locale => missing_diff_keys(locale, compared_to)).to_siblings
     end
 
@@ -146,8 +152,10 @@ module I18n::Tasks
 
     # keys used in the code missing translations in locale
     # @param used [Siblings] the forest from {#used_tree}, with the `used` root.
+    # @deprecated Use {#missing_used_keys}, which returns the key tree without the locale root.
     # @return [Siblings] a forest with a `locale` root. Adapter for {#missing_used_keys}.
     def missing_used_tree(locale, used: nil)
+      warn_deprecated_method "missing_used_tree", "missing_used_keys(locale)"
       used = used ? Data::LocaleForest.detach(used.get("used")&.children) : used_key_tree
       Data::LocaleForest.new(locale => missing_used_keys(locale, used)).to_siblings
     end
@@ -182,8 +190,10 @@ module I18n::Tasks
       Data::LocaleForest.detach(used_tree(strict: true).get("used")&.children)
     end
 
+    # @deprecated Use {#equal_values_keys}, which returns the key tree without the locale root.
     # @return [Siblings] a forest with a `locale` root. Adapter for {#equal_values_keys}.
     def equal_values_tree(locale, compare_to = base_locale)
+      warn_deprecated_method "equal_values_tree", "equal_values_keys(locale, locale_tree_view(base_locale))"
       Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to))).to_siblings
     end
 

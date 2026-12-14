@@ -42,7 +42,7 @@ module I18n::Tasks
             build_tree('es' => {'hello' => 'Hola'})
 
           #{Rainbow("Traversal").yellow}
-            tree = missing_diff_tree('es')
+            tree = missing_diff_keys('es')
             tree.nodes { |node| }
             tree.nodes.to_a
             tree.leaves { |node| }

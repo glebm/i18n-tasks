@@ -1,0 +1,46 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+
+RSpec.describe "Deprecated methods" do
+  include CaptureStd
+
+  let(:task) { I18n::Tasks::BaseTask.new }
+
+  around do |ex|
+    TestCodebase.setup(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"same" => "OK", "only_en" => "Only"}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"same" => "OK"}}.to_yaml,
+      "app/views/index.html.slim" => "= t 'used.missing'"
+    )
+    I18n::Tasks::Logging::DEPRECATED_METHODS_WARNED.clear
+    TestCodebase.in_test_app_dir { ex.call }
+    TestCodebase.teardown
+  end
+
+  {
+    "missing_used_forest" => [->(t) { t.missing_used_forest(%w[de]) },
+      ->(t) { t.missing_used_locale_forest(%w[de]).to_siblings }],
+    "missing_plural_forest" => [->(t) { t.missing_plural_forest(%w[de]) },
+      ->(t) { t.missing_plural_locale_forest(%w[de]).to_siblings }],
+    "missing_diff_tree" => [->(t) { t.missing_diff_tree("de") },
+      ->(t) { I18n::Tasks::Data::LocaleForest.new("de" => t.missing_diff_keys("de")).to_siblings }],
+    "missing_used_tree" => [->(t) { t.missing_used_tree("de") },
+      ->(t) { I18n::Tasks::Data::LocaleForest.new("de" => t.missing_used_keys("de")).to_siblings }],
+    "equal_values_tree" => [->(t) { t.equal_values_tree("de") },
+      ->(t) { I18n::Tasks::Data::LocaleForest.new("de" => t.equal_values_keys("de", t.locale_tree_view("en"))).to_siblings }]
+  }.each do |name, (deprecated, replacement)|
+    it "#{name} warns once, naming its replacement, and returns what the replacement gives" do
+      result = nil
+      err = capture_stderr do
+        result = deprecated.call(task)
+        deprecated.call(task)
+      end
+      expect(err.scan("[DEPRECATED] #{name} is deprecated").size).to eq 1
+      expect(err).to include("Use ")
+      expect(result.to_hash).to eq replacement.call(task).to_hash
+      expect(result.to_hash).to be_present unless name == "missing_plural_forest"
+    end
+  end
+end

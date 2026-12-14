@@ -1,0 +1,22 @@
+# Deprecations
+
+Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove these in the next major release.
+
+| Deprecated | Use instead | Warned in | Since | Remove in |
+| --- | --- | --- | --- | --- |
+| `relative_roots` at the top level of the config | `search.relative_roots` | `lib/i18n/tasks/configuration.rb` | v0.6.0 | next major |
+| `search.exclude_method_name_paths` | `search.relative_exclude_method_name_paths` | `lib/i18n/tasks/configuration.rb` | v1.0.10 | next major |
+| `search.scanner` | `search.scanners`, an array of `[ScannerClass, options]` | `lib/i18n/tasks/used_keys.rb` | v0.9.0 | next major |
+| `search.ignore_lines` | the `ignore_lines` option of the pattern scanner | `lib/i18n/tasks/used_keys.rb` | v0.9.0 | next major |
+| `search.include` | `search.only` | `lib/i18n/tasks/used_keys.rb` | v0.9.0 | next major |
+| `translation.api_key` for Google Translate | `translation.google_translate_api_key` | `lib/i18n/tasks/translators/google_translator.rb` | v0.9.22 | next major |
+| A DeepL target language without a variant, e.g. `en` or `pt` | a specific variant, e.g. `en-US` or `pt-BR`, or `translation.deepl_locale_aliases` | `lib/i18n/tasks/translators/deepl_translator.rb` | v1.0.13 | next major |
+| `RubyAstScanner` | `RubyScanner` | `lib/i18n/tasks/scanners/ruby_scanner.rb` | v1.1.0 | next major |
+| `PrismScanner` | `RubyScanner` with `prism: "rails"` or `prism: "ruby"` | `lib/i18n/tasks/scanners/ruby_scanner.rb` | v1.1.0 | next major |
+| `BaseTask#missing_used_forest` | `missing_used_locale_forest(locales).to_siblings` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
+| `BaseTask#missing_plural_forest` | `missing_plural_locale_forest(locales).to_siblings` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
+| `BaseTask#missing_diff_tree` | `missing_diff_keys(locale)`, without the locale root | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
+| `BaseTask#missing_used_tree` | `missing_used_keys(locale)`, without the locale root | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
+| `BaseTask#equal_values_tree` | `equal_values_keys(locale, locale_tree_view(base_locale))`, without the locale root | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
+
+When you add a `warn_deprecated` or `warn_deprecated_method` call, add a row here; `spec/deprecations_doc_spec.rb` checks that each call has one. When releasing, replace "Unreleased" with the version. When releasing a major version, remove what is listed here and its rows.
