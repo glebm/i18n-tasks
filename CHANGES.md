@@ -14,6 +14,8 @@
 - `eq-base` and `check-consistent-interpolations` compare a key with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) with the same key in the base locale. They used to compare it with its parent or with the nested key, missing real findings and reporting unrelated keys.
 - `missing` finds a key with a dot in a segment (`"a.b"`) in the other locales. It used to look for the nested key `a: {b: }` and report the key as missing in every locale.
 - `missing` reports a plural group with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) under its own key, and finds the plural forms of such a group in the other locales. It used to report the group under its parent or under another key, and its forms as missing.
+- `prune` removes a key with a blank segment or a dot in a segment that the base locale does not have, e.g. a `"a.b"` key when the base locale only has `a: {b: }`. It used to keep it, taking it for the nested key.
+- `remove-unused`, and `data-remove` with YAML or JSON input, remove a key with a blank segment (`nested.`) only, not its parent. A blank top-level key used to take the whole locale with it.
 - `missing` no longer crashes with an `ArgumentError` on a blank top-level key (`en: {"": x}`).
 - A blank top-level key is no longer ignored by every check when no `ignore` patterns are configured.
 - `unused` finds the plural forms of a group with a blank segment or a dot in a segment in the configured locales too, e.g. a `"a.b": {one:, other:}` used through a dynamic key `t("a.#{x}")` with `search.strict: false`.
