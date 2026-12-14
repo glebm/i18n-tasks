@@ -205,7 +205,8 @@ module I18n::Tasks
 
         if node.children?
           collect_equal_values(locale, base_node.children, node.children, matches) if base_node.children?
-        elsif !node.reference? && node.value == base_node.value &&
+        # an empty mapping (`section: {}`) has no children but is not a value
+        elsif node.leaf? && !node.reference? && node.value == base_node.value &&
             !ignore_key?(node.full_key(root: false), :eq_base, locale)
           node.walk_to_root { |ancestor| matches << ancestor }
         end

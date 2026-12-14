@@ -35,4 +35,24 @@ RSpec.describe "Commands with blank and dotted key segments" do
     expect(YAML.load(run_cmd("eq-base", "-fyaml")))
       .to eq("de" => {"blank" => {"safe" => "OK %{name}"}, "same" => {"" => "Same"}})
   end
+
+  describe "with empty mappings" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"section" => {"title" => "Hello %{name}"}, "empty" => {}}}.to_yaml,
+        "config/locales/de.yml" => {"de" => {"section" => {}, "empty" => {}}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "eq-base does not report them as equal values" do
+      expect(YAML.load(run_cmd("eq-base", "-fyaml"))).to eq({})
+    end
+
+    it "check-consistent-interpolations does not report them" do
+      expect(YAML.load(run_cmd("check-consistent-interpolations", "-fyaml"))).to eq({})
+    end
+  end
 end
