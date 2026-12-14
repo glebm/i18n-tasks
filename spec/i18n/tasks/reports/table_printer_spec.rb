@@ -6,18 +6,14 @@ require "terminal-table"
 require "i18n/tasks/reports/table_printer"
 
 RSpec.describe I18n::Tasks::Reports::TablePrinter do
-  def print_table(headings, rows, **options)
+  def print_table(headings, rows)
     io = StringIO.new
-    described_class.new(headings:, rows:, **options).print(io)
+    described_class.new(headings:, rows:).print(io)
     io.string
   end
 
   def terminal_table(headings, rows)
     "#{Terminal::Table.new(headings:, rows:)}\n"
-  end
-
-  def strip_ansi(text)
-    text.gsub(described_class::ANSI_ESCAPE, "")
   end
 
   let(:headings) { [Rainbow("Locale").cyan.bright, Rainbow("Key").cyan.bright, "Value"] }
@@ -44,32 +40,16 @@ RSpec.describe I18n::Tasks::Reports::TablePrinter do
     Rainbow.enabled = false
   end
 
-  it "cuts lines of the last column that are wider than the cap" do
-    out = print_table(%w[Locale Key Value], [["en", "long", "x" * 30], ["en", "multi", "short\n#{"y" * 30}"]],
-      max_last_column_width: 10)
-    expect(out).to eq(<<~TABLE)
-      +--------+-------+------------+
-      | Locale | Key   | Value      |
-      +--------+-------+------------+
-      | en     | long  | xxxxxxxxx… |
-      | en     | multi | short      |
-      |        |       | yyyyyyyyy… |
-      +--------+-------+------------+
-    TABLE
+  it "prints the same text as terminal-table with a long value" do
+    long_rows = rows + [["en", "long", "x" * 300]]
+    expect(print_table(headings, long_rows)).to eq(terminal_table(headings, long_rows))
   end
 
-  it "counts wide characters and keeps colors when cutting" do
-    Rainbow.enabled = true
-    out = print_table(%w[Key Value], [["k", Rainbow("日本語のテキスト").yellow]], max_last_column_width: 8)
-    value_line = out.lines[3]
-    expect(strip_ansi(value_line)).to eq("| k   | 日本語…  |\n")
-    expect(value_line).to end_with("…\e[0m  |\n")
-  ensure
-    Rainbow.enabled = false
-  end
-
-  it "does not cut the other columns" do
-    out = print_table(%w[Key Value], [["k" * 20, "v"]], max_last_column_width: 5)
-    expect(out.lines[3]).to eq("| #{"k" * 20} | v     |\n")
+  it "writes a large table in chunks" do
+    many_rows = Array.new(5_000) { |i| ["en", "key.#{i}", "value #{i}"] }
+    io = StringIO.new
+    expect(io).to receive(:write).at_least(:twice).and_call_original
+    described_class.new(headings: %w[Locale Key Value], rows: many_rows).print(io)
+    expect(io.string).to eq(terminal_table(%w[Locale Key Value], many_rows))
   end
 end
