@@ -36,8 +36,7 @@ module I18n::Tasks::Data::Tree
     # @param to_pattern [Regexp]
     # @param root [Boolean]
     # @return {old key => new key}
-    # @param keep_emptied_roots [Boolean] keep a root emptied by the move, so that writing the forest empties that locale
-    def mv_key!(from_pattern, to_pattern, root: false, retain: false, keep_emptied_roots: false) # rubocop:disable Metrics/AbcSize,Metrics/MethodLength
+    def mv_key!(from_pattern, to_pattern, root: false, retain: false) # rubocop:disable Metrics/AbcSize,Metrics/MethodLength
       moved_forest = Siblings.new
       moved_nodes = []
       old_key_to_new_key = {}
@@ -70,11 +69,7 @@ module I18n::Tasks::Data::Tree
           node.value = new_target.to_sym
         end
       end
-      unless retain
-        roots = keep_emptied_roots ? to_a - moved_nodes : []
-        remove_nodes_and_emptied_ancestors!(moved_nodes)
-        merge!(roots.to_h { |node| [node.key, {}] })
-      end
+      remove_nodes_and_emptied_ancestors!(moved_nodes) unless retain
       merge! moved_forest
       old_key_to_new_key
     end
@@ -155,11 +150,22 @@ module I18n::Tasks::Data::Tree
       derive.append!(nodes)
     end
 
+    # Makes `new_parent` the parent of these siblings in place, without copying them, unlike `Node#children=` and
+    # `Siblings.new`. The keys memoized on the nodes are dropped, as their full keys change.
+    # Only for siblings that nothing else holds, e.g. a key tree that is about to be written.
+    # @return [self]
+    def adopt!(new_parent)
+      @parent = new_parent
+      each { |node| node.adopt!(new_parent) }
+      self
+    end
+
     # @param on_leaves_merge [Proc] invoked when a leaf is merged with another leaf
-    def merge!(nodes, on_leaves_merge: nil)
+    # @param warn_key_prefix [String, nil] prepended to the keys in warnings, e.g. the locale of a key tree
+    def merge!(nodes, on_leaves_merge: nil, warn_key_prefix: nil)
       nodes = Siblings.from_nested_hash(nodes) if nodes.is_a?(Hash)
       nodes.each do |node|
-        merge_node! node, on_leaves_merge: on_leaves_merge
+        merge_node! node, on_leaves_merge: on_leaves_merge, warn_key_prefix: warn_key_prefix
       end
       self
     end
@@ -176,12 +182,16 @@ module I18n::Tasks::Data::Tree
       remove_nodes_and_emptied_ancestors!(find_nodes(keys))
     end
 
+    # Removes the nodes at the paths of the leaves of `other`, matched segment by segment, so that a blank segment
+    # (`en.""`) or a dot in a segment (`"a.b"`) is not taken for its parent or a nested key. A leaf whose path is not
+    # found and has no blank segment is looked up by its full key, so that flat dotted keys in `data-remove` input,
+    # e.g. `{"en" => {"common.save" => 1}}`, still remove `common: {save: }`.
     def subtract_by_key(other)
-      subtract_keys other.key_names(root: true)
+      remove_nodes_and_emptied_ancestors(find_nodes_at_paths_of_leaves(other))
     end
 
     def subtract_by_key!(other)
-      subtract_keys! other.key_names(root: true)
+      remove_nodes_and_emptied_ancestors!(find_nodes_at_paths_of_leaves(other))
     end
 
     def set_root_key!(new_key, data = nil)
@@ -193,7 +203,7 @@ module I18n::Tasks::Data::Tree
     end
 
     # @param on_leaves_merge [Proc] invoked when a leaf is merged with another leaf
-    def merge_node!(node, on_leaves_merge: nil) # rubocop:disable Metrics/AbcSize
+    def merge_node!(node, on_leaves_merge: nil, warn_key_prefix: nil) # rubocop:disable Metrics/AbcSize
       if key_to_node.key?(node.key)
         our = key_to_node[node.key]
         return if our == node
@@ -202,9 +212,9 @@ module I18n::Tasks::Data::Tree
         our.data.merge!(node.data) if node.data?
         if node.children?
           if our.children
-            our.children.merge!(node.children)
+            our.children.merge!(node.children, warn_key_prefix: warn_key_prefix)
           else
-            conditionally_warn_add_children_to_leaf(our, node.children)
+            conditionally_warn_add_children_to_leaf(our, node.children, warn_key_prefix)
             our.children = node.children
           end
         elsif on_leaves_merge
@@ -229,6 +239,28 @@ module I18n::Tasks::Data::Tree
 
     private
 
+    def find_nodes_at_paths_of_leaves(other)
+      set = Set.new
+      other.leaves do |leaf|
+        parts = leaf.walk_to_root.map(&:key).reverse
+        node = dig(*parts) || node_at_full_key(parts)
+        set << node if node
+      end
+      set
+    end
+
+    # The node at the full key of `parts` split on its dots, nil if a segment would be blank or lost in the split:
+    # `get("en.nested.")` is `en.nested`, and `get("en.")` is the whole `en` root.
+    def node_at_full_key(parts)
+      return if parts.any? { |part| part.nil? || part.empty? }
+
+      full_key = parts.join(".")
+      split = split_key(full_key)
+      return if split.any?(&:empty?) || split.join(".") != full_key
+
+      get(full_key)
+    end
+
     def find_nodes(keys)
       keys.each_with_object(Set.new) do |key, set|
         node = get(key)
@@ -244,15 +276,16 @@ module I18n::Tasks::Data::Tree
       end
     end
 
-    def conditionally_warn_add_children_to_leaf(node, children)
+    def conditionally_warn_add_children_to_leaf(node, children, key_prefix = nil)
       return unless @warn_about_add_children_to_leaf
       return if plural_forms?(children)
 
-      warn_add_children_to_leaf(node)
+      warn_add_children_to_leaf(node, key_prefix)
     end
 
-    def warn_add_children_to_leaf(node)
-      ::I18n::Tasks::Logging.log_warn "'#{node.full_key}' was a leaf, now has children (value <- scope conflict)"
+    def warn_add_children_to_leaf(node, key_prefix = nil)
+      key = key_prefix ? "#{key_prefix}.#{node.full_key}" : node.full_key
+      ::I18n::Tasks::Logging.log_warn "'#{key}' was a leaf, now has children (value <- scope conflict)"
     end
 
     class << self

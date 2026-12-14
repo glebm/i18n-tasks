@@ -59,11 +59,28 @@ module I18n::Tasks
       end
 
       # @option root include root in full key
+      # Yields the same keys as `node.full_key(root: root)` for each leaf, but builds them while walking down, so that
+      # it memoizes no key on the nodes.
       def keys(root: false, &visitor)
         return to_enum(:keys, root: root) unless visitor
 
-        leaves { |node| visitor.yield(node.full_key(root: root), node) }
+        each { |node| Traversal.each_leaf_key(node, Traversal.full_key(node, root), root, &visitor) }
         self
+      end
+
+      # `node.full_key(root: root)`, without memoizing it on the node and its ancestors.
+      def self.full_key(node, root)
+        (node.parent? && (root || node.parent.parent?)) ? "#{full_key(node.parent, root)}.#{node.key}" : node.key.to_s.dup
+      end
+
+      def self.each_leaf_key(node, key, root, &visitor)
+        if node.leaf?
+          visitor.yield(key, node)
+        elsif node.children?
+          node.children.each do |child|
+            each_leaf_key(child, (root || node.parent?) ? "#{key}.#{child.key}" : child.key.to_s.dup, root, &visitor)
+          end
+        end
       end
 
       def key_names(root: false)
@@ -81,7 +98,8 @@ module I18n::Tasks
       end
 
       def root_key_value_data(sort = false)
-        result = keys(root: false).map { |key, node| [node.root.key, key, node.value, node.data] }
+        # `node.data` would create an empty hash on every node without data
+        result = keys(root: false).map { |key, node| [node.root.key, key, node.value, node.data? ? node.data : {}] }
         result.sort! { |a, b| (a[0] == b[0]) ? a[1] <=> b[1] : a[0] <=> b[0] } if sort
         result
       end

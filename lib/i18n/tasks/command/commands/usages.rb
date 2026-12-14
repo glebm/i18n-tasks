@@ -43,7 +43,8 @@ module I18n::Tasks
           args: %i[locales out_format strict keep_order confirm pattern]
 
         def remove_unused(opt = {}) # rubocop:disable Metrics/AbcSize
-          unused_keys = i18n.unused_keys(**opt.slice(:locales, :strict))
+          # Copies of the unused keys, put under locale roots in place
+          unused_keys = i18n.unused_locale_forest(**opt.slice(:locales, :strict)).to_siblings!
 
           if opt[:pattern]
             pattern_re = i18n.compile_key_pattern(opt[:pattern])
