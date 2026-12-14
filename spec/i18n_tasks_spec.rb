@@ -264,6 +264,17 @@ RSpec.describe "i18n-tasks" do
       end
     end
 
+    it "removes only the unused keys that match --pattern, matched without the locale" do
+      in_test_app_dir do
+        ENV["CONFIRM"] = "1"
+        run_cmd "remove-unused", "-p", "hash.pattern.*"
+        t = i18n_task
+        expect(t.key_value?("hash.pattern.a", :en)).to be false
+        expect(t.key_value?("hash.pattern.a", :es)).to be false
+        expect(t.key_value?("hash.pattern2.a", :en)).to be true
+      end
+    end
+
     it "sorts the keys" do
       in_test_app_dir do
         ENV["CONFIRM"] = "1"
@@ -436,6 +447,16 @@ RSpec.describe "i18n-tasks" do
         expect(YAML.load_file("config/locales/en.yml")["en"]["present_in_es_but_not_en"]["a"]).to(
           eq "TRME en.present_in_es_but_not_en.a"
         )
+      end
+    end
+  end
+
+  describe "add_missing --pattern" do
+    it "adds only the keys that match the pattern, without the locale" do
+      run_cmd "add-missing", "-v", "TRME %{key}", "-p", "missing_in_es.*"
+      in_test_app_dir do
+        expect(YAML.load_file("config/locales/es.yml")["es"]["missing_in_es"]["a"]).to eq "TRME es.missing_in_es.a"
+        expect(YAML.load_file("config/locales/en.yml")["en"]["present_in_es_but_not_en"]).to be_nil
       end
     end
   end
