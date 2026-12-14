@@ -31,7 +31,7 @@ module I18n::Tasks
           forest = i18n.missing_locale_forest(**opt.slice(:locales, :base_locale, :types))
           if opt[:pattern]
             pattern_re = i18n.compile_key_pattern(opt[:pattern])
-            forest.select_keys! { |_locale, key, _node| key =~ pattern_re }
+            forest.select_keys! { |_locale, path, _node| path.to_s =~ pattern_re }
           end
           print_forest forest, opt, :missing_keys
           :exit1 unless forest.empty?

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "set"
+require "i18n/tasks/key_path"
 
 module I18n::Tasks
   module Data::Tree
@@ -81,6 +82,53 @@ module I18n::Tasks
             each_leaf_key(child, (root || node.parent?) ? "#{key}.#{child.key}" : child.key.to_s.dup, root, &visitor)
           end
         end
+      end
+
+      # Every leaf with its {KeyPath}: `prefix` followed by the keys of the leaf's ancestors in this tree and its own.
+      # Unlike {#keys}, a blank segment (`nested.""`) or a dot in a segment (`"a.b"`) is kept as it is, so the path
+      # finds the same node in another tree with `Siblings#dig(*path)`.
+      # The paths are built while walking down, one for each node, and are not kept on the nodes.
+      # @param prefix [KeyPath] e.g. empty for a key tree, or `KeyPath["en"]` for the children of an `en` root.
+      # @yieldparam path [KeyPath]
+      # @yieldparam node [Node] the leaf
+      def key_paths(prefix: ::I18n::Tasks::KeyPath::EMPTY, &visitor)
+        return to_enum(:key_paths, prefix: prefix) unless visitor
+
+        each { |node| Traversal.each_leaf_path(node, prefix.child(node.key), &visitor) }
+        self
+      end
+
+      def self.each_leaf_path(node, path, &visitor)
+        if node.leaf?
+          visitor.yield(path, node)
+        elsif node.children?
+          node.children.each { |child| each_leaf_path(child, path.child(child.key), &visitor) }
+        end
+      end
+
+      # Like {#select_keys}, with the keys as in {#key_paths}.
+      # @return [Siblings] a new tree with copies of the leaves for which the block returns true, and their ancestors.
+      def select_key_paths(prefix: ::I18n::Tasks::KeyPath::EMPTY, &block)
+        matches = nodes_by_key_path_filter(prefix, &block)
+        select_nodes { |node| matches.include?(node) }
+      end
+
+      # Like {#select_keys!}, with the keys as in {#key_paths}.
+      # @return [self]
+      def select_key_paths!(prefix: ::I18n::Tasks::KeyPath::EMPTY, &block)
+        matches = nodes_by_key_path_filter(prefix, &block)
+        select_nodes! { |node| matches.include?(node) }
+      end
+
+      # @return [Set<Node>] the leaves for which the block returns true, and their ancestors.
+      def nodes_by_key_path_filter(prefix, &block)
+        matches = Set.new.compare_by_identity
+        key_paths(prefix: prefix) do |path, node|
+          next unless block.yield(path, node)
+
+          node.walk_to_root { |ancestor| break unless matches.add?(ancestor) }
+        end
+        matches
       end
 
       def key_names(root: false)

@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "set"
 require "i18n/tasks/data/tree/siblings"
 require "i18n/tasks/data/locale_forest"
 
@@ -10,7 +9,7 @@ module I18n::Tasks
     #
     # Unlike {LocaleForest}, whose key trees have no parent, the nodes here keep their locale root as an ancestor.
     # Their `full_key` includes the locale, and calling it memoizes a key on every stored node, so this class builds
-    # the keys while walking down instead. Methods that return a {LocaleForest} copy only the nodes they select.
+    # the key paths while walking down instead. Methods that return a {LocaleForest} copy only the nodes they select.
     #
     # The nodes it yields or returns may be the stored nodes: callers must not modify them.
     class LocaleView
@@ -57,13 +56,13 @@ module I18n::Tasks
 
       # Every leaf key, with its locale. A key held by several stored roots of a locale is yielded once for each.
       # @yieldparam locale [String]
-      # @yieldparam key [String] the full key, without the locale
+      # @yieldparam path [KeyPath] the key, without the locale, as in {LocaleForest#keys}
       # @yieldparam node [Tree::Node] the stored node
       def keys(&block)
         return to_enum(:keys) unless block
 
         stored_roots.each do |root|
-          each_leaf_key(root.children, nil) { |key, node| yield root.key, key, node } if root.children
+          root.children&.key_paths { |path, node| yield root.key, path, node }
         end
         self
       end
@@ -76,29 +75,10 @@ module I18n::Tasks
         stored_roots.each_with_object(LocaleForest.new) do |root, forest|
           next unless root.children
 
-          matches = Set.new.compare_by_identity
-          each_leaf_key(root.children, nil) do |key, node|
-            next unless yield root.key, key, node
+          selected = root.children.select_key_paths { |path, node| yield root.key, path, node }
+          next if selected.empty?
 
-            node.walk_to_root { |ancestor| break unless matches.add?(ancestor) }
-          end
-          next if matches.empty?
-
-          selected = root.children.select_nodes(parent: nil) { |node| matches.include?(node) }
           forest.locale?(root.key) ? forest.merge!(root.key => selected) : forest[root.key] = selected
-        end
-      end
-
-      private
-
-      def each_leaf_key(nodes, prefix, &block)
-        nodes.each do |node|
-          key = prefix ? "#{prefix}.#{node.key}" : node.key
-          if node.children
-            each_leaf_key(node.children, key, &block)
-          else
-            yield key, node
-          end
         end
       end
     end
