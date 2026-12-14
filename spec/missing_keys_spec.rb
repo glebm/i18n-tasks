@@ -320,12 +320,12 @@ RSpec.describe "MissingKeys" do
     end
 
     it "leaves out the locales missing from the locales setting" do
-      missing = in_task(%w[en fr]) { |task| task.missing_diff_forest(task.locales).to_hash }
+      missing = in_task(%w[en fr]) { |task| task.missing_diff_locale_forest(task.locales).to_siblings.to_hash }
       expect(missing).to eq("fr" => {"bye" => "Bye", "apples" => {"one" => "Apple"}})
     end
 
     it "compares each locale with its own keys only" do
-      missing = in_task(%w[en fr de]) { |task| task.missing_diff_forest(%w[fr]).to_hash }
+      missing = in_task(%w[en fr de]) { |task| task.missing_diff_locale_forest(%w[fr]).to_siblings.to_hash }
       expect(missing).to eq("fr" => {"bye" => "Bye", "apples" => {"one" => "Apple"}})
     end
 

@@ -11,7 +11,7 @@ RSpec.describe "Deprecated methods" do
     TestCodebase.setup(
       "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
       "config/locales/en.yml" => {"en" => {"same" => "OK", "only_en" => "Only"}}.to_yaml,
-      "config/locales/de.yml" => {"de" => {"same" => "OK"}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"same" => "OK", "only_de" => "Nur"}}.to_yaml,
       "app/views/index.html.slim" => "= t 'used.missing'"
     )
     I18n::Tasks::Logging::DEPRECATED_METHODS_WARNED.clear
@@ -20,6 +20,10 @@ RSpec.describe "Deprecated methods" do
   end
 
   {
+    "missing_diff_forest" => [->(t) { t.missing_diff_forest(%w[en de]) },
+      ->(t) { t.missing_diff_locale_forest(%w[en de]).to_siblings }],
+    "prunable_keys" => [->(t) { t.prunable_keys(base_locale: "en", locales: %w[de]) },
+      ->(t) { t.prunable_locale_forest(base_locale: "en", locales: %w[de]).to_siblings }],
     "missing_used_forest" => [->(t) { t.missing_used_forest(%w[de]) },
       ->(t) { t.missing_used_locale_forest(%w[de]).to_siblings }],
     "missing_plural_forest" => [->(t) { t.missing_plural_forest(%w[de]) },

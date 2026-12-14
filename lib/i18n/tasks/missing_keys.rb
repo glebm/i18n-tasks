@@ -51,8 +51,10 @@ module I18n::Tasks
       end
     end
 
+    # @deprecated Use {#missing_diff_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
     # @return [Siblings] Adapter for {#missing_diff_locale_forest}.
     def missing_diff_forest(locales, base = base_locale)
+      warn_deprecated_method "missing_diff_forest", "missing_diff_locale_forest(locales, base).to_siblings"
       missing_diff_locale_forest(locales, base).to_siblings
     end
 
