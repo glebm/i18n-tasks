@@ -19,6 +19,7 @@
 - `data-remove` no longer removes a key's parent for an input key that ends in a dot (`{"en": {"common.": 1}}` removed all of `common`, and a top-level `en.` removed the whole `en.yml`), and no longer crashes on a null key (`en: {~: x}`).
 - `missing` no longer crashes with an `ArgumentError` on a blank top-level key (`en: {"": x}`).
 - A blank top-level key is no longer ignored by every check when no `ignore` patterns are configured.
+- `unused` compares the keys used in the source with the locale's keys segment by segment. `t("a.b")` no longer counts a key with a dot in a segment (`"a.b": x`) as used, since I18n looks it up as `a: {b: }` and never finds it. `t("nested")` now counts a blank key under it (`nested: {"": x}`) as used, as it does the other keys under `nested`.
 - `unused` finds the plural forms of a group with a blank segment or a dot in a segment in the configured locales too, e.g. a `"a.b": {one:, other:}` used through a dynamic key `t("a.#{x}")` with `search.strict: false`.
 - `unused` no longer reads the locale files again for each locale that is not configured but has keys in another locale's files (e.g. `en-GB` keys in `en.yml`). With `data.read` paths without `%{locale}`, it used to read every file once per such locale.
 - `unused` no longer lists a locale whose file has no keys (e.g. an `am-ET.yml` holding only `am:`) as an unused key named after the locale.
