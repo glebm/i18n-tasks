@@ -249,7 +249,9 @@ module I18n::Tasks
       end
 
       def read_paths(locale, paths: config[:read])
-        Array(paths).flat_map { |path| Dir.glob format(path, locale: locale) }
+        # A file matched by several patterns is read once, where the last of them matches it, so that its values win as
+        # if it were read each time
+        Array(paths).flat_map { |path| Dir.glob format(path, locale: locale) }.reverse.uniq.reverse
       end
 
       def read_locale(locale, paths: config[:read])

@@ -84,6 +84,14 @@ RSpec.describe "File system i18n" do
         data.config = {read: ["config/locales/*.%{locale}.yml"]}
         TestCodebase.in_test_app_dir { expect(data.get("en")["en.key"].value).to eq("b") }
       end
+
+      it "reads a file matched by several patterns once, where the last of them matches it" do
+        data.config = {read: ["config/locales/*.%{locale}.yml", "config/locales/a.%{locale}.yml"]}
+        TestCodebase.in_test_app_dir do
+          expect(data).to receive(:load_file).twice.and_call_original
+          expect(data.get("en")["en.key"].value).to eq("a")
+        end
+      end
     end
   end
 

@@ -12,6 +12,7 @@
 ### Fixed
 
 - `eq-base` and `check-consistent-interpolations` compare a key with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) with the same key in the base locale. They used to compare it with its parent or with the nested key, missing real findings and reporting unrelated keys.
+- A locale file matched by several `data.read` patterns (e.g. `config/locales/*.yml` and `config/locales/**/*.yml`) is read once, where the last of them matches it, instead of once per pattern. Its values win as before.
 - `unused` no longer reads the locale files again for each locale that is not configured but has keys in another locale's files (e.g. `en-GB` keys in `en.yml`). With `data.read` paths without `%{locale}`, it used to read every file once per such locale.
 - `unused` no longer lists a locale whose file has no keys (e.g. an `am-ET.yml` holding only `am:`) as an unused key named after the locale.
 - `eq-base` compares each locale with the base locale only. With several locales in one file, such as an `all.yml`, it compared every locale in the file and reported keys of the base locale itself.
