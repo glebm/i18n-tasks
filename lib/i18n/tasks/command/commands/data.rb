@@ -40,6 +40,8 @@ module I18n::Tasks
 
           from_pattern = opt[:arguments].shift
           to_pattern = opt[:arguments].shift
+          fail CommandError, "TO_KEY_PATTERN must not be empty. To remove keys, use rm." if to_pattern.empty?
+
           forest = i18n.locale_forest_copy
           results = forest.mv_key!(compile_key_pattern(from_pattern), to_pattern)
           # Locale roots, as custom data adapters expect them; an emptied locale is written empty
@@ -55,6 +57,8 @@ module I18n::Tasks
 
           from_pattern = opt[:arguments].shift
           to_pattern = opt[:arguments].shift
+          fail CommandError, "TO_KEY_PATTERN must not be empty." if to_pattern.empty?
+
           forest = i18n.locale_forest_copy
           results = forest.mv_key!(compile_key_pattern(from_pattern), to_pattern, retain: true)
           # Locale roots, as custom data adapters expect them; an emptied locale is written empty

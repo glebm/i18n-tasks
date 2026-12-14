@@ -11,8 +11,13 @@
 
 ### Fixed
 
+- `mv` and `cp` refuse an empty target key, or one that becomes empty once its `\1` groups are filled in, and change nothing. `mv a ''` used to remove the keys, and `mv a '\1'` crashed. Use `rm` to remove keys. [#852](https://github.com/glebm/i18n-tasks/pull/852)
+- `missing` and `health` no longer warn that a key "was a leaf, now has children" when a key is missing as used and keys under it are missing from the base locale. The warning was about the merged report, not the data. [#852](https://github.com/glebm/i18n-tasks/pull/852)
+- Terminal tables print their rows as they go, instead of building the whole table as one string first. On large projects this string reached hundreds of megabytes: `unused` and `missing` are faster and use about half the memory, and the table is no longer written in one call, which could fail with `Errno::EINVAL`. The output is unchanged.
+  - i18n-tasks now depends on `unicode-display_width` instead of `terminal-table`.
 - `mv`, `cp` and `rm` are faster on large data, e.g. `rm 'decidim.admin.*'` on Decidim takes 16 s instead of 230 s. They no longer rewrite a file that holds only a locale key without a value (e.g. `am:`), which they used to rewrite with a `---` line.
 - `eq-base` and `check-consistent-interpolations` compare a key with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) with the same key in the base locale. They used to compare it with its parent or with the nested key, missing real findings and reporting unrelated keys.
+- A locale file matched by several `data.read` patterns (e.g. `config/locales/*.yml` and `config/locales/**/*.yml`) is parsed once instead of once per pattern. It is still merged where each pattern matches it, so values and key order are as before.
 - `missing` finds a key with a dot in a segment (`"a.b"`) in the other locales. It used to look for the nested key `a: {b: }` and report the key as missing in every locale.
 - `missing` reports a plural group with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) under its own key, and finds the plural forms of such a group in the other locales. It used to report the group under its parent or under another key, and its forms as missing.
 - `prune` removes a key with a blank segment or a dot in a segment that the base locale does not have, e.g. a `"a.b"` key when the base locale only has `a: {b: }`. It used to keep it, taking it for the nested key.
@@ -48,6 +53,10 @@
 - Prism: `human_attribute_name` and `model_name.human` follow single-table inheritance chains when resolving model translations, stopping before abstract and framework base classes. [#739](https://github.com/glebm/i18n-tasks/issues/739)
   - `unused` treats keys matched through these fallback candidates as used.
 - Fixes `to_hash` on a tree (and so the YAML/JSON written from it) returning stale content after a value or a nested key changed, or after a caller modified a hash it had returned: the result is no longer cached.
+
+### Performance
+
+- `rm` and `mv` are faster on large trees, e.g. `rm 'decidim.admin.*'` on Decidim takes 9.7 s instead of 15.8 s. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 
 ## v1.2.1
 
