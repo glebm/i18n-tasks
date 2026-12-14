@@ -70,6 +70,22 @@ RSpec.describe "Missing commands" do
       run_cmd "translate-missing"
     end
 
+    it "gives the backend a forest whose roots are the locales, and writes what it returns" do
+      received = nil
+      backend = Object.new
+      backend.define_singleton_method(:translate_forest) do |forest, from|
+        received = [from, forest.map(&:key), forest.key_names(root: true)]
+        forest.set_each_value!("T %{key}")
+      end
+      allow(I18n::Tasks::Translators::GoogleTranslator).to receive(:new).and_return(backend)
+
+      run_cmd "translate-missing", "-f", "es", "-p", "a"
+
+      expect(received).to eq ["es", %w[en fr], %w[en.a fr.a]]
+      expect(YAML.load_file("config/locales/en.yml")).to eq("en" => {"a" => "T en.a"})
+      expect(YAML.load_file("config/locales/fr.yml")).to eq("fr" => {"a" => "T fr.a"})
+    end
+
     it "errors when invalid backend is specified" do
       invalid = "awesome-translate"
 
