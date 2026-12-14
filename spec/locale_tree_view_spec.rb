@@ -25,11 +25,13 @@ RSpec.describe "Commands reading the stored locale trees" do
     TestCodebase.teardown
   end
 
-  # Every node of the stored trees, with its value, data and children.
+  # Every node of the stored trees, with its value, data and children. Reads the instance variables, so that taking
+  # the snapshot creates no data hash and memoizes no key.
   def snapshot
     %w[en de].to_h do |locale|
       [locale, task.data[locale].nodes.map do |node|
-        [node.object_id, node.full_key(root: true), node.value.dup, node.data.dup, node.children&.map(&:object_id)]
+        [node.object_id, node.walk_to_root.map(&:key).reverse, node.value.dup,
+          node.instance_variable_get(:@data).dup, node.children&.map(&:object_id)]
       end]
     end
   end
@@ -54,5 +56,11 @@ RSpec.describe "Commands reading the stored locale trees" do
     expect(results.map { |result| (result.try(:to_siblings) || result).leaves.count }).to all(be_positive)
     results.each { |result| change_everything!(result) }
     expect(snapshot).to eq(before)
+  end
+
+  it "missing keeps no keys on the stored nodes" do
+    expect(task.missing_locale_forest(types: %i[diff plural]).key_count).to be_positive
+    memoized = %w[en de].flat_map { |locale| task.data[locale].nodes.select { |node| node.instance_variable_get(:@full_key) } }
+    expect(memoized.map { |node| node.walk_to_root.map(&:key).reverse.join(".") }).to be_empty
   end
 end

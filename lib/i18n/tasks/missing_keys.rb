@@ -97,22 +97,17 @@ module I18n::Tasks
         next if required_keys.empty?
 
         tree = empty_forest
-        # the stored tree, not a copy: only the reported nodes are copied, with `derive`
-        plural_nodes locale_tree_view(locale) do |node|
-          # skip the locale root itself
-          next unless node.parent?
-
+        # Reads the stored tree, not a copy, and copies only the reported groups
+        each_stored_plural_group(locale_tree_view(locale)) do |key, node|
           children = node.children
           present_keys = Set.new(children.map { |c| c.key.to_sym })
-          key = node.full_key(root: false)
           next if ignore_key?(key, :missing)
           next if present_keys.superset?(required_keys)
 
-          tree[key] = node.derive(
-            value: children.to_hash,
-            children: nil,
-            data: node.data.merge(type: :missing_plural, missing_keys: (required_keys - present_keys).to_a)
-          )
+          # `derive` copies the data, so the stored node's data is not created or changed
+          tree[key] = node.derive(value: children.to_hash, children: nil).tap do |copy|
+            copy.data.update(type: :missing_plural, missing_keys: (required_keys - present_keys).to_a)
+          end
         end
         forest.merge! locale => tree
       end
@@ -236,6 +231,23 @@ module I18n::Tasks
           collect_stored_keys(node.children, key, matches, &block)
         elsif block.call(key)
           node.walk_to_root { |ancestor| break unless matches.add?(ancestor) }
+        end
+      end
+    end
+
+    # Like {#plural_nodes}, for a tree from {#locale_tree_view}: yields each group of plural forms with its full key,
+    # built while walking down instead of with `Node#full_key`, which would keep it on the stored node.
+    # @yieldparam key [String] the full key, without the locale
+    # @yieldparam node [Data::Tree::Node] the stored node of the group
+    def each_stored_plural_group(nodes, prefix = nil, &)
+      nodes.each do |node|
+        next unless node.children?
+
+        key = prefix ? "#{prefix}.#{node.key}" : node.key
+        if plural_forms?(node.children)
+          yield key, node
+        else
+          each_stored_plural_group(node.children, key, &)
         end
       end
     end
