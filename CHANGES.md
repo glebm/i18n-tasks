@@ -12,6 +12,11 @@
 ### Fixed
 
 - `eq-base` and `check-consistent-interpolations` compare a key with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) with the same key in the base locale. They used to compare it with its parent or with the nested key, missing real findings and reporting unrelated keys.
+- `missing` finds a key with a dot in a segment (`"a.b"`) in the other locales. It used to look for the nested key `a: {b: }` and report the key as missing in every locale.
+- `missing` reports a plural group with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) under its own key, and finds the plural forms of such a group in the other locales. It used to report the group under its parent or under another key, and its forms as missing.
+- `missing` no longer crashes with an `ArgumentError` on a blank top-level key (`en: {"": x}`).
+- A blank top-level key is no longer ignored by every check when no `ignore` patterns are configured.
+- `unused` finds the plural forms of a group with a blank segment or a dot in a segment in the configured locales too, e.g. a `"a.b": {one:, other:}` used through a dynamic key `t("a.#{x}")` with `search.strict: false`.
 - `unused` no longer reads the locale files again for each locale that is not configured but has keys in another locale's files (e.g. `en-GB` keys in `en.yml`). With `data.read` paths without `%{locale}`, it used to read every file once per such locale.
 - `unused` no longer lists a locale whose file has no keys (e.g. an `am-ET.yml` holding only `am:`) as an unused key named after the locale.
 - `eq-base` compares each locale with the base locale only. With several locales in one file, such as an `all.yml`, it compared every locale in the file and reported keys of the base locale itself.

@@ -5,6 +5,7 @@ require "spec_helper"
 # Keys whose segments are blank or contain a dot are found as themselves, not as their parent or as nested keys.
 RSpec.describe "Commands with blank and dotted key segments" do
   delegate :run_cmd, to: :TestCodebase
+  let(:task) { I18n::Tasks::BaseTask.new }
 
   around do |ex|
     TestCodebase.setup(
@@ -34,6 +35,72 @@ RSpec.describe "Commands with blank and dotted key segments" do
   it "eq-base reports exactly the keys with the same value" do
     expect(YAML.load(run_cmd("eq-base", "-fyaml")))
       .to eq("de" => {"blank" => {"safe" => "OK %{name}"}, "same" => {"" => "Same"}})
+  end
+
+  it "missing reports no keys" do
+    expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq({})
+  end
+
+  describe "a dotted key without a nested key of the same name" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"a.b" => "dotted", "a" => {"c" => "nested"}}}.to_yaml,
+        "config/locales/de.yml" => {"de" => {"a.b" => "punktiert", "a" => {"c" => "verschachtelt"}}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "missing finds it in the other locale" do
+      expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq({})
+    end
+  end
+
+  describe "a blank top-level key" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"" => "Blank", "title" => "Title"}}.to_yaml,
+        "config/locales/de.yml" => {"de" => {"title" => "Titel"}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "missing reports it without raising" do
+      expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq("de" => {"" => "Blank"})
+    end
+
+    it "eq-base does not ignore it" do
+      File.write("config/locales/de.yml", {"de" => {"" => "Blank", "title" => "Titel"}}.to_yaml)
+      expect(YAML.load(run_cmd("eq-base", "-fyaml"))).to eq("de" => {"" => "Blank"})
+    end
+  end
+
+  describe "plural groups under blank and dotted keys" do
+    around do |ex|
+      plural = {"one" => "%{count} thing", "other" => "%{count} things"}
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"" => plural, "nested" => {"" => plural}, "a.b" => plural}}.to_yaml,
+        "config/locales/de.yml" => {"de" => {
+          "" => {"one" => "eins"}, "nested" => {"" => {"one" => "eins"}}, "a.b" => {"one" => "eins"}
+        }}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "missing reports each group under its own key" do
+      expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq(
+        "de" => {"" => {"one" => "eins"}, "nested" => {"" => {"one" => "eins"}}, "a.b" => {"one" => "eins"}}
+      )
+    end
+
+    it "missing finds the plural forms the group has" do
+      expect(task.missing_keys(types: %w[diff]).key_names(root: true)).to be_empty
+    end
   end
 
   describe "with empty mappings" do
