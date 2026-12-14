@@ -189,10 +189,28 @@ module I18n::Tasks
     # @param base_tree [Siblings] the tree to compare with, e.g. `locale_tree_view(base_locale)`.
     # @return [Siblings] a key tree of the keys of `locale` whose value is the same as in `base_tree`.
     def equal_values_keys(locale, base_tree)
-      locale_tree_view(locale).select_keys(root: false) do |key, node|
-        other_node = base_tree[key]
-        other_node && !node.reference? && node.value == other_node.value && !ignore_key?(key, :eq_base, locale)
-      end.tap { |tree| tree.leaves { |node| node.data[:type] = :eq_base } }
+      matches = Set.new.compare_by_identity
+      collect_equal_values(locale, base_tree, locale_tree_view(locale), matches)
+      locale_tree_view(locale).select_nodes { |node| matches.include?(node) }
+        .tap { |tree| tree.leaves { |node| node.data[:type] = :eq_base } }
+    end
+
+    # Walks the base tree and the locale's tree side by side, child by child, so that a key with a blank segment
+    # (`nested.`) or a dot in a segment (`"a.b"`) is compared with itself, not with its parent or a nested key.
+    # Adds the nodes of `nodes` whose value is the same as in the base and their ancestors to `matches`.
+    def collect_equal_values(locale, base_nodes, nodes, matches)
+      nodes.each do |node|
+        base_node = base_nodes.key_to_node[node.key]
+        next unless base_node
+
+        if node.children?
+          collect_equal_values(locale, base_node.children, node.children, matches) if base_node.children?
+        # an empty mapping (`section: {}`) has no children but is not a value
+        elsif node.leaf? && !node.reference? && node.value == base_node.value &&
+            !ignore_key?(node.full_key(root: false), :eq_base, locale)
+          node.walk_to_root { |ancestor| matches << ancestor }
+        end
+      end
     end
 
     def locale_key_missing?(locale, key)

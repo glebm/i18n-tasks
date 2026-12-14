@@ -17,44 +17,50 @@ module I18n::Tasks
 
     # @return [Data::LocaleForest] per locale other than the base locale, the keys whose interpolation variables
     #   differ from those of the base locale.
-    def inconsistent_interpolations_locale_forest(locales: nil, base_locale: nil) # rubocop:disable Metrics/AbcSize
+    def inconsistent_interpolations_locale_forest(locales: nil, base_locale: nil)
       locales ||= self.locales
       base_locale ||= self.base_locale
       base_tree = locale_tree_view(base_locale)
-      trees = (locales - [base_locale]).to_h { |locale| [locale, locale_tree_view(locale)] }
-      result = Data::LocaleForest.new
-      plural_keys = Set.new
-      plural_nodes(base_tree) do |base_node|
-        # skip the locale root itself
-        next unless base_node.parent?
+      (locales - [base_locale]).each_with_object(Data::LocaleForest.new) do |locale, result|
+        tree = locale_tree_view(locale)
+        matches = Set.new.compare_by_identity
+        collect_inconsistent_interpolations(locale, base_tree, tree, matches)
+        result[locale] = tree.select_nodes { |node| matches.include?(node) } unless matches.empty?
+      end
+    end
 
-        group_key = base_node.full_key(root: false)
-        base_node.children.each { |form| plural_keys << "#{group_key}.#{form.key}" }
-        next if ignore_key?(group_key, :inconsistent_interpolations)
+    # Walks the base tree and the locale's tree side by side, child by child, so that a key with a blank segment
+    # (`nested.`) or a dot in a segment (`"a.b"`) is compared with itself, not with its parent or a nested key.
+    # Adds the inconsistent nodes of `nodes` and their ancestors to `matches`.
+    def collect_inconsistent_interpolations(locale, base_nodes, nodes, matches)
+      base_nodes.each do |base_node|
+        node = nodes.key_to_node[base_node.key]
+        next unless node
 
-        trees.each do |locale, tree|
-          inconsistent_plural_forms(locale, base_node, tree[group_key]).each do |form|
-            key = "#{group_key}.#{form.key}"
-            next if ignore_key?(key, :inconsistent_interpolations)
+        if base_node.children?
+          if plural_forms?(base_node.children)
+            next if ignore_key?(base_node.full_key(root: false), :inconsistent_interpolations)
 
-            result.fetch_or_create(locale)[key] = form.derive
+            inconsistent_plural_forms(locale, base_node, node).each do |form|
+              add_with_ancestors(form, matches) unless ignore_key?(form.full_key(root: false), :inconsistent_interpolations)
+            end
+          elsif node.children?
+            collect_inconsistent_interpolations(locale, base_node.children, node.children, matches)
           end
+        elsif inconsistent_interpolation?(base_node, node)
+          add_with_ancestors(node, matches)
         end
       end
+    end
 
-      base_tree.key_values(root: false).each do |key, value|
-        next if plural_keys.include?(key)
-        next if !value.is_a?(String) || ignore_key?(key, :inconsistent_interpolations)
+    def inconsistent_interpolation?(base_node, node)
+      base_node.value.is_a?(String) && node.value.is_a?(String) &&
+        !ignore_key?(base_node.full_key(root: false), :inconsistent_interpolations) &&
+        interpolation_variables(base_node.value) != interpolation_variables(node.value)
+    end
 
-        base_vars = interpolation_variables(value)
-        trees.each do |locale, tree|
-          node = tree[key]
-          next unless node&.value.is_a?(String)
-
-          result.fetch_or_create(locale)[key] = node.derive if base_vars != interpolation_variables(node.value)
-        end
-      end
-      result
+    def add_with_ancestors(node, matches)
+      node.walk_to_root { |ancestor| matches << ancestor }
     end
 
     COUNT_VARIABLE = "%{count}"
