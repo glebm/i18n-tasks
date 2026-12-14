@@ -30,12 +30,9 @@ module I18n::Tasks
 
     private
 
-    # Selecting the references of each locale before merging gives the same forest as
-    # data_forest.select_keys, without deep-copying every locale tree first.
+    # @return [Data::LocaleForest] copies of the reference keys of every locale in the files read for `locales`.
     def reference_trees
-      locales.inject(empty_forest) do |forest, locale|
-        forest.merge!(data[locale].select_keys { |_, node| node.reference? })
-      end
+      data_view.select_keys { |_locale, _key, node| node.reference? }
     end
 
     # @param [I18n::Tasks::Data::Tree::Node] ref
@@ -82,24 +79,20 @@ module I18n::Tasks
     end
 
     # Given a forest of references, merge trees into one tree, ensuring there are no conflicting references.
-    # @param roots [I18n::Tasks::Data::Tree::Siblings]
-    # @return [I18n::Tasks::Data::Tree::Siblings]
-    def merge_reference_trees(roots)
-      roots.inject(empty_forest) do |forest, root|
-        root.keys do |full_key, node|
-          if full_key == node.value.to_s
-            log_warn(
-              "Self-referencing key #{node.full_key(root: false).inspect} in #{node.data[:locale].inspect}"
-            )
-          end
+    # @param forest [Data::LocaleForest]
+    # @return [Data::Tree::Siblings] the references of all the locales in one key tree.
+    def merge_reference_trees(forest)
+      forest.each_locale.inject(empty_forest) do |merged, (_locale, tree)|
+        tree.keys(root: true) do |full_key, node|
+          log_warn "Self-referencing key #{full_key.inspect} in #{node.data[:locale].inspect}" if full_key == node.value.to_s
         end
-        forest.merge!(
-          root.children,
+        merged.merge!(
+          tree,
           on_leaves_merge: lambda do |node, other|
             if node.value != other.value
               log_warn(
                 "Conflicting references: " \
-                "#{node.full_key(root: false)} ⮕ #{node.value} in #{node.data[:locale]}, " \
+                "#{node.full_key(root: true)} ⮕ #{node.value} in #{node.data[:locale]}, " \
                 "but ⮕ #{other.value} in #{other.data[:locale]}"
               )
             end

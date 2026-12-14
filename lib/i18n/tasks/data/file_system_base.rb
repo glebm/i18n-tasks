@@ -117,6 +117,9 @@ module I18n::Tasks
         forest.inject(Tree::Siblings.new) do |removed, root|
           locale = root.key
           locale_data = get(locale)
+          # nothing to remove, e.g. for a root that is not a locale (`en.` in the input)
+          next removed unless locale_data.key_to_node[locale]&.children?
+
           subtracted = locale_data.subtract_by_key(forest)
           # An emptied root stays, so that `set` empties it in a file holding several locales instead of keeping it as read
           subtracted.merge!(locale_data.to_h { |node| [node.key, {}] })

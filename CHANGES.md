@@ -13,7 +13,16 @@
 
 - Terminal tables print their rows as they go, instead of building the whole table as one string first. On large projects this string reached hundreds of megabytes: `unused` and `missing` are faster and use about half the memory, and the table is no longer written in one call, which could fail with `Errno::EINVAL`. The output is unchanged.
   - i18n-tasks now depends on `unicode-display_width` instead of `terminal-table`.
+- `mv`, `cp` and `rm` are faster on large data, e.g. `rm 'decidim.admin.*'` on Decidim takes 16 s instead of 230 s. They no longer rewrite a file that holds only a locale key without a value (e.g. `am:`), which they used to rewrite with a `---` line.
 - `eq-base` and `check-consistent-interpolations` compare a key with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) with the same key in the base locale. They used to compare it with its parent or with the nested key, missing real findings and reporting unrelated keys.
+- `missing` finds a key with a dot in a segment (`"a.b"`) in the other locales. It used to look for the nested key `a: {b: }` and report the key as missing in every locale.
+- `missing` reports a plural group with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) under its own key, and finds the plural forms of such a group in the other locales. It used to report the group under its parent or under another key, and its forms as missing.
+- `prune` removes a key with a blank segment or a dot in a segment that the base locale does not have, e.g. a `"a.b"` key when the base locale only has `a: {b: }`. It used to keep it, taking it for the nested key.
+- `remove-unused`, and `data-remove` with YAML or JSON input, remove a key with a blank segment (`nested.`) only, not its parent. A blank top-level key used to take the whole locale with it.
+- `data-remove` no longer removes a key's parent for an input key that ends in a dot (`{"en": {"common.": 1}}` removed all of `common`, and a top-level `en.` removed the whole `en.yml`), and no longer crashes on a null key (`en: {~: x}`).
+- `missing` no longer crashes with an `ArgumentError` on a blank top-level key (`en: {"": x}`).
+- A blank top-level key is no longer ignored by every check when no `ignore` patterns are configured.
+- `unused` finds the plural forms of a group with a blank segment or a dot in a segment in the configured locales too, e.g. a `"a.b": {one:, other:}` used through a dynamic key `t("a.#{x}")` with `search.strict: false`.
 - `unused` no longer reads the locale files again for each locale that is not configured but has keys in another locale's files (e.g. `en-GB` keys in `en.yml`). With `data.read` paths without `%{locale}`, it used to read every file once per such locale.
 - `unused` no longer lists a locale whose file has no keys (e.g. an `am-ET.yml` holding only `am:`) as an unused key named after the locale.
 - `eq-base` compares each locale with the base locale only. With several locales in one file, such as an `all.yml`, it compared every locale in the file and reported keys of the base locale itself.

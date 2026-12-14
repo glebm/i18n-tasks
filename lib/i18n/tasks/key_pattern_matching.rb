@@ -5,7 +5,8 @@ require "strscan"
 module I18n::Tasks::KeyPatternMatching
   extend self # rubocop:disable Style/ModuleFunction
 
-  MATCH_NOTHING = /\z\A/
+  # `/\z\A/` would match a blank key (`en: {"": x}`)
+  MATCH_NOTHING = /(?!)/
 
   # one regex to match any
   def compile_patterns_re(key_patterns)
