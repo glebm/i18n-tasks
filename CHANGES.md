@@ -11,6 +11,8 @@
 
 ### Fixed
 
+- Terminal tables print their rows as they go, instead of building the whole table as one string first. On large projects this string reached hundreds of megabytes: `unused` and `missing` are faster and use about half the memory, and the table is no longer written in one call, which could fail with `Errno::EINVAL`. The output is unchanged.
+  - i18n-tasks now depends on `unicode-display_width` instead of `terminal-table`.
 - `mv`, `cp` and `rm` are faster on large data, e.g. `rm 'decidim.admin.*'` on Decidim takes 16 s instead of 230 s. They no longer rewrite a file that holds only a locale key without a value (e.g. `am:`), which they used to rewrite with a `---` line.
 - `eq-base` and `check-consistent-interpolations` compare a key with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) with the same key in the base locale. They used to compare it with its parent or with the nested key, missing real findings and reporting unrelated keys.
 - A locale file matched by several `data.read` patterns (e.g. `config/locales/*.yml` and `config/locales/**/*.yml`) is parsed once instead of once per pattern. It is still merged where each pattern matches it, so values and key order are as before.

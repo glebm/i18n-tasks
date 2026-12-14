@@ -49,5 +49,5 @@ Gem::Specification.new do |s|
   s.add_dependency "rails-i18n"
   s.add_dependency "rainbow", ">= 2.2.2", "< 4.0"
   s.add_dependency "ruby-progressbar", "~> 1.8", ">= 1.8.1"
-  s.add_dependency "terminal-table", ">= 1.5.1"
+  s.add_dependency "unicode-display_width", ">= 1.1", "< 4"
 end

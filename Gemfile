@@ -13,6 +13,8 @@ gem "standard", require: false
 gem "rubocop-rake", require: false
 gem "rubocop-rspec", require: false
 gem "simplecov"
+# Only used in tests, to compare TablePrinter with Terminal::Table
+gem "terminal-table"
 gem "yard"
 
 group :bench do
