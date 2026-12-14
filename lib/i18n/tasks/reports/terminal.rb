@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "i18n/tasks/reports/base"
-require "terminal-table"
+require "i18n/tasks/reports/table_printer"
 module I18n
   module Tasks
     module Reports
@@ -14,13 +14,12 @@ module I18n
             print_title missing_title(rows)
             print_table headings: [Rainbow(I18n.t("i18n_tasks.common.locale")).cyan.bright,
               Rainbow(I18n.t("i18n_tasks.common.key")).cyan.bright,
-              I18n.t("i18n_tasks.missing.details_title")] do |t|
-              t.rows = rows.map do |a|
+              I18n.t("i18n_tasks.missing.details_title")],
+              rows: rows.lazy.map { |a|
                 [{value: Rainbow(format_locales(a[:locales])).cyan, alignment: :center},
                   format_key(a[:key], a[:data]),
                   missing_key_info(a)]
-              end
-            end
+              }
           else
             print_success I18n.t("i18n_tasks.missing.none")
           end
@@ -42,13 +41,12 @@ module I18n
             print_title reserved_interpolations_title(forest)
             print_table headings: [Rainbow(I18n.t("i18n_tasks.common.locale")).cyan.bright,
               Rainbow(I18n.t("i18n_tasks.common.key")).cyan.bright,
-              I18n.t("i18n_tasks.reserved_interpolations.details_title")] do |t|
-              t.rows = sort_by_attr!(forest_to_attr(forest)).map do |a|
+              I18n.t("i18n_tasks.reserved_interpolations.details_title")],
+              rows: sort_by_attr!(forest_to_attr(forest)).lazy.map { |a|
                 [{value: Rainbow(format_locale(a[:locale])).cyan, alignment: :center},
                   format_key(a[:key], a[:data]),
                   a[:value].join(", ")]
-              end
-            end
+              }
           else
             print_success I18n.t("i18n_tasks.reserved_interpolations.none")
           end
@@ -189,11 +187,10 @@ module I18n
           if locale_key_value_datas.present?
             print_table headings: [Rainbow(I18n.t("i18n_tasks.common.locale")).cyan.bright,
               Rainbow(I18n.t("i18n_tasks.common.key")).cyan.bright,
-              I18n.t("i18n_tasks.common.value")] do |t|
-              t.rows = locale_key_value_datas.map do |(locale, k, v, data)|
+              I18n.t("i18n_tasks.common.value")],
+              rows: locale_key_value_datas.lazy.map { |(locale, k, v, data)|
                 [{value: Rainbow(locale).cyan, alignment: :center}, format_key(k, data), format_value(v)]
-              end
-            end
+              }
           else
             puts "ø"
           end
@@ -220,8 +217,8 @@ module I18n
           txt.gsub(/^/, " " * n)
         end
 
-        def print_table(opts, &)
-          puts ::Terminal::Table.new(opts, &)
+        def print_table(headings:, rows:)
+          TablePrinter.new(headings:, rows:).print($stdout)
         end
 
         def key_occurrence(full_key, occurrence)

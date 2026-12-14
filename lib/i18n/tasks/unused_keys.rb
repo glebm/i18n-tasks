@@ -62,9 +62,8 @@ module I18n
             base_used_key_names,
             root: (root.key == locale_str) ? nil : root
           )
-          own = root.key == locale_str
           keys = (root.children || empty_forest).select_keys(root: false) do |key, node|
-            depluralized_key = own ? depluralize_key(key, root.key) : depluralize_key_in(key, node)
+            depluralized_key = depluralize_key_in(key, node)
             !ignore_key?(key, :unused) &&
               (strict || !(used_in_expr?(key) || used_in_expr?(depluralized_key))) &&
               !key_used?(depluralized_key, root_used_key_names)
@@ -73,10 +72,11 @@ module I18n
         end
       end
 
-      # {#depluralize_key} for the keys of a locale that is not configured, e.g. `en-GB` keys in `en.yml`: looks for
-      # the plural forms next to `node`, the key's node in the root it was read in, then in the base locale.
-      # `data[locale]` would read every file of that locale again, and with `data.read` paths without `%{locale}`
-      # that is every file. Taking the parent node, not looking it up by key, also works for blank and dotted segments.
+      # {#depluralize_key} for a key whose node is in hand: looks for the plural forms next to `node`, then in the
+      # base locale. Taking the parent node, not looking the group up by key, works for blank and dotted segments
+      # (`nested.""`, `"a.b"`), which a key split on its dots does not find. For a locale that is not configured,
+      # e.g. `en-GB` keys in `en.yml`, `data[locale]` would also read every file of that locale again, and with
+      # `data.read` paths without `%{locale}` that is every file.
       # @param node [Data::Tree::Node, nil] the node of `key`, nil if there is none
       def depluralize_key_in(key, node)
         return key if key !~ PluralKeys::PLURAL_KEY_RE
@@ -111,7 +111,12 @@ module I18n
         while current.present? && visited.add?(current)
           used_key_names << current
           current_node = candidate_node(current, locale, root)
-          used_key_names << (root ? depluralize_key_in(current, current_node) : depluralize_key(current, locale))
+          # without a node, look for the plural group by key in the locale first, then in the base locale
+          used_key_names << if root || current_node
+            depluralize_key_in(current, current_node)
+          else
+            depluralize_key(current, locale)
+          end
           break unless current_node&.reference?
 
           current = current_node.value.to_s
