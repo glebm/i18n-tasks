@@ -11,10 +11,11 @@ module I18n::Tasks
 
         cmd :prune, desc: t("i18n_tasks.cmd.desc.prune"), args: %i[confirm keep_order]
         def prune(opts = {})
-          diff_forest = i18n.prunable_keys(
+          # Copies of the keys to prune, put under locale roots in place
+          diff_forest = i18n.prunable_locale_forest(
             base_locale: i18n.base_locale,
             locales: i18n.locales - [base_locale]
-          )
+          ).to_siblings!
 
           print_info t("i18n_tasks.prune.title", locales: locales.join(", "), base_locale: base_locale)
 

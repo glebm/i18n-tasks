@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- `mv`, `cp` and `rm` are faster on large data, e.g. `rm 'decidim.admin.*'` on Decidim takes 16 s instead of 230 s. They no longer rewrite a file that holds only a locale key without a value (e.g. `am:`), which they used to rewrite with a `---` line.
 - `eq-base` and `check-consistent-interpolations` compare a key with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) with the same key in the base locale. They used to compare it with its parent or with the nested key, missing real findings and reporting unrelated keys.
 - `missing` finds a key with a dot in a segment (`"a.b"`) in the other locales. It used to look for the nested key `a: {b: }` and report the key as missing in every locale.
 - `missing` reports a plural group with a blank segment (`nested.`) or a dot in a segment (`"a.b"`) under its own key, and finds the plural forms of such a group in the other locales. It used to report the group under its parent or under another key, and its forms as missing.
@@ -20,6 +21,7 @@
 - `missing` no longer crashes with an `ArgumentError` on a blank top-level key (`en: {"": x}`).
 - A blank top-level key is no longer ignored by every check when no `ignore` patterns are configured.
 - `unused` compares the keys used in the source with the locale's keys segment by segment. `t("a.b")` no longer counts a key with a dot in a segment (`"a.b": x`) as used, since I18n looks it up as `a: {b: }` and never finds it. `t("nested")` now counts a blank key under it (`nested: {"": x}`) as used, as it does the other keys under `nested`.
+  - If you look keys up with a custom `separator:` or set `I18n.default_separator`, add the keys with a dot in a segment to `ignore_unused`, or `remove-unused` will remove them.
 - `unused` finds the plural forms of a group with a blank segment or a dot in a segment in the configured locales too, e.g. a `"a.b": {one:, other:}` used through a dynamic key `t("a.#{x}")` with `search.strict: false`.
 - `unused` no longer reads the locale files again for each locale that is not configured but has keys in another locale's files (e.g. `en-GB` keys in `en.yml`). With `data.read` paths without `%{locale}`, it used to read every file once per such locale.
 - `unused` no longer lists a locale whose file has no keys (e.g. an `am-ET.yml` holding only `am:`) as an unused key named after the locale.

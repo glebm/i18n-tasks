@@ -40,9 +40,10 @@ module I18n::Tasks
 
           from_pattern = opt[:arguments].shift
           to_pattern = opt[:arguments].shift
-          forest = i18n.data_forest
-          results = forest.mv_key!(compile_key_pattern(from_pattern), to_pattern, root: false, keep_emptied_roots: true)
-          i18n.data.write forest
+          forest = i18n.locale_forest_copy
+          results = forest.mv_key!(compile_key_pattern(from_pattern), to_pattern)
+          # Locale roots, as custom data adapters expect them; an emptied locale is written empty
+          i18n.data.write forest.to_siblings!(keep_empty: true)
           terminal_report.mv_results results
         end
 
@@ -54,9 +55,10 @@ module I18n::Tasks
 
           from_pattern = opt[:arguments].shift
           to_pattern = opt[:arguments].shift
-          forest = i18n.data_forest
-          results = forest.mv_key!(compile_key_pattern(from_pattern), to_pattern, root: false, retain: true)
-          i18n.data.write forest
+          forest = i18n.locale_forest_copy
+          results = forest.mv_key!(compile_key_pattern(from_pattern), to_pattern, retain: true)
+          # Locale roots, as custom data adapters expect them; an emptied locale is written empty
+          i18n.data.write forest.to_siblings!(keep_empty: true)
           terminal_report.cp_results results
         end
 
@@ -66,11 +68,12 @@ module I18n::Tasks
         def rm(opt = {})
           fail CommandError, "requires KEY_PATTERN" if opt[:arguments].empty?
 
-          forest = i18n.data_forest
+          forest = i18n.locale_forest_copy
           results = opt[:arguments].each_with_object({}) do |key_pattern, h|
-            h.merge! forest.mv_key!(compile_key_pattern(key_pattern), "", root: false, keep_emptied_roots: true)
+            h.merge! forest.mv_key!(compile_key_pattern(key_pattern), "")
           end
-          i18n.data.write forest
+          # Locale roots, as custom data adapters expect them; an emptied locale is written empty
+          i18n.data.write forest.to_siblings!(keep_empty: true)
           terminal_report.mv_results results
         end
 

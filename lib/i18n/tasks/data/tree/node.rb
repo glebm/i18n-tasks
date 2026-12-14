@@ -66,6 +66,20 @@ module I18n::Tasks::Data::Tree
       !parent?
     end
 
+    # Makes `new_parent` this node's parent in place. See {Siblings#adopt!}.
+    # @return [self]
+    def adopt!(new_parent)
+      @parent = new_parent
+      forget_full_keys!
+      self
+    end
+
+    # Drops the memoized full keys of this node and its descendants
+    def forget_full_keys!
+      @full_key = nil
+      children&.each(&:forget_full_keys!)
+    end
+
     def parent?
       !parent.nil?
     end

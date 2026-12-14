@@ -35,8 +35,14 @@ module I18n::Tasks
       LocaleView.new(locales) { |locale| data[locale] }
     end
 
-    # @return [Siblings] a copy of the stored trees. `mv`, `cp` and `rm` change it and write it back;
-    #   read it through {#data_view} otherwise.
+    # @return [LocaleForest] a copy of the stored trees of every locale in the files read for `locales`, to change and
+    #   write back with `data.write(forest.to_siblings!(keep_empty: true))`.
+    def locale_forest_copy(locales = self.locales)
+      LocaleForest.from_siblings(data_view(locales).to_siblings)
+    end
+
+    # @return [Siblings] a copy of the stored trees. To read them, use {#data_view}; to change and write them back,
+    #   {#locale_forest_copy}.
     def data_forest(locales = self.locales)
       locales.inject(empty_forest) do |tree, locale|
         tree.merge! data[locale]
