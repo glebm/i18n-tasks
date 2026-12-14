@@ -72,16 +72,23 @@ RSpec.describe "Missing commands" do
 
     it "gives the backend a forest whose roots are the locales, and writes what it returns" do
       received = nil
+      task = nil
       backend = Object.new
       backend.define_singleton_method(:translate_forest) do |forest, from|
         received = [from, forest.map(&:key), forest.key_names(root: true)]
+        # A backend may change what it is given: none of it may be the stored data
+        forest.leaves { |node| node.data[:changed] = true }
         forest.set_each_value!("T %{key}")
       end
-      allow(I18n::Tasks::Translators::GoogleTranslator).to receive(:new).and_return(backend)
+      allow(I18n::Tasks::Translators::GoogleTranslator).to receive(:new) { |i18n| (task = i18n) && backend }
 
       run_cmd "translate-missing", "-f", "es", "-p", "a"
 
       expect(received).to eq ["es", %w[en fr], %w[en.a fr.a]]
+      expect(YAML.load_file("config/locales/es.yml")).to eq("es" => missing_keys)
+      stored_es = task.data["es"]
+      expect(stored_es.to_hash).to eq("es" => missing_keys)
+      stored_es.leaves { |node| expect(node.data).not_to include(:changed) }
       expect(YAML.load_file("config/locales/en.yml")).to eq("en" => {"a" => "T en.a"})
       expect(YAML.load_file("config/locales/fr.yml")).to eq("fr" => {"a" => "T fr.a"})
     end
