@@ -111,7 +111,12 @@ module I18n
         while current.present? && visited.add?(current)
           used_key_names << current
           current_node = candidate_node(current, locale, root)
-          used_key_names << depluralize_key_in(current, current_node)
+          # without a node, look for the plural group by key in the locale first, then in the base locale
+          used_key_names << if root || current_node
+            depluralize_key_in(current, current_node)
+          else
+            depluralize_key(current, locale)
+          end
           break unless current_node&.reference?
 
           current = current_node.value.to_s

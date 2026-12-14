@@ -135,8 +135,9 @@ module I18n::Tasks
       external_nodes = data.external(locale)[locale.to_s]&.children
       # Copies only the selected nodes of the stored tree, so their data can be changed below
       select_stored_keys(locale_tree_view(compared_to)) do |key, node, parts|
-        # a plural form is present if its group is: the group is the node's parent, not looked up by key
-        if parts.size > 1 && plural_suffix?(node.key) && plural_forms?(node.parent.children)
+        # a plural form is present if its group is: the group is the node's parent, not looked up by key.
+        # Explicit `0` and `1` forms are not depluralized, as with {#depluralize_key}: they are reported themselves.
+        if parts.size > 1 && PluralKeys::PLURAL_KEY_SUFFIXES.include?(node.key) && plural_forms?(node.parent.children)
           key = key[0...-(node.key.length + 1)]
           parts = parts[0...-1]
         end
