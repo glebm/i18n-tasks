@@ -182,12 +182,16 @@ module I18n::Tasks::Data::Tree
       remove_nodes_and_emptied_ancestors!(find_nodes(keys))
     end
 
+    # Removes the nodes at the paths of the leaves of `other`, matched segment by segment, so that a blank segment
+    # (`en.""`) or a dot in a segment (`"a.b"`) is not taken for its parent or a nested key. A leaf whose path is not
+    # found and has no blank segment is looked up by its full key, so that flat dotted keys in `data-remove` input,
+    # e.g. `{"en" => {"common.save" => 1}}`, still remove `common: {save: }`.
     def subtract_by_key(other)
-      subtract_keys other.key_names(root: true)
+      remove_nodes_and_emptied_ancestors(find_nodes_at_paths_of_leaves(other))
     end
 
     def subtract_by_key!(other)
-      subtract_keys! other.key_names(root: true)
+      remove_nodes_and_emptied_ancestors!(find_nodes_at_paths_of_leaves(other))
     end
 
     def set_root_key!(new_key, data = nil)
@@ -234,6 +238,28 @@ module I18n::Tasks::Data::Tree
     end
 
     private
+
+    def find_nodes_at_paths_of_leaves(other)
+      set = Set.new
+      other.leaves do |leaf|
+        parts = leaf.walk_to_root.map(&:key).reverse
+        node = dig(*parts) || node_at_full_key(parts)
+        set << node if node
+      end
+      set
+    end
+
+    # The node at the full key of `parts` split on its dots, nil if a segment would be blank or lost in the split:
+    # `get("en.nested.")` is `en.nested`, and `get("en.")` is the whole `en` root.
+    def node_at_full_key(parts)
+      return if parts.any? { |part| part.nil? || part.empty? }
+
+      full_key = parts.join(".")
+      split = split_key(full_key)
+      return if split.any?(&:empty?) || split.join(".") != full_key
+
+      get(full_key)
+    end
 
     def find_nodes(keys)
       keys.each_with_object(Set.new) do |key, set|
