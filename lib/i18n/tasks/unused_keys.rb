@@ -25,15 +25,18 @@ module I18n
 
       # @param [String] locale
       # @param [Boolean, nil] strict if true, do not match dynamic keys. Defaults to `search.strict`.
+      # @param used_key_names [Enumerable<String>, nil] the used keys, instead of those found in the source. Each is
+      #   split on its dots, as I18n does, and compared with the locale's keys segment by segment: `"a.b"` uses
+      #   `a: {b: }`, not a key with a dot in it (`"a.b": x`).
       # @return [Data::Tree::Siblings] a forest whose roots are the locale and any other locales in its files.
       def unused_tree(locale: base_locale, strict: nil, used_key_names: nil)
         strict = strict?(strict)
         forest = if used_key_names.nil?
-          used = used_tree(strict: true)
-          unused_locale_forest_for(locale, strict: strict, used: used, base_used_paths: used_key_paths(used))
+          unused_locale_forest_for(locale, strict: strict, used: used_tree(strict: true))
         else
-          unused_locale_forest_for(locale, strict: strict,
-            used_paths: used_key_names.to_set { |key| KeyPath.parse(key) })
+          used_paths = UsedPaths.new
+          used_key_names.each { |key| used_paths << KeyPath.parse(key) }
+          unused_locale_forest_for(locale, strict: strict, used_paths: used_paths)
         end
         forest.to_siblings
       end
@@ -42,41 +45,36 @@ module I18n
 
       def unused_forest(locales, strict:)
         used = used_tree(strict: true)
-        base_used_paths = used_key_paths(used)
         locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
-          forest.merge! unused_locale_forest_for(locale, strict: strict, used: used, base_used_paths: base_used_paths)
-        end
-      end
-
-      # @param used [Data::Tree::Siblings] the forest from {#used_tree}, with the `used` root.
-      # @return [Set<KeyPath>] the paths of the used keys, as the source scanners split them.
-      def used_key_paths(used)
-        used.each_with_object(Set.new) do |root, paths|
-          root.children&.key_paths { |path, _node| paths << path }
+          forest.merge! unused_locale_forest_for(locale, strict: strict, used: used)
         end
       end
 
       # @return [Data::LocaleForest] the unused keys of each root in the locale's data: the locale itself, and any
       #   locale that is not configured. Reads the stored trees without copying them: only the selected keys are.
-      # @param base_used_paths [Set<KeyPath>] the used keys, without the candidate keys resolved for each locale.
-      # @param used_paths [Set<KeyPath>, nil] the used keys, given instead of `used` and `base_used_paths`.
-      def unused_locale_forest_for(locale, strict:, used: nil, base_used_paths: nil, used_paths: nil)
+      # @param used [Data::Tree::Siblings, nil] the forest from {#used_tree}, with the `used` root.
+      # @param used_paths [UsedPaths, nil] the used keys, given instead of `used`.
+      def unused_locale_forest_for(locale, strict:, used: nil, used_paths: nil)
         locale_str = locale.to_s
         configured_locales = locales.map(&:to_s)
         roots = data[locale].reject { |root| root.key != locale_str && configured_locales.include?(root.key) }
+        used_keys = used&.key_to_node&.[]("used")&.children
 
         roots.each_with_object(Data::LocaleForest.new) do |root, forest|
-          root_used_paths = used_paths || resolve_candidate_key_names(
+          extra_used_paths = used_paths || resolve_candidate_key_paths(
             used,
             root.key,
-            base_used_paths,
             root: (root.key == locale_str) ? nil : root
           )
           keys = (root.children || empty_forest).select_key_paths do |path, node|
+            next false if ignore_key?(key = path.to_s, :unused)
+
             depluralized = depluralize_path_in(path, node)
-            !ignore_key?(path.to_s, :unused) &&
-              (strict || !(used_in_expr?(path.to_s) || used_in_expr?(depluralized.to_s))) &&
-              !key_used?(depluralized, root_used_paths)
+            # Matches the dynamic keys of the source with the dotted key, unlike `key_used?`: `t("a.#{x}")` counts a
+            # `"a.b"` key as used. That errs on the side of keeping keys.
+            next false if !strict && (used_in_expr?(key) || (!depluralized.equal?(path) && used_in_expr?(depluralized.to_s)))
+
+            !key_used?(depluralized, used_keys, extra_used_paths)
           end
           forest.merge! root.key => collapse_plural_nodes!(keys)
         end
@@ -97,8 +95,9 @@ module I18n
         (nodes && plural_forms?(nodes)) ? path.parent : path
       end
 
-      # @return [Set<KeyPath>] `base_used_paths` and the candidate keys that resolve in the locale
-      def resolve_candidate_key_names(used, locale, base_used_paths, root: nil)
+      # @return [UsedPaths, nil] the candidate keys of the source that resolve in the locale, and the keys they
+      #   reference. nil if there are none.
+      def resolve_candidate_key_paths(used, locale, root: nil)
         extra = nil
         used.nodes do |node|
           next unless node.data?
@@ -110,11 +109,11 @@ module I18n
             resolved = candidates.find { |candidate| candidate_key_value?(candidate, locale, root) || external_key?(candidate, locale) }
             next unless resolved && candidate_key_value?(resolved, locale, root)
 
-            extra ||= base_used_paths.dup
+            extra ||= UsedPaths.new
             add_resolved_key_and_references!(extra, resolved, locale, root)
           end
         end
-        extra || base_used_paths
+        extra
       end
 
       # @param key [String] a key from the source or a reference, split on its dots as I18n does
@@ -152,10 +151,65 @@ module I18n
       # A key is considered used if it is directly used, or if one of its ancestors is used
       # (e.g. `t(:section)` covers `section.item.title`). Compared segment by segment: `t("a.b")` uses `a: {b: }`,
       # not `"a.b"`, which I18n does not find by that key, and `t(:nested)` covers `nested: {"": }`.
+      # Walks the used keys' tree down the path, so that it allocates nothing for each key.
       # @param path [KeyPath]
-      # @param used_paths [Set<KeyPath>]
-      def key_used?(path, used_paths)
-        used_paths.include?(path) || path.ancestors.any? { |ancestor| used_paths.include?(ancestor) }
+      # @param used_keys [Data::Tree::Siblings, nil] the key tree of the keys used in the source: a key is used if it
+      #   is a leaf.
+      # @param extra_used_paths [UsedPaths, nil]
+      def key_used?(path, used_keys, extra_used_paths)
+        nodes = used_keys
+        path.segments.each do |segment|
+          node = nodes&.key_to_node&.[](segment)
+          break unless node
+          return true if node.leaf?
+
+          nodes = node.children
+        end
+        extra_used_paths&.cover?(path) || false
+      end
+
+      # A set of used key paths, as nested hashes, so that looking up a key and its ancestors allocates nothing.
+      class UsedPaths
+        USED = Object.new.freeze
+        private_constant :USED
+
+        def initialize
+          @root = {}
+        end
+
+        # @param path [KeyPath]
+        def <<(path)
+          path.segments.inject(@root) { |hash, segment| hash[segment] ||= {} }[USED] = true
+          self
+        end
+
+        # @param path [KeyPath]
+        # @return [Boolean] whether the path or one of its ancestors is in the set
+        def cover?(path)
+          hash = @root
+          path.segments.each do |segment|
+            hash = hash[segment]
+            return false unless hash
+            return true if hash.key?(USED)
+          end
+          false
+        end
+
+        # @return [Array<KeyPath>]
+        def to_a
+          paths = []
+          collect = lambda do |hash, path|
+            hash.each do |segment, child|
+              next if segment.equal?(USED)
+
+              child_path = path.child(segment)
+              paths << child_path if child.key?(USED)
+              collect.call(child, child_path)
+            end
+          end
+          collect.call(@root, KeyPath::EMPTY)
+          paths
+        end
       end
     end
   end

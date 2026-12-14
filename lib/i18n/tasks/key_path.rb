@@ -22,7 +22,7 @@ module I18n
     class KeyPath
       include Comparable
 
-      attr_reader :segments, :hash
+      attr_reader :segments
       alias_method :to_a, :segments
 
       class << self
@@ -112,8 +112,13 @@ module I18n
         "KeyPath#{@segments.inspect}"
       end
 
+      # Not memoized: most paths are made while walking a tree and never hashed.
+      def hash
+        @segments.hash
+      end
+
       def ==(other)
-        other.is_a?(KeyPath) && other.hash == @hash && other.segments == @segments
+        other.is_a?(KeyPath) && other.segments == @segments
       end
       alias_method :eql?, :==
 
@@ -125,7 +130,6 @@ module I18n
 
       def init(segments)
         @segments = segments
-        @hash = segments.hash
         freeze
       end
 

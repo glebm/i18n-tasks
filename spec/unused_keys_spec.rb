@@ -507,9 +507,9 @@ RSpec.describe "Unused keys" do
       root = task.data["en"].get("en-GB")
       expect(task.data).not_to receive(:[]).with("en-GB")
       allow(task.data).to receive(:[]).and_call_original
-      used = Set.new
+      used = I18n::Tasks::UnusedKeys::UsedPaths.new
       task.send(:add_resolved_key_and_references!, used, "colours.one", "en-GB", root)
-      expect(used.map(&:to_s)).to contain_exactly("colours.one", "colours")
+      expect(used.to_a.map(&:to_s)).to contain_exactly("colours.one", "colours")
     end
 
     it "does not read the locale's files again" do

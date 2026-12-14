@@ -245,20 +245,39 @@ RSpec.describe "Commands with blank and dotted key segments" do
           "ignore_inconsistent_interpolations" => ["ignored.*"]
         }.to_yaml,
         "config/locales/en.yml" => {"en" => {"a" => {"same" => "Same", "var" => "%{x}"}, "ignored" => {"x" => "X"}}}.to_yaml,
-        "config/locales/de.yml" => {"de" => {"a" => {"same" => "Same", "var" => "%{y}"}, "ignored" => {"x" => "X"}}}.to_yaml
+        "config/locales/de.yml" => {"de" => {"a" => {"same" => "Same", "var" => "%{y}"}, "ignored" => {"x" => "X"}}}.to_yaml,
+        "app/a.rb" => "t(\"a.same\")\nt(\"ignored.\#{x}\")"
       )
       TestCodebase.in_test_app_dir { ex.call }
       TestCodebase.teardown
     end
 
-    # A key memoized on every stored node costs too much memory on large apps
-    it "eq-base and check-consistent-interpolations keep no key on the stored nodes" do
-      expect(task.eq_base_locale_forest.keys.map { |locale, path, _| "#{locale}.#{path}" }).to eq ["de.a.same"]
-      expect(task.inconsistent_interpolations_locale_forest.keys.map { |locale, path, _| "#{locale}.#{path}" })
-        .to eq ["de.a.var"]
+    def keys(forest)
+      forest.keys.map { |locale, path, _| "#{locale}.#{path}" }
+    end
+
+    def expect_no_key_on_stored_nodes
       %w[en de].each do |locale|
         task.data[locale].nodes { |node| expect(node.instance_variable_get(:@full_key)).to be_nil, node.key }
       end
+    end
+
+    # A key memoized on every stored node costs too much memory on large apps
+    it "eq-base and check-consistent-interpolations keep no key on the stored nodes" do
+      expect(keys(task.eq_base_locale_forest)).to eq ["de.a.same"]
+      expect(keys(task.inconsistent_interpolations_locale_forest)).to eq ["de.a.var"]
+      expect_no_key_on_stored_nodes
+    end
+
+    it "missing keeps no key on the stored nodes" do
+      expect(keys(task.missing_locale_forest)).to eq []
+      expect_no_key_on_stored_nodes
+    end
+
+    it "unused keeps no key on the stored nodes" do
+      expect(keys(task.unused_locale_forest(strict: true))).to contain_exactly("en.a.var", "en.ignored.x", "de.a.var", "de.ignored.x")
+      expect(keys(task.unused_locale_forest(strict: false))).to contain_exactly("en.a.var", "de.a.var")
+      expect_no_key_on_stored_nodes
     end
   end
 end
