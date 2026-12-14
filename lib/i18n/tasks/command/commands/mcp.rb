@@ -23,7 +23,9 @@ module I18n::Tasks
           I18n::Tasks::MCP::Server.new(task_factory: -> { i18n.reload }, output: output).run
           nil
         ensure
-          if output.equal?(stdout)
+          if output.nil?
+            # Failed before redirecting: nothing to restore
+          elsif output.equal?(stdout)
             $stdout = stdout
           elsif output
             stdout.reopen(output)

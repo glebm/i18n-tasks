@@ -83,7 +83,7 @@ module I18n::Tasks
         {jsonrpc: "2.0", id: id, result: result}
       rescue RequestError => e
         error_response(id, e.code, e.message)
-      rescue => e
+      rescue StandardError, ScriptError => e
         error_response(id, INTERNAL_ERROR, "#{e.class}: #{e.message}")
       end
 
@@ -129,13 +129,15 @@ module I18n::Tasks
 
         begin
           result = @tools.call(name, arguments)
+          text = JSON.generate(result)
         rescue CommandError, ArgumentError => e
           # Errors in the arguments go back to the agent, which can correct them
           return tool_error(e.message)
-        rescue => e
+        rescue StandardError, ScriptError => e
+          # ScriptError: each call reads the config again, which can fail with a SyntaxError or LoadError
           return tool_error("#{e.class}: #{e.message}")
         end
-        {content: [{type: "text", text: JSON.generate(result)}], structuredContent: result, isError: false}
+        {content: [{type: "text", text: text}], structuredContent: result, isError: false}
       end
 
       def tool_error(message)

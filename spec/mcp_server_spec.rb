@@ -187,6 +187,18 @@ RSpec.describe "MCP server" do
       expect(item["interpolations"]).to eq(%w[%{count} %{name}])
     end
 
+    it "gives used items the base value and its variables" do
+      item = call_tool("list_missing_translations", "locales" => ["es"], "types" => ["used"])["items"].find { |i| i["key"] == "greeting" }
+      expect(item).to include("source_locale" => "en", "source_value" => "Hello, %{name}!", "interpolations" => ["%{name}"])
+    end
+
+    it "lists diff items of the base locale only when it is asked for by name" do
+      TestCodebase.setup("config/locales/es.yml" => {"es" => {"farewell" => "Adiós", "old_only" => "Viejo"}}.to_yaml)
+      expect(call_tool("list_missing_translations")["items"].map { |i| [i["locale"], i["key"]] }).not_to include(%w[en old_only])
+      expect(call_tool("project_info")["missing"]["en"]).to eq(call_tool("list_missing_translations", "locales" => ["en"])["total"] - 1)
+      expect(call_tool("list_missing_translations", "locales" => ["en"])["items"].map { |i| i["key"] }).to include("old_only")
+    end
+
     it "returns an error for unknown locales and types" do
       expect(tool_error("list_missing_translations", "locales" => ["xx"])).to include("unknown locales: xx")
       expect(tool_error("list_missing_translations", "types" => ["nope"])).to include("invalid types: nope")
@@ -255,6 +267,42 @@ RSpec.describe "MCP server" do
       expect(result["rejected"].map { |r| [r["key"], r["expected"], r["actual"]] }).to eq([["lines", ["%{name}"], []]])
       result = call_tool("write_translations", "locale" => "es", "translations" => {"lines" => ["Hola %{name}", "Adiós"]})
       expect(result["written"]).to eq(1)
+    end
+
+    it "rejects keys with a dot in a segment of the base locale" do
+      TestCodebase.setup("config/locales/en.yml" => {"en" => {"d" => {"with.dot" => "Dot %{name}"}}}.to_yaml)
+      result = call_tool("write_translations", "locale" => "es", "translations" => {"d.with.dot" => "Punto %{name}"})
+      expect(result["rejected"].map { |r| r["reason"] }).to eq(
+        ["a segment of this key contains a dot, which write_translations cannot address: edit the file instead"]
+      )
+    end
+
+    it "rejects keys under a plural group that are not plural forms" do
+      result = call_tool("write_translations", "locale" => "es", "translations" => {
+        "apples" => {"one" => "una", "others" => "varias"}
+      })
+      expect(result["rejected"].map { |r| [r["key"], r["reason"]] }).to eq(
+        [["apples.others", "`apples` is a plural group: `others` is not a plural form"]]
+      )
+    end
+
+    it "checks variables against the default: when the key has no base value" do
+      result = call_tool("write_translations", "locale" => "es", "translations" => {"welcome" => "Bienvenido"})
+      expect(result["rejected"]).to eq([{"key" => "welcome", "reason" => "the interpolation variables differ from the `default:` in the code",
+                                         "expected" => ["%{user}"], "actual" => [], "default" => "Welcome %{user}"}])
+      expect(call_tool("write_translations", "locale" => "es", "translations" => {"welcome" => "Hola %{user}"})["written"]).to eq(1)
+    end
+
+    it "rejects values whose shape differs from the base value" do
+      TestCodebase.setup("config/locales/en.yml" => {"en" => {"days" => %w[Sun Mon], "farewell" => "Goodbye"}}.to_yaml)
+      result = call_tool("write_translations", "locale" => "es", "translations" => {
+        "days" => "dom, lun", "farewell" => ["Adiós"], "empty" => []
+      })
+      expect(result["rejected"].to_h { |r| [r["key"], r["reason"]] }).to eq(
+        "days" => "the base value is an array: write an array of strings",
+        "farewell" => "the base value is a string: write a string",
+        "empty" => "the value must not be an empty array"
+      )
     end
 
     it "rejects keys of one write that would overwrite each other" do
@@ -347,6 +395,14 @@ RSpec.describe "MCP server" do
       input = StringIO.new("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"x\xFF\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n".b)
       I18n::Tasks::MCP::Server.new(task_factory: -> { I18n::Tasks::BaseTask.new }, input: input, output: output).run
       expect(output.string.lines.map { |line| JSON.parse(line)["id"] }).to eq([1, 2])
+    end
+
+    it "returns a tool error when the config has a syntax error" do
+      server = I18n::Tasks::MCP::Server.new(task_factory: -> { fail SyntaxError, "config/i18n-tasks.yml: bad" })
+      result = server.handle({"jsonrpc" => "2.0", "id" => 1, "method" => "tools/call",
+                              "params" => {"name" => "project_info", "arguments" => {}}})[:result]
+      expect(result[:isError]).to be(true)
+      expect(result[:content][0][:text]).to eq("SyntaxError: config/i18n-tasks.yml: bad")
     end
   end
 

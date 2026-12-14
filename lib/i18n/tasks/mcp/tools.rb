@@ -55,9 +55,10 @@ module I18n::Tasks
           name: "list_missing_translations",
           description: "The keys to translate. Each item has the locale and key to translate, its type, " \
                        "and what to translate from:\n" \
-                       "- `diff`: the key is in `source_locale` but not in `locale`; translate `source_value`.\n" \
+                       "- `diff`: the key is in `source_locale` but not in `locale`; translate `source_value`. " \
+                       "Keys missing only from the base locale are listed when it is in `locales` by name.\n" \
                        "- `used`: the key is used in the code but has no value in `locale`; write one from the " \
-                       "key, its `default` and its `usages`.\n" \
+                       "key, its `default` and its `usages`, or translate `source_value` when the base locale has one.\n" \
                        "- `plural`: the plural key lacks the `missing_forms` the language needs; " \
                        "`present_forms` has the forms it has.\n" \
                        "- `eq_base`: only if requested in `types`. The value in `locale` is the same as the base " \
@@ -173,6 +174,8 @@ module I18n::Tasks
 
       # @return [Hash] the result of the tool, ready to be serialized to JSON
       def call(name, args)
+        # Lookups cached for the task of this call only
+        @base_keys = @used_defaults = nil
         send(name, @task_factory.call, args)
       end
 
@@ -194,7 +197,8 @@ module I18n::Tasks
         invalid = types - MISSING_TYPES
         fail CommandError, "invalid types: #{invalid * ", "}" if invalid.any?
 
-        rows = missing_rows(task, locales_arg(task, args), types, args["pattern"])
+        rows = missing_rows(task, locales_arg(task, args), types, args["pattern"],
+          base_diff: Array(args["locales"]).map(&:to_s).include?(task.base_locale))
         used = nil
         page({base_locale: task.base_locale}, :items, rows, args) do |locale, key, node|
           item = missing_item(task, locale, key, node)
@@ -209,8 +213,7 @@ module I18n::Tasks
       # @return [Hash{String => Integer}] the number of keys to translate per locale, for the default types
       def missing_counts(task)
         counts = task.locales.to_h { |locale| [locale, 0] }
-        forest = task.missing_keys(locales: task.locales, types: MissingKeys::MISSING_TYPES.map(&:to_sym))
-        sorted_rows(forest).each { |locale, _key, node| counts[locale] += 1 if translatable?(node) }
+        missing_rows(task, task.locales, MissingKeys::MISSING_TYPES, nil).each { |locale, _key, _node| counts[locale] += 1 }
         counts
       end
 
@@ -223,13 +226,16 @@ module I18n::Tasks
 
       # The rows of each kind are collected separately: merged into one tree, an `eq_base` form such as
       # `apples.one` would turn the `apples` item of a `plural` result into a parent and hide it.
-      def missing_rows(task, locales, types, pattern)
+      #
+      # The base locale's `diff` items are keys that only other locales have, often keys removed from the base locale:
+      # they are listed only when the base locale is asked for by name.
+      def missing_rows(task, locales, types, pattern, base_diff: false)
         missing_types = types - %w[eq_base]
         forests = []
         forests << task.missing_keys(locales: locales, types: missing_types.map(&:to_sym)) if missing_types.any?
         forests << task.eq_base_keys(locales: locales) if types.include?("eq_base")
         forests.flat_map { |forest| sorted_rows(filter_forest(task, forest, pattern)) }
-          .select { |_, _, node| translatable?(node) }
+          .select { |locale, _, node| translatable?(node) && (base_diff || !base_diff_item?(task, locale, node)) }
           .sort_by { |locale, key, _| [locale, key] }
       end
 
@@ -238,8 +244,10 @@ module I18n::Tasks
         when :missing_used
           occurrences = node.data[:occurrences] || []
           default = occurrences.detect { |occ| occ.default_arg.presence }&.default_arg
+          base = text_value(task.t(key, task.base_locale)) unless locale == task.base_locale
           {locale: locale, key: key, type: "used", default: default, usages: usages(occurrences),
-           interpolations: variables(task, *(default.is_a?(Hash) ? default.values : Array(default)))}.compact
+           source_locale: (task.base_locale if base), source_value: base,
+           interpolations: variables(task, *(base ? Array(base) : default_values(default)))}.compact
         when :missing_plural
           base_forms = task.t(key, task.base_locale)
           {locale: locale, key: key, type: "plural", present_forms: node.value, missing_forms: node.data[:missing_keys],
@@ -329,11 +337,23 @@ module I18n::Tasks
         if (reason = invalid_key(task, locale, key))
           return {key: key, reason: reason}
         end
-        unless text?(task.t(key, task.base_locale))
+        base_value = task.t(key, task.base_locale)
+        unless text?(base_value)
           return {key: key, reason: "the base value is not text: copy it with `i18n-tasks add-missing`"}
+        end
+        if (reason = invalid_shape(value, base_value))
+          return {key: key, reason: reason}
         end
 
         interpolation_error(task, locale, key, value)
+      end
+
+      # @return [String, nil] why the value does not fit the base value's shape, nil if it does
+      def invalid_shape(value, base_value)
+        return "the value must not be an empty array" if value == []
+        return "the base value is an array: write an array of strings" if base_value.is_a?(Array) && !value.is_a?(Array)
+
+        "the base value is a string: write a string" if base_value.is_a?(String) && !value.is_a?(String)
       end
 
       # Rejects keys of one write that would overwrite each other: the same key twice, or a key and a key under it.
@@ -380,6 +400,12 @@ module I18n::Tasks
         if task.t(key, locale).is_a?(Hash) || task.t(key, task.base_locale).is_a?(Hash)
           return "the key has nested keys: write those, or plural forms as an object"
         end
+        if dotted_segment?(task, key)
+          return "a segment of this key contains a dot, which write_translations cannot address: edit the file instead"
+        end
+        if plural_group?(task, parts[0...-1]) && !task.plural_suffix?(parts.last)
+          return "`#{parts[0...-1].join(".")}` is a plural group: `#{parts.last}` is not a plural form"
+        end
 
         parent = (1...parts.size).map { |n| parts.first(n).join(".") }.detect do |prefix|
           [locale, task.base_locale].any? { |loc| !task.t(prefix, loc).nil? && !task.t(prefix, loc).is_a?(Hash) }
@@ -391,16 +417,21 @@ module I18n::Tasks
         return if locale == task.base_locale || plural_form?(task, key)
         return if task.ignore_key?(key, :inconsistent_interpolations)
 
-        base_value = task.t(key, task.base_locale)
-        return unless base_value.is_a?(String) || string_array?(base_value)
-
-        # Arrays are compared by the variables of all their strings together
-        expected = variables(task, *Array(base_value))
+        base_value = text_value(task.t(key, task.base_locale))
+        if base_value
+          # Arrays are compared by the variables of all their strings together
+          expected = variables(task, *Array(base_value))
+        elsif (default = used_default(task, key))
+          # With no base value, the `default:` in the code says what the value is for
+          expected = variables(task, *default_values(default))
+        else
+          return
+        end
         actual = variables(task, *Array(value))
         return if expected == actual
 
-        {key: key, reason: "the interpolation variables differ from the base locale's",
-         expected: expected, actual: actual, base_value: base_value}
+        {key: key, reason: "the interpolation variables differ from the #{base_value ? "base locale's" : "`default:` in the code"}",
+         expected: expected, actual: actual, base_value: base_value, default: (default unless base_value)}.compact
       end
 
       # Writing the locale makes the task read it again, so the check sees the written forms.
@@ -427,17 +458,49 @@ module I18n::Tasks
         task.t(group.join("."), task.base_locale) if task.plural_suffix?(form) && group.any?
       end
 
+      # Whether the key exists in the base locale only through a segment with a dot in it, like `d: {"with.dot": ...}`.
+      # Written as given, such a key would be split at every dot and land somewhere else.
+      def dotted_segment?(task, key)
+        return false unless task.t(key, task.base_locale).nil?
+
+        @base_keys ||= task.locale_tree(task.base_locale).key_names(root: true).to_set
+        @base_keys.include?(key)
+      end
+
+      def plural_group?(task, group)
+        group.any? && task.plural_forms?(task.node(group.join("."), task.base_locale)&.children)
+      end
+
+      def base_diff_item?(task, locale, node)
+        locale == task.base_locale && node.data[:type] == :missing_diff
+      end
+
+      # A string or array of strings, else nil
+      def text_value(value)
+        value if value.is_a?(String) || string_array?(value)
+      end
+
+      def default_values(default)
+        default.is_a?(Hash) ? default.values : Array(default)
+      end
+
+      # The `default:` of the first call to the key that has one
+      def used_default(task, key)
+        @used_defaults ||= used_occurrences(task).transform_values do |occurrences|
+          occurrences.detect { |occ| occ.default_arg.presence }&.default_arg
+        end
+        @used_defaults[key]
+      end
+
       # Whether the key is a form of a plural group of the base locale, such as `apples.few` for `apples.{one,other}`
       def plural_form?(task, key)
         *group, form = SplitKey.split_key(key)
-        return false if group.empty? || !task.plural_suffix?(form)
-
-        task.plural_forms?(task.node(group.join("."), task.base_locale)&.children)
+        task.plural_suffix?(form) && plural_group?(task, group)
       end
 
       def usages(occurrences, limit: MAX_USAGES)
         list = limit ? occurrences.first(limit) : occurrences
-        list.map { |occ| {path: occ.path, line_num: occ.line_num, line: occ.line&.strip} }
+        list.map { |occ| {path: occ.path, line_num: occ.line_num, line: occ.line&.scrub&.strip} }
       end
 
       def variables(task, *values)
