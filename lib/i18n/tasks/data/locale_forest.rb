@@ -234,28 +234,6 @@ module I18n::Tasks
           .join("\n")
       end
 
-      private
-
-      def merge_trees!(other, warn:)
-        other.each do |locale, tree|
-          # The keys in warnings start with the locale, as in a forest whose roots are the locales
-          fetch_or_create(locale).merge!(self.class.check_key_tree!(tree), warn_key_prefix: locale, warn: warn)
-        end
-        self
-      end
-
-      # Every node of the tree with its full key, pre-order, building the keys while walking down instead of with
-      # `Node#full_key`, which would memoize them on the nodes.
-      def each_node_with_key(nodes, prefix = nil, &block)
-        nodes.each do |node|
-          key = prefix ? "#{prefix}.#{node.key}" : node.key
-          yield key, node
-          each_node_with_key(node.children, key, &block) if node.children
-        end
-      end
-
-      public
-
       class << self
         # Adapter from code that works on forests whose roots are locales.
         # @param forest [Siblings] a forest whose root keys are locales.
@@ -279,6 +257,26 @@ module I18n::Tasks
           end
 
           tree
+        end
+      end
+
+      private
+
+      def merge_trees!(other, warn:)
+        other.each do |locale, tree|
+          # The keys in warnings start with the locale, as in a forest whose roots are the locales
+          fetch_or_create(locale).merge!(self.class.check_key_tree!(tree), warn_key_prefix: locale, warn: warn)
+        end
+        self
+      end
+
+      # Every node of the tree with its full key, pre-order, building the keys while walking down instead of with
+      # `Node#full_key`, which would memoize them on the nodes.
+      def each_node_with_key(nodes, prefix = nil, &block)
+        nodes.each do |node|
+          key = prefix ? "#{prefix}.#{node.key}" : node.key
+          yield key, node
+          each_node_with_key(node.children, key, &block) if node.children
         end
       end
     end

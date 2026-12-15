@@ -55,4 +55,19 @@ RSpec.describe "Deprecated methods" do
       expect(result.key_names(root: true)).to eq replacement.call(task).key_names(root: true)
     end
   end
+
+  it "locale_key_missing? warns once, naming its replacement, and returns what it did" do
+    results = nil
+    err = capture_stderr do
+      results = [%w[de same], %w[de only_en], %w[en used.missing]].map { |l, k| task.locale_key_missing?(l, k) }
+      task.locale_key_missing?("de", "same")
+    end
+    expect(err.scan("[DEPRECATED] locale_key_missing? is deprecated").size).to eq 1
+    expect(err).to include("Use `!key_value?(key, locale)")
+    expect(results).to eq [false, true, true]
+  end
+
+  it "missing_used_keys keeps used_key_missing? private" do
+    expect(task.respond_to?(:used_key_missing?)).to be false
+  end
 end
