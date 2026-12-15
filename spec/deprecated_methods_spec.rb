@@ -9,8 +9,11 @@ RSpec.describe "Deprecated methods" do
 
   in_test_app(
     "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-    "config/locales/en.yml" => {"en" => {"same" => "OK", "only_en" => "Only"}}.to_yaml,
+    "config/locales/en.yml" => {"en" => {"same" => "OK", "only_en" => "Only"}, "en-GB" => {"same" => "GB"}}.to_yaml,
     "config/locales/de.yml" => {"de" => {"same" => "OK", "only_de" => "Nur"}}.to_yaml,
+    # Read only when asked for: a locale without keys
+    "config/locales/fr.yml" => "fr:
+",
     "app/views/index.html.slim" => "= t 'used.missing'"
   )
 
@@ -35,6 +38,9 @@ RSpec.describe "Deprecated methods" do
         keys = t.missing_used_keys("de", I18n::Tasks::Data::LocaleForest.detach(used.get("used").children))
         I18n::Tasks::Data::LocaleForest.new("de" => keys).to_siblings
       }],
+    # fr has a file without keys, and ja no file: both are kept as empty locale roots
+    "data_forest" => [->(t) { t.data_forest(%w[en de fr ja]) },
+      ->(t) { t.locale_forest_copy(%w[en de fr ja]).to_siblings(keep_empty: true) }],
     "equal_values_tree" => [->(t) { t.equal_values_tree("de") },
       ->(t) { I18n::Tasks::Data::LocaleForest.new("de" => t.equal_values_keys("de", t.locale_tree_view("en"))).to_siblings }]
   }.each do |name, (deprecated, replacement)|
@@ -47,6 +53,7 @@ RSpec.describe "Deprecated methods" do
       expect(err.scan("[DEPRECATED] #{name.split.first} is deprecated and will be removed in the next major release").size).to eq 1
       expect(err).to include("Use ")
       expect(result.to_hash).to eq replacement.call(task).to_hash
+      expect(result.map(&:key)).to eq replacement.call(task).map(&:key)
       expect(result.to_hash).to be_present unless name == "missing_plural_forest"
       # The replacements' keys keep the locale, as the deprecated methods' do
       expect(result.key_names(root: true)).to eq replacement.call(task).key_names(root: true)

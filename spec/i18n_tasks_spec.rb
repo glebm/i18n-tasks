@@ -165,7 +165,7 @@ RSpec.describe "i18n-tasks" do
     it "outputs stats" do
       t = i18n_task
       out = run_cmd_capture_stderr("health")
-      in_test_app_dir { t.forest_stats(t.data_forest(t.locales)) }.each_value do |v|
+      in_test_app_dir { t.forest_stats(t.locale_forest_copy(t.locales).to_siblings(keep_empty: true)) }.each_value do |v|
         expect(out).to include(v.to_s)
       end
     end
