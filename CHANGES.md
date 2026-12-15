@@ -11,6 +11,7 @@
 
 ### Changed
 
+- `BaseTask#data_forest`, which nothing in i18n-tasks calls any more, warns once when called and will be removed in the next major release. Use `locale_forest_copy(locales).to_siblings(keep_empty: true)` for the same copy, or `data_view(locales).to_siblings` to read the stored trees without copying them (do not change those). [DEPRECATIONS.md](DEPRECATIONS.md) lists it. [#859](https://github.com/glebm/i18n-tasks/pull/859)
 - These `BaseTask` methods, which nothing in i18n-tasks calls any more, warn once when called and will be removed in the next major release. [DEPRECATIONS.md](DEPRECATIONS.md) lists them. [#849](https://github.com/glebm/i18n-tasks/pull/849)
   - `missing_diff_forest`, `missing_used_forest`, `missing_plural_forest` and `prunable_keys`: use `missing_diff_locale_forest`, `missing_used_locale_forest`, `missing_plural_locale_forest` and `prunable_locale_forest`, with `to_siblings` for a forest whose roots are the locales.
   - `missing_diff_tree`, `missing_used_tree` and `equal_values_tree`: use `missing_diff_keys`, `missing_used_keys` and `equal_values_keys` in `Data::LocaleForest.new(locale => ...).to_siblings`. On their own they return the key tree without the locale root, whose keys need `root: true`.
@@ -19,6 +20,7 @@
 
 ### Fixed
 
+- `data-remove -f keys` and the other commands that read `-f keys` input take a key that ends in a dot as the blank key under its parent, as `-f keys` prints it. So `unused -f keys | data-remove -f keys` removes `en.nested.` (`nested: {"": x}`) instead of all of `nested`, and `en.` instead of every key of `en`.
 - `missing`, `unused`, `find` and `health` no longer warn that a key `'used.…' was a leaf, now has children` when a reference in the locale data resolves to keys under a key used in the source, e.g. `t("group")` and `t("link.a")` with `link: :group`. The warning named an internal `used` root and did not say what to change. Such a key used as a whole (`t("group")`) still does not count as covering the keys under it: `unused` may report them, as it did before. [#856](https://github.com/glebm/i18n-tasks/pull/856)
 - `mv`, `cp` and `rm` copy a locale whose keys are in several files once instead of twice, and use less memory on large data, e.g. a 365 MB peak instead of 425 MB for `mv` on Decidim. [#858](https://github.com/glebm/i18n-tasks/pull/858)
 - `levels` and `breadth_first` on a single tree node, e.g. `node("common").levels` in `i18n-tasks irb`, no longer crash with a `TypeError`. [#858](https://github.com/glebm/i18n-tasks/pull/858)

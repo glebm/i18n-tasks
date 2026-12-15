@@ -88,6 +88,38 @@ RSpec.describe "Commands with blank and dotted key segments" do
     end
   end
 
+  describe "blank keys piped from unused -f keys into data-remove -f keys" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"]}}.to_yaml,
+      "config/locales/en.yml" => {"en" => {
+        "" => "Top", "nested" => {"" => "Blank", "used" => "Used"}, "title" => "Title"
+      }}.to_yaml,
+      "app/a.rb" => 't("nested.used"); t("title")'
+    )
+
+    it "remove only the blank keys" do
+      unused = run_cmd("unused", "-fkeys")
+      expect(unused.split("\n")).to contain_exactly("en.", "en.nested.")
+      run_cmd("data-remove", "-fkeys", "-S", unused)
+      expect(YAML.load_file("config/locales/en.yml"))
+        .to eq("en" => {"nested" => {"used" => "Used"}, "title" => "Title"})
+    end
+  end
+
+  describe "a key and a key under it in data-remove -f keys input" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"a" => {"b" => "B", "c" => "C"}, "title" => "Title"}}.to_yaml
+    )
+
+    ["en.a.b en.a", "en.a en.a.b"].each do |keys|
+      it "remove the whole parent for #{keys.inspect}" do
+        run_cmd("data-remove", "-fkeys", "-S", keys)
+        expect(YAML.load_file("config/locales/en.yml")).to eq("en" => {"title" => "Title"})
+      end
+    end
+  end
+
   describe "flat dotted keys in data-remove input" do
     in_test_app(
       "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
