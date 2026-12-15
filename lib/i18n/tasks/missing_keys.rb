@@ -204,11 +204,6 @@ module I18n::Tasks
       end.tap { |tree| tree.leaves { |node| node.data[:type] = :missing_used } }
     end
 
-    # @return [Siblings] the keys used in the source (strict), as a key tree.
-    def used_key_tree
-      Data::LocaleForest.detach(used_tree(strict: true).get("used")&.children)
-    end
-
     # @deprecated Use `Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to)))
     #   .to_siblings`. {#equal_values_keys} alone is the key tree without the locale root: its keys need `root: true`.
     # @return [Siblings] a forest with a `locale` root. Adapter for {#equal_values_keys}.

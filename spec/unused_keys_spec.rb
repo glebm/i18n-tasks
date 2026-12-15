@@ -62,7 +62,7 @@ RSpec.describe "Unused keys" do
     end
 
     it "finds the used keys once for all the locales" do
-      expect(task).to receive(:used_tree).once.and_call_original
+      expect(task).to receive(:build_used_key_tree).once.and_call_original
 
       unused_key_names = task.unused_keys.key_names(root: true)
 
