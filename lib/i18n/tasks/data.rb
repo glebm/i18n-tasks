@@ -36,9 +36,17 @@ module I18n::Tasks
     end
 
     # @return [LocaleForest] a copy of the stored trees of every locale in the files read for `locales`, to change and
-    #   write back with `data.write(forest.to_siblings!(keep_empty: true))`.
+    #   write back with {#write_locale_forest!}.
     def locale_forest_copy(locales = self.locales)
       data_view(locales).to_locale_forest
+    end
+
+    # Writes every locale of the forest, e.g. a {#locale_forest_copy} that a command changed. A locale whose tree is
+    # empty is written empty. The forest's trees are put under locale roots in place, as custom data adapters expect
+    # them: do not use the forest afterwards.
+    # @param forest [LocaleForest]
+    def write_locale_forest!(forest)
+      data.write forest.to_siblings!(keep_empty: true)
     end
 
     # @return [Siblings] a copy of the stored trees. To read them, use {#data_view}; to change and write them back,
