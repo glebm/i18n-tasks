@@ -45,7 +45,8 @@ module I18n::Tasks
 
     # The keys used in the source, with the references in the data resolved, as {#used_tree} has them under its `used`
     # root, without the root.
-    # @param strict [Boolean, nil] if true, dynamic keys are excluded. Defaults to `search.strict`.
+    # @param strict [Boolean, nil] if true, dynamic keys are excluded. True by default, as missing and unused need;
+    #   nil uses `search.strict`.
     # @return [Data::Tree::Siblings] a key tree (no `used` root)
     def used_key_tree(strict: true)
       build_used_key_tree(strict: strict)
@@ -136,8 +137,10 @@ module I18n::Tasks
       resolved_refs.leaves { |node| node.data[:ref_type] = :reference_usage_resolved }
       used_refs.leaves { |node| node.data[:ref_type] = :reference_usage_key }
       tree.subtract_by_key!(raw_refs)
-      tree.merge!(raw_refs) if include_raw_references
-      tree.merge!(used_refs).merge!(resolved_refs)
+      # A reference may resolve to keys under a key used in the source: that is about the source, not the locale data,
+      # so no warning that a leaf gets children
+      tree.merge!(raw_refs, warn: false) if include_raw_references
+      tree.merge!(used_refs, warn: false).merge!(resolved_refs, warn: false)
     end
 
     def used_key_tree_from_source(key_filter: nil, strict: nil)

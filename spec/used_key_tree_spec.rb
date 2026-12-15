@@ -3,6 +3,8 @@
 require "spec_helper"
 
 RSpec.describe "UsedKeys#used_key_tree" do
+  include CaptureStd
+
   let(:task) { I18n::Tasks::BaseTask.new }
 
   around do |ex|
@@ -32,8 +34,33 @@ RSpec.describe "UsedKeys#used_key_tree" do
   end
 
   it "puts the key tree under the used root without copying it" do
-    tree = task.send(:build_used_key_tree, strict: true)
-    allow(task).to receive(:build_used_key_tree).and_return(tree)
-    expect(task.used_tree(strict: true).get("used").children.first).to equal(tree.first)
+    tree = I18n::Tasks::Data::Tree::Siblings.from_nested_hash("a" => "A")
+    used = task.send(:used_root, tree, nil)
+    expect(used.get("used").children.first).to equal(tree.first)
+    expect(used.get("used.a").full_key).to eq "used.a"
+  end
+
+  context "with a reference that resolves under a key used in the source" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"group" => {"x" => "X"}, "nested_link" => :group}}.to_yaml,
+        "app/models/example.rb" => %(I18n.t("group")
+I18n.t("nested_link.x")
+)
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "does not warn that a used key was a leaf" do
+      err = capture_stderr do
+        task.used_tree
+        task.missing_locale_forest
+        task.unused_locale_forest
+      end
+      expect(err).not_to include("was a leaf")
+      expect(task.used_key_tree.key_names(root: true)).to contain_exactly("group.x", "nested_link")
+    end
   end
 end
