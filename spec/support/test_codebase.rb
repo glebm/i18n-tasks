@@ -80,6 +80,10 @@ module TestCodebase
       end
     end
 
+    def in_test_app_dir?
+      @in_dir
+    end
+
     def in_test_app_dir(directory: AT)
       return yield if @in_dir
 
@@ -111,6 +115,9 @@ module TestAppGroup
     metadata[:in_test_app] = true
 
     around do |example|
+      # Also catches a nested group whose in_test_app ran before the outer group's
+      fail "#{example.full_description.inspect} runs in two test apps" if TestCodebase.in_test_app_dir?
+
       TestCodebase.setup(files_block ? instance_exec(&files_block) : files || {})
       TestCodebase.in_test_app_dir { example.call }
     ensure
