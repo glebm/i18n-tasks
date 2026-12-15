@@ -47,12 +47,14 @@ module I18n::Tasks::Scanners
       end
     end
 
-    # scope: literal or code expression or an array of these
+    # scope: literal or code expression or an array of these,
+    # optionally as the first entry of a JavaScript options object: { scope: "home" }
     def scope_arg_re
-      /(?:
+      /(?:\{\s*)?
+       (?:
          :scope\s*=>\s* | (?# :scope => :home )
          scope:\s*        (?#    scope: :home )
-        ) (\[[^\n)%#]*\]|[^\n)%#,]*)/x
+        ) (\[[^\n)%#]*\]|[^\n)%#,}]*)/x
     end
 
     # match a limited subset of code expressions (no parenthesis, commas, etc)

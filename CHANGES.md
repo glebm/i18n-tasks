@@ -9,6 +9,9 @@
 - Every command warns about locale files whose top-level key is not the locale they were read for, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for that locale, which used to happen silently.
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
 - The pattern scanner finds `i18n.t(...)` and `i18n.translate(...)` calls, as written with i18n-js, like `I18n.t(...)`. [#453](https://github.com/glebm/i18n-tasks/issues/453)
+  - A `scope:` that opens an options object, as in `i18n.t("name", { scope: "user" })`, is read like `scope:` in Ruby.
+  - If your JavaScript calls another library's `i18n.t`, such as i18next's, its keys are now reported as missing. Leave those files out with `search.exclude`.
+  - Names that only end in `I18n`, such as `myI18n.t(...)`, are no longer read as translate calls.
 
 ### Changed
 

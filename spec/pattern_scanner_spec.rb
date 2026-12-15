@@ -50,13 +50,15 @@ RSpec.describe "PatternScanner" do
       # i18n-js: https://github.com/glebm/i18n-tasks/issues/453
       'i18n.t("a.b")',
       'i18n.translate("a.b")',
-      '$(".x").html(i18n.t("a.b"))'].each do |string|
+      '$(".x").html(i18n.t("a.b"))',
+      'window.I18n.t("a.b")'].each do |string|
       it "matches #{string}" do
         expect(pattern).to match string
       end
     end
 
-    ["t \"a.b'", "t a.b", 'theme_t "a.b."', 'foo.t("a.b")'].each do |string|
+    ["t \"a.b'", "t a.b", 'theme_t "a.b."', 'foo.t("a.b")',
+      'myi18n.t("a.b")', 'my_i18n.t("a.b")', 'xI18n.t("a.b")'].each do |string|
       it "does not match #{string}" do
         expect(pattern).not_to match string
       end
