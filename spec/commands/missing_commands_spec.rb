@@ -8,13 +8,11 @@ RSpec.describe "Missing commands" do
   let(:missing_keys) { {"a" => "A", "ref" => :ref} }
   let(:config) { {base_locale: "en", locales: %w[es fr]} }
 
-  around do |ex|
-    TestCodebase.setup(
+  in_test_app do
+    {
       "config/i18n-tasks.yml" => config.to_yaml,
       "config/locales/es.yml" => {"es" => missing_keys}.to_yaml
-    )
-    TestCodebase.in_test_app_dir { ex.call }
-    TestCodebase.teardown
+    }
   end
 
   describe "#add_missing" do

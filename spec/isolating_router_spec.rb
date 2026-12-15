@@ -3,14 +3,10 @@
 require "spec_helper"
 
 RSpec.describe "Isolating router" do
-  around do |spec|
-    TestCodebase.setup(
-      "app/components/movies_component.en.yml" => {en: {title: "Movies"}}.to_yaml,
-      "app/components/games_component.en.yml" => {en: {title: "Games"}}.to_yaml
-    )
-    TestCodebase.in_test_app_dir { spec.run }
-    TestCodebase.teardown
-  end
+  in_test_app(
+    "app/components/movies_component.en.yml" => {en: {title: "Movies"}}.to_yaml,
+    "app/components/games_component.en.yml" => {en: {title: "Games"}}.to_yaml
+  )
 
   let(:translated_forest) do
     I18n::Tasks::Data::Tree::Siblings.from_nested_hash(

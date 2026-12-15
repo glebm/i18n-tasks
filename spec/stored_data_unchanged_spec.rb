@@ -8,16 +8,14 @@ require "spec_helper"
 RSpec.describe "Commands and the stored locale trees" do
   let(:config) { {"base_locale" => "en", "locales" => %w[en de]} }
 
-  around do |ex|
-    TestCodebase.setup(
+  in_test_app do
+    {
       "config/i18n-tasks.yml" => config.to_yaml,
       "config/locales/en.yml" => {"en" => {"a" => "A", "b" => "B", "ref" => :a,
                                            "items" => {"one" => "Item", "other" => "Items"}}}.to_yaml,
       "config/locales/de.yml" => {"de" => {"a" => "DE A", "extra" => "DE X", "items" => {"other" => "DE"}}}.to_yaml,
       "app/models/x.rb" => "t('a'); t('used.missing'); t('items', count: 2)"
-    )
-    TestCodebase.in_test_app_dir { ex.call }
-    TestCodebase.teardown
+    }
   end
 
   # The trees the task holds for each locale it has read, as nested hashes with each leaf's data.

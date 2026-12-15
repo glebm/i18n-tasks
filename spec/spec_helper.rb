@@ -27,4 +27,5 @@ RSpec.configure do |config|
   config.include CaptureStd
   config.include Trees
   config.include KeysAndOccurrences
+  config.extend TestAppGroup
 end

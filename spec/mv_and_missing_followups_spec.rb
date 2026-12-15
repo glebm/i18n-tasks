@@ -3,16 +3,12 @@
 require "spec_helper"
 
 RSpec.describe "mv with an empty target, and missing warnings" do
-  around do |ex|
-    TestCodebase.setup(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-      "config/locales/en.yml" => {"en" => {"a" => "A", "q" => {"r" => "R"}, "s" => "S"}}.to_yaml,
-      "config/locales/de.yml" => {"de" => {"a" => "DE A", "s" => {"t" => "DE T"}}}.to_yaml,
-      "app/models/x.rb" => "t('q'); t('a')"
-    )
-    TestCodebase.in_test_app_dir { ex.call }
-    TestCodebase.teardown
-  end
+  in_test_app(
+    "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+    "config/locales/en.yml" => {"en" => {"a" => "A", "q" => {"r" => "R"}, "s" => "S"}}.to_yaml,
+    "config/locales/de.yml" => {"de" => {"a" => "DE A", "s" => {"t" => "DE T"}}}.to_yaml,
+    "app/models/x.rb" => "t('q'); t('a')"
+  )
 
   def files
     %w[en de].to_h { |locale| [locale, File.read("config/locales/#{locale}.yml")] }
