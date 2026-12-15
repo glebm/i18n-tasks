@@ -432,12 +432,13 @@ data:
   between single quotes, double quotes and no quotes.
 - `double_quoted`: every string value is double-quoted. A value with a newline is written as a `|` literal block.
 - `preserve`: a value that is already in the file keeps its style there (`'single'`, `"double"`, `|` or `>`).
-  Values that were not quoted in the file, and new values, are written as with `auto`, so a changed value
-  that now needs quotes gets them.
+  A quoted value that now has a line break is written as a `|` block. Values that were not quoted in the file,
+  and new values, are written as with `auto`, so a changed value that now needs quotes gets them.
 
 Only string values are restyled: keys, symbols, numbers, booleans and `nil` are written as with `auto`.
 Psych may still pick another style where the requested one cannot hold a value, e.g. a block with trailing spaces.
-Before writing, i18n-tasks reads the YAML back; if it differs from the data, the file is written with Psych's plain output.
+Before writing, i18n-tasks reads the YAML back. If it differs from the data, the file is written with `auto` styles,
+and if that differs too, with Psych's plain output.
 
 #### Custom adapters
 

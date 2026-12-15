@@ -64,8 +64,27 @@ RSpec.describe "YAML spec" do
 
     it "falls back to plain Psych output if the cleaned-up YAML would not read back the same" do
       tree = {"en" => {"a" => "x 😀"}}
-      allow(adapter).to receive(:strip_trailing_spaces).and_return("en: corrupted\n")
+      allow(adapter).to receive(:round_trips?).and_return(false)
       expect(adapter.dump(tree, {})).to eq(tree.to_yaml)
+    end
+
+    it "keeps trailing spaces rather than escape emoji when stripping them would change a value" do
+      tree = {"en" => {"e" => "😀", "v" => %w[six four five one two four six one one two five six].join("  ")}}
+      dumped = adapter.dump(tree, {line_width: 40})
+      expect(adapter.parse(dumped, {})).to eq(tree)
+      expect(dumped).to include("six \n")
+      expect(dumped).to include('"😀"')
+      expect(dumped).not_to include("\\U")
+    end
+
+    it "checks the round trip with the classes the tree holds permitted" do
+      dumped = adapter.dump({"en" => {"d" => Date.new(2020, 1, 1), "e" => "😀"}}, {})
+      expect(dumped).to eq("---\nen:\n  d: 2020-01-01\n  e: \"😀\"\n")
+    end
+
+    it "writes strings in other encodings without raising" do
+      tree = {"en" => {"a" => (+"caf\xE9").force_encoding(Encoding::ISO_8859_1), "e" => "😀"}}
+      expect(adapter.parse(adapter.dump(tree, {}), {})).to eq("en" => {"a" => "café", "e" => "😀"})
     end
   end
 
@@ -202,7 +221,12 @@ RSpec.describe "YAML spec" do
     describe "invalid value" do
       it "raises a CommandError" do
         expect { dump(tree, {scalar_style: "single"}) }
-          .to raise_error(I18n::Tasks::CommandError, /scalar_style.*"single".*auto, double_quoted, preserve/)
+          .to raise_error(I18n::Tasks::CommandError, /data\.yaml\.write\.scalar_style.*"single".*auto, double_quoted, preserve/)
+      end
+
+      it "raises when the data is set up, before a command does any work" do
+        task = I18n::Tasks::BaseTask.new(data: {yaml: {write: {scalar_style: "single"}}})
+        expect { task.data }.to raise_error(I18n::Tasks::CommandError, /data\.yaml\.write\.scalar_style/)
       end
     end
 
@@ -327,6 +351,11 @@ RSpec.describe "YAML spec" do
         expect(yaml).to eq(value.to_yaml)
       end
 
+      it "writes a quoted value that now has a line break as a literal block" do
+        yaml = preserve({"en" => {"a" => "Hello\nWorld\n", "b" => "x\ny\n"}}, "en:\n  a: 'Hello'\n  b: \"x\"\n")
+        expect(yaml).to eq("---\nen:\n  a: |\n    Hello\n    World\n  b: |\n    x\n    y\n")
+      end
+
       it "keeps a literal block with emoji a literal block" do
         value = {"en" => {"a" => "hi 😀\nthere\n"}}
         yaml = preserve(value, "en:\n  a: |\n    hi\n    there\n")
@@ -352,6 +381,12 @@ RSpec.describe "YAML spec" do
         allow(adapter).to receive(:style_resolver).and_return(force_plain)
         # A plain `yes` would read back as `true`.
         expect(dump(value, {scalar_style: "double_quoted"})).to eq(value.to_yaml)
+      end
+
+      it "falls back to the auto styles, keeping emoji, before Psych's plain output" do
+        value = {"a" => "yes", "b" => "😀"}
+        allow(adapter).to receive(:style_resolver).and_return(->(_path, _value) { Psych::Nodes::Scalar::PLAIN })
+        expect(dump(value, {scalar_style: "double_quoted"})).to eq(%(---\na: 'yes'\nb: "😀"\n))
       end
 
       it "leaves values libyaml cannot write as a literal block to libyaml" do

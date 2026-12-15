@@ -39,8 +39,12 @@ module I18n::Tasks
           def dump(tree, options)
             options = (options || {}).dup
             resolver = style_resolver(extract_scalar_style(options), options.delete(EXISTING_CONTENT_OPTION))
-            yaml = strip_trailing_spaces(emit(tree, options, resolver))
-            round_trips?(yaml, tree) ? yaml : tree.to_yaml(options)
+            candidates(tree, options, resolver).find { |yaml| round_trips?(yaml, tree) } || tree.to_yaml(options)
+          end
+
+          # @raise [CommandError] if `scalar_style` is not one of SCALAR_STYLES.
+          def validate_write_options!(options)
+            scalar_style(options) if options.respond_to?(:key?)
           end
 
           # @return [Boolean] whether the given write options ask for `scalar_style: preserve`.
@@ -66,6 +70,20 @@ module I18n::Tasks
           end
 
           private
+
+          # The texts `dump` tries in order, built only as needed: the requested styles with trailing spaces stripped,
+          # then with them kept (stripping can change a folded value whose wrapped line ends in a space), then the
+          # same two with Psych's own styles if a requested style cannot hold a value exactly.
+          def candidates(tree, options, resolver)
+            Enumerator.new do |out|
+              [resolver, nil].uniq.each do |styles|
+                yaml = emit(tree, options, styles)
+                stripped = strip_trailing_spaces(yaml)
+                out << stripped
+                out << yaml if stripped != yaml
+              end
+            end
+          end
 
           # Builds the Psych AST, applies the scalar styles from `resolver` (if any), then emits it with astral
           # characters masked.
@@ -171,16 +189,19 @@ module I18n::Tasks
               end
             when "preserve"
               styles = existing_styles(existing_content)
-              ->(path, _value) { preserved_style(styles[path]) }
+              ->(path, value) { preserved_style(styles[path], value) }
             end
           end
 
           # Plain values are left to Psych: a changed value such as "yes" or "a: b" may need quotes now.
-          # Folded (>) values are kept folded; the round-trip check falls back if one cannot be emitted exactly.
-          def preserved_style(style)
+          # A quoted value that now has a line break is written as a literal block, as quoted multi-line
+          # scalars are hard to read. Folded (>) values are kept folded; `dump` falls back if one cannot be
+          # emitted exactly.
+          def preserved_style(style, value)
             case style
-            when Psych::Nodes::Scalar::SINGLE_QUOTED, Psych::Nodes::Scalar::DOUBLE_QUOTED,
-                 Psych::Nodes::Scalar::LITERAL, Psych::Nodes::Scalar::FOLDED
+            when Psych::Nodes::Scalar::SINGLE_QUOTED, Psych::Nodes::Scalar::DOUBLE_QUOTED
+              value.include?("\n") ? Psych::Nodes::Scalar::LITERAL : style
+            when Psych::Nodes::Scalar::LITERAL, Psych::Nodes::Scalar::FOLDED
               style
             end
           end
@@ -214,12 +235,17 @@ module I18n::Tasks
           end
 
           def extract_scalar_style(options)
-            value = scalar_style_value(options)
+            style = scalar_style(options)
             options.delete(:scalar_style)
             options.delete("scalar_style")
+            style
+          end
+
+          def scalar_style(options)
+            value = scalar_style_value(options)
             style = value.nil? ? "auto" : value.to_s
             unless SCALAR_STYLES.include?(style)
-              fail CommandError, "Invalid yaml.write.scalar_style: #{value.inspect}. " \
+              fail CommandError, "Invalid data.yaml.write.scalar_style: #{value.inspect}. " \
                                  "Expected one of: #{SCALAR_STYLES.join(", ")}"
             end
             style
