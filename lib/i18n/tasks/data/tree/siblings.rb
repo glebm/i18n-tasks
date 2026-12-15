@@ -332,17 +332,28 @@ module I18n::Tasks::Data::Tree
 
       # @param paths [Enumerable<KeyPath>] the paths of the leaves, used segment by segment: a segment may be blank
       #   or contain dots.
-      # @return [Siblings] a forest with a leaf without a value at each path
+      # @return [Siblings] a forest with a leaf without a value at each path. When one path is a prefix of
+      #   another, the shorter one wins, whatever the order: `en.a` and `en.a.b` give a leaf at `en.a`.
       def from_key_paths(paths, opts = {})
         build_forest(opts) do |forest|
           paths.each do |path|
             siblings = forest
             path.segments.each_with_index do |segment, index|
-              node = siblings.key_to_node[segment] ||
-                siblings.append!([::I18n::Tasks::Data::Tree::Node.new(key: segment)]).key_to_node[segment]
-              break if index == path.size - 1
+              node = siblings.key_to_node[segment]
+              if index == path.size - 1
+                # a shorter path replaces the keys an earlier, longer one added under this node
+                if node
+                  node.children = nil
+                else
+                  siblings.append!([::I18n::Tasks::Data::Tree::Node.new(key: segment)])
+                end
+                break
+              end
+              # an earlier, shorter path already ends here
+              break if node&.leaf?
 
-              node.children ||= []
+              node ||= siblings.append!([::I18n::Tasks::Data::Tree::Node.new(key: segment, children: [])])
+                .key_to_node[segment]
               siblings = node.children
             end
           end

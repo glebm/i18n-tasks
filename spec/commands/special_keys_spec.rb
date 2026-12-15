@@ -126,6 +126,24 @@ RSpec.describe "Commands with blank and dotted key segments" do
     end
   end
 
+  describe "a key and a key under it in data-remove -f keys input" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
+        "config/locales/en.yml" => {"en" => {"a" => {"b" => "B", "c" => "C"}, "title" => "Title"}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    ["en.a.b en.a", "en.a en.a.b"].each do |keys|
+      it "remove the whole parent for #{keys.inspect}" do
+        run_cmd("data-remove", "-fkeys", "-S", keys)
+        expect(YAML.load_file("config/locales/en.yml")).to eq("en" => {"title" => "Title"})
+      end
+    end
+  end
+
   describe "flat dotted keys in data-remove input" do
     around do |ex|
       TestCodebase.setup(
