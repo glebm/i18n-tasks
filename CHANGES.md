@@ -67,6 +67,7 @@
 
 ### Performance
 
+- `add-missing` uses less memory on large data, e.g. a 360 MB peak instead of 430 MB on Mastodon: tree nodes no longer keep their full key once it has been built. [#860](https://github.com/glebm/i18n-tasks/pull/860)
 - `rm` and `mv` are faster on large trees, e.g. `rm 'decidim.admin.*'` on Decidim takes 9.7 s instead of 15.8 s. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 
 ## v1.2.1
