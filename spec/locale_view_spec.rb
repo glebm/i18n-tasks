@@ -9,7 +9,7 @@ RSpec.describe "LocaleView" do
     task.locales.flat_map { |locale| task.data[locale].nodes.to_a }
   end
 
-  # Reads the instance variables, so that taking the snapshot creates no data hash and memoizes no key.
+  # Reads the instance variables, so that taking the snapshot creates no data hash.
   def snapshot
     stored_nodes.map do |node|
       [node.object_id, node.value.dup, node.instance_variable_get(:@data).dup,

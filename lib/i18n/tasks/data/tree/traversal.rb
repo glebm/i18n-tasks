@@ -69,9 +69,9 @@ module I18n::Tasks
         self
       end
 
-      # `node.full_key(root: root)`.
+      # `node.full_key(root: root)`. Interpolated, so that a key that was a Symbol or an Integer gives a UTF-8 String.
       def self.full_key(node, root)
-        (node.parent? && (root || node.parent.parent?)) ? "#{full_key(node.parent, root)}.#{node.key}" : node.key.to_s.dup
+        (node.parent? && (root || node.parent.parent?)) ? "#{full_key(node.parent, root)}.#{node.key}" : "#{node.key}" # rubocop:disable Style/RedundantInterpolation
       end
 
       def self.each_leaf_key(node, key, root, &visitor)

@@ -26,7 +26,7 @@ RSpec.describe "Commands reading the stored locale trees" do
   end
 
   # Every node of the stored trees, with its value, data and children. Reads the instance variables, so that taking
-  # the snapshot creates no data hash and memoizes no key.
+  # the snapshot creates no data hash.
   def snapshot
     %w[en de].to_h do |locale|
       [locale, task.data[locale].nodes.map do |node|

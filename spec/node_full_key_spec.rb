@@ -10,6 +10,22 @@ RSpec.describe "Data::Tree::Node#full_key" do
     expect(save.full_key).to eq "en.common.save"
     expect(save.full_key(root: false)).to eq "common.save"
     expect(forest.first.full_key(root: false)).to eq "en"
+    expect(forest.get("en.common").full_key(root: false)).to eq "common"
+  end
+
+  it "keeps a blank segment and a dot in a segment as they are" do
+    tree = I18n::Tasks::Data::Tree::Siblings.from_nested_hash("en" => {"a" => {"" => "blank", "c.d" => "dotted"}})
+    blank, dotted = tree.first.children.first.children.to_a
+    expect([blank.full_key, dotted.full_key]).to eq ["en.a.", "en.a.c.d"]
+    expect([blank.full_key(root: false), dotted.full_key(root: false)]).to eq ["a.", "a.c.d"]
+  end
+
+  it "returns a new UTF-8 String each time" do
+    root = I18n::Tasks::Data::Tree::Siblings.from_nested_hash(1 => {2 => "x"}).first
+    expect(root.full_key).to eq "1"
+    expect(root.full_key.encoding).to eq Encoding::UTF_8
+    expect(root.children.first.full_key(root: false).encoding).to eq Encoding::UTF_8
+    expect(root.full_key).not_to equal root.full_key
   end
 
   it "keeps nothing on the node or its ancestors" do
