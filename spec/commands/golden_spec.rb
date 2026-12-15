@@ -10,9 +10,14 @@ RSpec.describe "Command output" do
 
   in_test_app(Golden.app_files("app"))
 
-  # The commands read these, e.g. `config` prints the translation keys. CI sets some of them.
+  # The commands read these, e.g. `config` prints the translation keys, and CI sets GOOGLE_TRANSLATE_API_KEY. A key
+  # in a failure message would end up in the CI log and the uploaded test results.
   env = %w[CONFIRM DEEPL_AUTH_KEY DEEPL_HOST DEEPL_VERSION GOOGLE_TRANSLATE_API_KEY OPENAI_API_KEY OPENAI_MODEL
     WATSONX_API_KEY WATSONX_MODEL WATSONX_PROJECT_ID YANDEX_API_KEY]
+  # Never let a key from the environment reach a failure message or a golden file, cleared or not
+  secret_values = ENV.select { |name, _| name.match?(/KEY|TOKEN|SECRET|PASSWORD/) }.values.reject { |v| v.size < 4 }
+  let(:secrets) { secret_values }
+
   around do |example|
     saved = env.to_h { |name| [name, ENV.delete(name)] }
     example.call
@@ -114,6 +119,7 @@ RSpec.describe "Command output" do
   # Takes out what changes between runs and machines: the app's directory, the gem's version and the time. The app
   # has no plural group that a table prints as a Hash, as Ruby 3.4 changed how Hash#inspect spaces `=>`.
   def normalize(text)
+    text = secrets.reduce(text) { |result, secret| result.gsub(secret, "<secret>") }
     text.gsub(Dir.pwd, "<app>").gsub(I18n::Tasks::VERSION, "<version>")
       .gsub(/^Generated at: .*$/, "Generated at: <time>").gsub(/ +$/, "")
   end
