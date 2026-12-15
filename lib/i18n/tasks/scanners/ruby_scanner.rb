@@ -8,10 +8,11 @@ require "i18n/tasks/scanners/ruby_parser_factory"
 require "i18n/tasks/scanners/ast_matchers/default_i18n_subject_matcher"
 require "i18n/tasks/scanners/ast_matchers/message_receivers_matcher"
 require "i18n/tasks/scanners/ast_matchers/rails_model_matcher"
+require "i18n/tasks/scanners/prism_matchers/matcher_set"
 require "i18n/tasks/scanners/prism_matchers/rails_model_matcher"
+require "i18n/tasks/scanners/prism_matchers/translate_matcher"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "i18n/tasks/scanners/prism_scanners/visitor"
-require "i18n/tasks/scanners/receiver_messages"
 require "prism"
 
 module I18n::Tasks::Scanners
@@ -157,13 +158,9 @@ module I18n::Tasks::Scanners
 
       if config[:receiver_messages]
         @matchers = config[:receiver_messages].map do |receiver, message|
-          # Receivers may be given as constant names, e.g. "I18n", or as Parser nodes.
-          unless receiver.is_a?(::AST::Node)
-            receiver = ReceiverMessages.to_ast_node(ReceiverMessages.normalize_receiver(receiver))
-          end
           AstMatchers::MessageReceiversMatcher.new(
             receivers: [receiver],
-            message: message.to_sym,
+            message: message,
             scanner: self
           )
         end
@@ -183,8 +180,7 @@ module I18n::Tasks::Scanners
         Array(config[:ast_matchers]).each do |class_name|
           matcher_class = ActiveSupport::Inflector.constantize(class_name)
           if matcher_class <= PrismMatchers::BaseMatcher
-            warn_once("search.ast_matchers: #{class_name} is a Prism matcher and is only used with `prism:` set. " \
-                      "See #{PRISM_EXTENSIONS_DOC}")
+            warn_once(prism_matcher_skipped_warning(class_name))
             next
           end
           @matchers << matcher_class.new(scanner: self)
@@ -219,7 +215,7 @@ module I18n::Tasks::Scanners
         rails:,
         file_path: path,
         model_hierarchy: -> { prism_model_hierarchy(parsed) },
-        **prism_extensions
+        matchers: prism_matchers
       )
       parsed.accept(visitor)
 
@@ -237,7 +233,7 @@ module I18n::Tasks::Scanners
         parsed_comment = Prism.parse(payload)
         next if parsed_comment.respond_to?(:errors) && parsed_comment.errors.any?
 
-        comment_visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(rails:, **prism_extensions)
+        comment_visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(rails:, matchers: prism_matchers)
         parsed_comment.value.accept(comment_visitor)
 
         comment_visitor.process.each do |translation_call|
@@ -268,69 +264,54 @@ module I18n::Tasks::Scanners
       config[:prism] != "ruby"
     end
 
-    # The `receiver_messages` and the matchers the Prism visitor uses, read from the config.
+    # The matchers listed in `ast_matchers` that the Prism scanner runs, besides its built-in TranslateMatcher.
     # Logs a warning for each configured extension that the Prism scanner does not support.
     #
-    # @return [{receiver_messages: Hash{Symbol => Set}, matchers: Array<PrismMatchers::BaseMatcher>}]
-    def prism_extensions
-      @prism_extensions ||= begin
-        matchers, bridged_receiver_messages = prism_matchers
-        {
-          receiver_messages: ReceiverMessages.to_lookup(prism_receiver_messages + bridged_receiver_messages),
-          matchers: matchers
-        }
-      end
-    end
-
-    def prism_receiver_messages
-      return ReceiverMessages::DEFAULT.dup unless config[:receiver_messages]
-
-      config[:receiver_messages].filter_map do |receiver, message|
-        [ReceiverMessages.normalize_receiver(receiver), ReceiverMessages.normalize_message(message)]
-      rescue ArgumentError => e
-        warn_once("search.receiver_messages: #{e.message}. The Prism scanner only supports nil and constant " \
-                  "receivers and ignores this entry. See #{PRISM_EXTENSIONS_DOC}")
-        nil
-      end
-    end
-
-    # @return [[Array<PrismMatchers::BaseMatcher>, Array<[receiver, message]>]] the Prism matchers, and the
-    #   receiver messages of the legacy MessageReceiversMatcher subclasses listed in `ast_matchers`.
-    def prism_matchers # rubocop:disable Metrics/AbcSize,Metrics/MethodLength
-      matchers = []
-      receiver_messages = []
-      Array(config[:ast_matchers]).each do |class_name|
-        matcher_class = ActiveSupport::Inflector.constantize(class_name)
-        if matcher_class <= PrismMatchers::BaseMatcher
-          matchers << matcher_class.new(scanner: self)
-        elsif matcher_class == AstMatchers::RailsModelMatcher
-          # Handled by the visitor in Rails mode.
-          matchers << PrismMatchers::RailsModelMatcher.new(scanner: self) unless prism_rails?
-        elsif matcher_class == AstMatchers::DefaultI18nSubjectMatcher
-          # Handled by the visitor in Rails mode.
-          unless prism_rails?
-            warn_once("search.ast_matchers: #{class_name} is only supported by the Prism scanner with " \
-                      "`prism: \"rails\"`, and is ignored with `prism: \"ruby\"`. See #{PRISM_EXTENSIONS_DOC}")
-          end
-        elsif matcher_class <= AstMatchers::MessageReceiversMatcher
-          receiver_messages.concat(legacy_receiver_messages(class_name, matcher_class))
-        else
-          warn_once("search.ast_matchers: #{class_name} is a whitequark/parser matcher and is ignored by the Prism " \
-                    "scanner. Port it to I18n::Tasks::Scanners::PrismMatchers::BaseMatcher, see #{PRISM_EXTENSIONS_DOC}")
+    # @return [PrismMatchers::MatcherSet]
+    def prism_matchers
+      @prism_matchers ||= begin
+        if config[:receiver_messages]
+          warn_once("search.receiver_messages is not used by the Prism scanner. For your own translation methods, " \
+                    "subclass I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher and list it in " \
+                    "`search.ast_matchers`. See #{PRISM_EXTENSIONS_DOC}")
         end
+        PrismMatchers::MatcherSet.new(Array(config[:ast_matchers]).filter_map { |class_name| prism_matcher(class_name) })
       end
-      [matchers, receiver_messages]
     end
 
-    # A MessageReceiversMatcher subclass that sets its own receivers and message is read as `receiver_messages`.
-    def legacy_receiver_messages(class_name, matcher_class)
-      matcher = matcher_class.new(scanner: self)
-      message = ReceiverMessages.normalize_message(matcher.message)
-      matcher.receivers.map { |receiver| [ReceiverMessages.normalize_receiver(receiver), message] }
-    rescue ArgumentError => e
-      warn_once("search.ast_matchers: #{class_name} cannot be used by the Prism scanner (#{e.message}) and is " \
-                "ignored. Use `receiver_messages` instead, see #{PRISM_EXTENSIONS_DOC}")
-      []
+    # @return [PrismMatchers::BaseMatcher, nil] the Prism matcher for an `ast_matchers` entry, or nil.
+    def prism_matcher(class_name) # rubocop:disable Metrics/MethodLength
+      matcher_class = ActiveSupport::Inflector.constantize(class_name)
+      if matcher_class <= PrismMatchers::BaseMatcher
+        matcher_class.new(scanner: self)
+      elsif matcher_class == AstMatchers::RailsModelMatcher
+        # Handled by the visitor in Rails mode.
+        PrismMatchers::RailsModelMatcher.new(scanner: self) unless prism_rails?
+      elsif matcher_class == AstMatchers::DefaultI18nSubjectMatcher
+        # Handled by the visitor in Rails mode.
+        unless prism_rails?
+          warn_once("search.ast_matchers: #{class_name} is only supported by the Prism scanner with " \
+                    "`prism: \"rails\"`, and is ignored with `prism: \"ruby\"`. See #{PRISM_EXTENSIONS_DOC}")
+        end
+      else
+        replacement = if matcher_class <= AstMatchers::MessageReceiversMatcher
+          "I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher"
+        else
+          "I18n::Tasks::Scanners::PrismMatchers::BaseMatcher"
+        end
+        warn_once("search.ast_matchers: #{class_name} is a whitequark/parser matcher and is ignored by the Prism " \
+                  "scanner. Port it to a subclass of #{replacement}, see #{PRISM_EXTENSIONS_DOC}")
+      end
+    end
+
+    def prism_matcher_skipped_warning(class_name)
+      if config[:prism]
+        "search.ast_matchers: #{class_name} is a Prism matcher and is not run on files scanned with the " \
+          "whitequark/parser scanner (`i18n-tasks-skip-prism`). See #{PRISM_EXTENSIONS_DOC}"
+      else
+        "search.ast_matchers: #{class_name} is a Prism matcher and is only used with `prism:` set. " \
+          "See #{PRISM_EXTENSIONS_DOC}"
+      end
     end
 
     def warn_once(message)

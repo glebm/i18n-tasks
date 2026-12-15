@@ -5,8 +5,6 @@ require "i18n/tasks/scanners/results/occurrence"
 
 module I18n::Tasks::Scanners::AstMatchers
   class MessageReceiversMatcher < BaseMatcher
-    attr_reader :receivers, :message
-
     def initialize(scanner:, receivers:, message:)
       super(scanner: scanner)
       @receivers = Array(receivers)

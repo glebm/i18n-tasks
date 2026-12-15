@@ -1,6 +1,7 @@
 # Extending the Prism scanner
 
-Status: proposal, partly implemented (see [Implementation status](#implementation-status)).
+Status: implemented for the next minor release, except the later deprecations (see
+[Deprecation path](#deprecation-path)).
 
 The plan is to make Prism the default Ruby scanner and later drop the whitequark/parser gem. The parser-based
 scanner has three extension points, all built on Parser AST nodes:
@@ -13,8 +14,13 @@ scanner has three extension points, all built on Parser AST nodes:
 
 Before this change, all of (1) and (2) were silently ignored with `prism:` set.
 
-This document proposes how each maps to Prism, with a deprecation path that keeps configs working for as long as the
-parser gem is around. The aim is a small, stable API rather than a framework.
+The Prism scanner has one extension point for (1) and (2): **matchers**. A matcher gets a `Prism::CallNode` and
+returns the keys the call uses. Translation calls themselves (`t`, `I18n.t`, …) are found by a built-in matcher,
+`TranslateMatcher`, and a project's own translation methods are subclasses of it. There is no separate
+`receiver_messages` setting for Prism. The aim is a small, stable API rather than a framework.
+
+[skills/i18n-tasks-prism-matcher/SKILL.md](../skills/i18n-tasks-prism-matcher/SKILL.md) is an agent skill for
+writing a matcher, with the steps and checks below.
 
 ## How the extension points are used
 
@@ -47,61 +53,59 @@ From a sample of the public `config/i18n-tasks.yml` files GitHub code search ret
   on `RubyAstScanner`. None subclass `RubyScanner` to reach the Parser AST.
 
 So almost all real-world use is (a) the two built-in matchers, and (b) "also treat `X.foo(key)` as `t(key)`".
-Both can be served without exposing Prism nodes. A Prism matcher API is still worth having for the long tail (such
-as the `default_i18n_subject`/`human_attribute_name` kind of rule for other libraries), but it can be small.
+Both are matchers in the Prism scanner: (a) are built in, and (b) is a three-line subclass of `TranslateMatcher`.
 
 ## Built-in matchers
 
 | Matcher                     | `prism: "rails"`                                                  | `prism: "ruby"`                                  |
 |-----------------------------|-------------------------------------------------------------------|--------------------------------------------------|
-| `RailsModelMatcher`         | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class` and calls inside the model | Uses `PrismMatchers::RailsModelMatcher`, which finds the same keys for calls on a constant |
-| `DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Warns: relative keys in mailers need the Rails mode |
-| `MessageReceiversMatcher` subclasses that set their own receivers and message | Read as `receiver_messages` entries | Same |
+| `PrismMatchers::TranslateMatcher` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
+| `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI | Uses `PrismMatchers::RailsModelMatcher`, which finds the same keys for calls on a constant (without STI) |
+| `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Warns: relative keys in mailers need the Rails mode |
 
-No warning is logged for the no-ops.
+No warning is logged for the no-ops. Any other parser matcher, including `MessageReceiversMatcher` subclasses, is
+ignored by the Prism scanner with a warning that names the Prism base class to port it to.
 
 Differences from the parser scanner, kept as they are:
 
 - Prism's `RailsModelMatcher` output matches the Prism Rails mode, not the parser matcher: `model_name.human`
   gives `activerecord.models.user.one` (or `.other` for `count:` > 1) with `activerecord.models.user` as a
-  candidate key, and `human_attribute_name(:name)` has `attributes.name` as a candidate key.
+  candidate key, `human_attribute_name(:name)` has `attributes.name` as a candidate key, and dotted attributes are
+  split like Rails does (`"a.b.c"` gives `activerecord.attributes.user/a/b.c`).
 - The parser `DefaultI18nSubjectMatcher` resolves `.subject` from the file path anywhere (e.g. in a module included in
   mailers); Prism only in classes named `*Mailer`.
 
-## `receiver_messages` without Parser nodes
+## Translation calls
 
-A receiver is written as:
+`PrismMatchers::TranslateMatcher` finds `t`, `t!`, `translate` and `translate!` without a receiver, or on `I18n` or
+`::I18n`. For a project's own translation methods, subclass it and set `messages` and `receivers`:
 
-- `nil` (`null` in YAML): a call without a receiver, e.g. `t(".key")`. Relative keys work as with `t`.
-- a constant name, e.g. `"I18n"`, `"::I18n"`, `"Foo::Bar"`. A name matches the receiver as written, like the Parser
-  node did: `"I18n"` matches `I18n.t` but not `::I18n.t`.
-- *(deprecated)* a Parser `const` node, read as the equivalent name while the parser gem is a dependency.
-
-The message is a Symbol or a String. This makes it possible to configure `receiver_messages` in YAML:
+```ruby
+# The parser scanner's OptionalTMatcher above, ported:
+class OptionalTMatcher < I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher
+  def messages = %i[optional_t]
+  def receivers = ["I18nUtils"]
+end
+```
 
 ```yaml
 search:
-  receiver_messages:
-    - [null, t]
-    - [I18n, t]
-    - ["::I18n", t]
-    - [It, it]
+  prism: "rails"
+  ast_matchers:
+    - OptionalTMatcher
 ```
 
-The default is `t`, `t!`, `translate`, `translate!` on `nil`, `"I18n"` and `"::I18n"`
-(`I18n::Tasks::Scanners::ReceiverMessages::DEFAULT`).
+- `receivers` are constant names, or `nil` for a call without a receiver. A name matches with or without a leading
+  `::`: `"I18n"` matches `I18n.t` and `::I18n.t`.
+- The first argument is the key and the keyword arguments are the options, as for `t`. Calls without a receiver
+  resolve relative keys (`it(".title")`); calls on a receiver do not (`I18n.t(".title")` is the key `title`).
+- The built-in `TranslateMatcher` always runs, so a subclass adds calls; it does not replace `t`.
+- Magic comments (`# i18n-tasks-use it("key")`) use the same matchers.
+- A call with a configured name but another receiver, e.g. `Service.translate(...)`, is not a translation call, and
+  translation calls in its arguments are found.
 
-Only constants and no receiver are supported. Prism warns about and ignores entries with other receivers, such as a
-Parser `send` node. A receiver like `self` or `helpers` could be added as a reserved string later if anyone needs it.
-
-Behaviour notes:
-
-- Both scanners accept the new form. The parser scanner converts names to Parser nodes.
-- A call that has a configured name but another receiver, e.g. `Service.translate(...)`, is now treated like any
-  other call by the Prism scanner, so translation calls in its arguments are found (as the parser scanner does).
-- `receiver_messages` also applies to `i18n-tasks-use` magic comments.
-- *Divergence:* the parser scanner ignores `ast_matchers` when `receiver_messages` is set. The Prism scanner uses
-  both, and keeps its Rails rules. See [open questions](#open-questions).
+`search.receiver_messages` stays as it is for the parser scanner. The Prism scanner does not read it, and logs a
+warning pointing to `TranslateMatcher` when it is set. It had no users in the code search above.
 
 ## Prism matcher API
 
@@ -132,27 +136,40 @@ search:
 ```
 
 - `BaseMatcher.new(scanner:)`, as for parser matchers; `scanner.config` gives the search config (e.g. `strict`).
-- `match(node)` receives a `Prism::CallNode` and returns `nil`, one `Match`, or an Array of them.
+- `messages` returns method names as Symbols or Strings, or `nil` for every call. It is read once, when the scanner
+  is set up; anything else raises an `ArgumentError` naming the matcher.
+- `match(node)` receives a `Prism::CallNode` and returns `nil`, one `Match`, or an Array of them. Anything else
+  raises an `ArgumentError` naming the matcher, so a mistake fails the scan instead of losing keys silently.
 - Helpers: `arguments(node)` (the same argument reading as `t` calls: literals as values, values that cannot be
-  read statically as nil, in their place), `literal_string(value)`, `constant_name(node)` (`"Foo::Bar"`, `"::I18n"`, or nil), and
-  `translation(key, options: {}, candidate_keys: [])`, which builds a `Match`.
-- `Match` is `Struct(:key, :options, :candidate_keys)`. The visitor turns each into the same `TranslationCall` a `t`
-  call produces at that node, so:
+  read statically as nil, in their place), `literal_string(value)`, `constant_name(node)` (`"Foo::Bar"`, `"::I18n"`,
+  or nil), and `translation(key, options: {}, candidate_keys: [])`, which builds a `Match`.
+- `translation` takes a String or Symbol key, and raises for anything else, and for candidate keys of a relative
+  key (which the visitor could not resolve).
+- The visitor turns each `Match` into the same `TranslationCall` a `t` call produces at that node, so:
   - a key starting with `.` is relative and resolved like `t(".key")` at the same place: views, partials, view
     components, controller actions (with candidate keys for parent paths), mailers, and actions using a
     `before_action` method;
   - the `"scope"` option is applied, and the key is dropped if the scope cannot be read;
   - `candidate_keys` are reported like those of `human_attribute_name`.
-- The visitor consults matchers only for calls that are not translation calls (`receiver_messages`) and not handled
-  by the built-in Rails rules (`before_action`, `human_attribute_name`, `model_name.human`, `mail`,
-  `default_i18n_subject`). This prevents duplicate occurrences, and lets ports of built-in matchers be listed in
-  either mode. Nested calls (the call's arguments and block) are still visited.
 - Matchers also run on the code in `i18n-tasks-use` magic comments.
 - Registration reuses `ast_matchers` (and `I18n::Tasks.add_ast_matcher`): the scanner tells the two kinds apart by
   their base class. The parser scanner skips Prism matchers with a warning, and the Prism scanner skips parser matchers
   with a warning, so one list works in both modes during the transition, and nothing needs renaming at removal.
 
-`PrismMatchers::RailsModelMatcher` is the built-in example.
+### Order
+
+For each method call, the Prism scanner asks, in this order:
+
+1. The built-in `TranslateMatcher`.
+2. In Rails mode, the built-in Rails rules (`before_action`, `human_attribute_name`, `model_name.human`, `mail`,
+   `default_i18n_subject`).
+3. The matchers in `ast_matchers`: first those whose `messages` include the method name, then those with `messages`
+   `nil`, each in the order listed.
+
+The first that matches claims the call, and later ones are not asked. This prevents duplicate occurrences, and lets
+ports of built-in matchers be listed in either mode. The arguments and block of a call claimed by a matcher are
+still visited, so `page_title(t(".a"))` finds both keys. Calls the built-in Rails rules handle are an exception:
+their arguments and block are not visited (except for `before_action`).
 
 Deliberately not in the API:
 
@@ -174,56 +191,39 @@ Prism matcher. `RelativeKeys#absolute_key` and `OccurrenceFromPosition` stay as 
 
 **Next minor (this change):**
 
-- Prism honours `receiver_messages`, in the new form and the AST-node form.
-- Prism matchers in `ast_matchers`; legacy built-ins and `MessageReceiversMatcher` subclasses mapped as above.
-- With `prism:` set, a warning (once per process) for each extension the Prism scanner ignores: parser matchers,
-  `DefaultI18nSubjectMatcher` in Ruby mode, unsupported `receiver_messages` receivers. Without `prism:`, a warning
-  for Prism matchers (which the parser scanner cannot run).
+- Prism matchers in `ast_matchers`, and `TranslateMatcher` for translation methods. Legacy built-in matchers are
+  mapped as above.
+- With `prism:` set, a warning (once per process) for each extension the Prism scanner ignores: `receiver_messages`,
+  parser matchers (including `MessageReceiversMatcher` subclasses), and `DefaultI18nSubjectMatcher` in Ruby mode.
+  Without `prism:`, and on files read with `i18n-tasks-skip-prism`, a warning for Prism matchers, which the parser
+  scanner cannot run.
 
 **When Prism becomes the default (a later minor):**
 
-- `[DEPRECATED]` warnings for: `AST::Node` receivers in `receiver_messages`; `AstMatchers::BaseMatcher` subclasses,
-  including `MessageReceiversMatcher` subclasses (suggesting a `receiver_messages` entry); the `prism:` value `false`/
-  unset as an explicit opt-out of Prism, if there is one.
+- `[DEPRECATED]` warnings for `receiver_messages` and `AstMatchers::BaseMatcher` subclasses, including
+  `MessageReceiversMatcher` subclasses, each naming the Prism replacement; and for the `prism:` value `false`/unset
+  as an explicit opt-out of Prism, if there is one.
 - Built-in `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` names keep working without warning:
   they are in many configs and cost nothing to keep as aliases.
 - The config template lists `PrismMatchers` only.
 
 **Major (parser removed):**
 
-- Remove `AstMatchers::BaseMatcher`, `MessageReceiversMatcher`, `RubyAstCallFinder`, the parser code paths in
-  `RubyScanner`/`ErbAstScanner`, and the `i18n-tasks-skip-prism` magic comment.
-- `AST::Node` receivers and parser matchers become a configuration error naming the replacement.
+- Remove `receiver_messages`, `AstMatchers::BaseMatcher`, `MessageReceiversMatcher`, `RubyAstCallFinder`, the parser
+  code paths in `RubyScanner`/`ErbAstScanner`, and the `i18n-tasks-skip-prism` magic comment.
+- `receiver_messages` and parser matchers become a configuration error naming the replacement.
 - Keep `AstMatchers::RailsModelMatcher` / `DefaultI18nSubjectMatcher` as constants for the Prism equivalents
   (or accept the names in config only).
 
 ## Open questions
 
-1. **`receiver_messages` with `ast_matchers`.** The parser scanner drops `ast_matchers` (including `RailsModelMatcher`)
-   when `receiver_messages` is set; Prism uses both. Keep the Prism behaviour (proposed), or match the parser?
-2. **`"I18n"` vs `"::I18n"`.** Names match as written, like Parser nodes. Should `"I18n"` also match `::I18n`
-   (simpler to configure; Rails' own constant lookup would treat them the same in nearly all code)?
-3. **Registration key.** Reuse `ast_matchers` for Prism matchers (proposed), or add `prism_matchers` /
+1. **Registration key.** Reuse `ast_matchers` for Prism matchers (proposed), or add `prism_matchers` /
    `I18n::Tasks.add_prism_matcher` and deprecate `ast_matchers` with the parser?
-4. **Should matchers see calls handled by built-in rules?** Proposed: no, to avoid duplicates. The alternative is to
-   consult them for every call and let them opt out.
-5. **Context for matchers.** Is resolving relative keys from the visitor enough, or do matchers need the current
+2. **Context for matchers.** Is resolving relative keys from the visitor enough, or do matchers need the current
    class/method (e.g. for `self.class.human_attribute_name`-style rules)? Exposing it fixes the visitor's internal
    structure as API.
-6. **`DefaultI18nSubjectMatcher` in Ruby mode / outside `*Mailer` classes.** Accept the narrower Prism behaviour, or
+3. **`DefaultI18nSubjectMatcher` in Ruby mode / outside `*Mailer` classes.** Accept the narrower Prism behaviour, or
    make the Prism mailer rules detect mailers by superclass or path (`app/mailers/`)?
-7. **Warning level.** Warnings are `[WARN]` once per process. Should they be `[DEPRECATED]` already, or silenceable?
-
-## Implementation status
-
-Implemented, with specs in `spec/prism_extensions_spec.rb`:
-
-- `I18n::Tasks::Scanners::ReceiverMessages`: reading receivers as names, `nil` or Parser `const` nodes; used by
-  both scanners.
-- The Prism visitor honours `receiver_messages` (calls, relative keys, magic comments).
-- `PrismMatchers::BaseMatcher`, `PrismMatchers::Match` and `PrismMatchers::RailsModelMatcher`, registered via
-  `ast_matchers`.
-- Mapping of the built-in and `MessageReceiversMatcher`-based `ast_matchers` to Prism, and the warnings.
-
-Only designed: the `[DEPRECATED]` warnings and removals of the later releases, and the README/wiki changes for custom
-scanners.
+4. **Warning level.** Warnings are `[WARN]` once per process. Should they be `[DEPRECATED]` already, or silenceable?
+5. **Nested calls of the Rails rules.** Should the arguments and block of calls the Rails rules handle be visited,
+   e.g. `t(".body")` inside `mail(to: …) { … }`? That would find more keys in existing projects.

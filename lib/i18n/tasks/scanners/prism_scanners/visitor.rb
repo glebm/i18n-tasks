@@ -4,15 +4,16 @@ require "prism/visitor"
 require_relative "nodes"
 require_relative "arguments"
 require_relative "model_hierarchy"
-require "i18n/tasks/scanners/receiver_messages"
+require "i18n/tasks/scanners/prism_matchers/matcher_set"
+require "i18n/tasks/scanners/prism_matchers/translate_matcher"
 
 # Implementation of Prism::Visitor (https://ruby.github.io/prism/rb/Prism/Visitor.html)
 # It processes the parsed AST from Prism and creates a new AST with the nodes defined in prism_scanners/nodes.rb
 # It defines processing of arguments in a way that is needed for the translation calls.
 # The argument `rails` is used to determine if the scanner should handle Rails specific calls, such as
 # `before_action`, `human_attribute_name`, and `model_name.human`.
-# `receiver_messages` is a Hash of the receiver names (nil for no receiver) by method name of translation calls,
-# see ReceiverMessages.to_lookup. `matchers` are PrismMatchers::BaseMatcher instances.
+# Translation calls are found by PrismMatchers::TranslateMatcher. `matchers` is a PrismMatchers::MatcherSet of the
+# matchers listed in `search.ast_matchers`.
 
 module I18n::Tasks::Scanners::PrismScanners
   class Visitor < Prism::Visitor # rubocop:disable Metrics/ClassLength
@@ -20,13 +21,40 @@ module I18n::Tasks::Scanners::PrismScanners
 
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
-    DEFAULT_RECEIVER_MESSAGES = I18n::Tasks::Scanners::ReceiverMessages.to_lookup(
-      I18n::Tasks::Scanners::ReceiverMessages::DEFAULT
-    ).freeze
+    VISIBILITY_CALLS = %i[private protected public].freeze
+    BUILT_IN_MATCHERS = I18n::Tasks::Scanners::PrismMatchers::MatcherSet.new(
+      [I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher.new(scanner: nil)]
+    )
+    NO_MATCHERS = I18n::Tasks::Scanners::PrismMatchers::MatcherSet.new([])
 
-    def initialize(rails: false, file_path: nil, model_hierarchy: nil, receiver_messages: nil, matchers: [])
+    # The keys that `Model.human_attribute_name(attribute_name)` looks up, like Rails, most specific first.
+    # @param lookup_keys [Array<String>] the model's i18n keys, e.g. ["admin/user"], subclass first for STI.
+    # @return [Array<String>]
+    def self.human_attribute_name_keys(lookup_keys, attribute_name)
+      if attribute_name.include?(".")
+        namespace, _, attribute = attribute_name.rpartition(".")
+        namespace = namespace.tr(".", "/")
+        if attribute.present?
+          attr_key = "#{namespace}.#{attribute}"
+          separator = "/"
+        else
+          attr_key = namespace
+          separator = "."
+        end
+
+        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}#{separator}#{attr_key}" }
+        keys << "activerecord.attributes.#{attr_key}"
+        keys << "attributes.#{attr_key}"
+        keys << "attributes.#{attribute}" if attribute.present?
+      else
+        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}.#{attribute_name}" }
+        keys << "attributes.#{attribute_name}"
+      end
+      keys
+    end
+
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil, matchers: NO_MATCHERS)
       @calls = []
-      @receiver_messages = receiver_messages || DEFAULT_RECEIVER_MESSAGES
       @matchers = matchers
 
       @current_module = nil
@@ -103,17 +131,15 @@ module I18n::Tasks::Scanners::PrismScanners
     def visit_call_node(node)
       handle_comments(node)
 
-      if %i[private protected public].include?(node.name)
+      # Order: translation calls, then the Rails rules, then the matchers from the config.
+      if VISIBILITY_CALLS.include?(node.name)
         handle_visibility_call(node)
-      elsif translation_call?(node)
-        add_i18n_translation_call(node)
-      else
+      elsif !add_matches(node, BUILT_IN_MATCHERS)
         handled_call = handle_rails_call_node(node) { super } if @rails
 
         return if handled_call
 
-        handle_matchers(node)
-        parent.add_call(node)
+        parent.add_call(node) unless add_matches(node, @matchers)
       end
 
       super
@@ -145,19 +171,6 @@ module I18n::Tasks::Scanners::PrismScanners
 
     private
 
-    def add_i18n_translation_call(node)
-      args, kwargs = process_arguments(node)
-      parent.add_translation_call(
-        TranslationCall.new(
-          node: node,
-          key: args[0],
-          receiver: node.receiver,
-          options: kwargs,
-          parent: parent
-        )
-      )
-    end
-
     # Only calls directly in a class body, e.g. not in a method or a nested module.
     def handle_visibility_call(node)
       return if node.receiver || @current_class.nil? || !parent.equal?(@current_class)
@@ -181,35 +194,25 @@ module I18n::Tasks::Scanners::PrismScanners
       Arguments.read(node)
     end
 
-    # Calls listed in `receiver_messages`, by default t/t!/translate/translate! without a receiver or on I18n.
-    # Calls with other receivers, e.g. Service.translate(:key), are not translation calls.
-    def translation_call?(node)
-      receivers = @receiver_messages[node.name]
-      return false unless receivers
+    # Records the matches of the first matcher in the set that matches the call.
+    # @return [Boolean] whether a matcher matched the call
+    def add_matches(node, matchers)
+      matches = matchers.match(node)
+      return false unless matches
 
-      receivers.include?(I18n::Tasks::Scanners::ReceiverMessages.prism_receiver_name(node.receiver))
-    end
-
-    def handle_matchers(node)
-      @matchers.each do |matcher|
-        messages = matcher.messages
-        next if messages && !messages.include?(node.name)
-
-        result = matcher.match(node)
-        # Not Array(result): a Match is a Struct, which Array() turns into its values.
-        (result.is_a?(Array) ? result : [result]).compact.each do |match|
-          parent.add_translation_call(
-            TranslationCall.new(
-              node: node,
-              key: match.key,
-              receiver: nil,
-              options: match.options || {},
-              candidate_keys: match.candidate_keys,
-              parent: parent
-            )
+      matches.each do |match|
+        parent.add_translation_call(
+          TranslationCall.new(
+            node: node,
+            key: match.key,
+            receiver: nil,
+            options: match.options || {},
+            candidate_keys: match.candidate_keys,
+            parent: parent
           )
-        end
+        )
       end
+      true
     end
 
     def handle_comments(node)
@@ -230,7 +233,7 @@ module I18n::Tasks::Scanners::PrismScanners
         parse_result = Prism.parse(string)
         next if parse_result.respond_to?(:errors) && parse_result.errors.any?
 
-        visitor = Visitor.new(rails: @rails, receiver_messages: @receiver_messages, matchers: @matchers)
+        visitor = Visitor.new(rails: @rails, matchers: @matchers)
         parse_result.value.accept(visitor)
 
         # Process and remap the found translation calls to be for the found comment
@@ -422,28 +425,7 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def human_attribute_name_keys(model_key, attribute_name)
-      lookup_keys = model_lookup_keys(model_key)
-
-      if attribute_name.include?(".")
-        namespace, _, attribute = attribute_name.rpartition(".")
-        namespace = namespace.tr(".", "/")
-        if attribute.present?
-          attr_key = "#{namespace}.#{attribute}"
-          separator = "/"
-        else
-          attr_key = namespace
-          separator = "."
-        end
-
-        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}#{separator}#{attr_key}" }
-        keys << "activerecord.attributes.#{attr_key}"
-        keys << "attributes.#{attr_key}"
-        keys << "attributes.#{attribute}" if attribute.present?
-      else
-        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}.#{attribute_name}" }
-        keys << "attributes.#{attribute_name}"
-      end
-      keys
+      self.class.human_attribute_name_keys(model_lookup_keys(model_key), attribute_name)
     end
 
     def with_lexical_scope(constant_path)

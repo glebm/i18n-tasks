@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "i18n/tasks/scanners/prism_matchers/base_matcher"
+require "i18n/tasks/scanners/prism_scanners/visitor"
 
 module I18n::Tasks::Scanners::PrismMatchers
   # Port of {I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher} to Prism. Finds the keys of
@@ -24,7 +25,8 @@ module I18n::Tasks::Scanners::PrismMatchers
     private
 
     # User.human_attribute_name(:name) -> activerecord.attributes.user.name, or attributes.name
-    # Product.human_attribute_name("status.active") -> activerecord.attributes.product/status.active
+    # Product.human_attribute_name("status.active") -> activerecord.attributes.product/status.active, or ...
+    # The same keys as the Rails mode, without following STI parent classes.
     def human_attribute_name(node)
       model = model_key(node.receiver)
       return unless model
@@ -35,11 +37,8 @@ module I18n::Tasks::Scanners::PrismMatchers
       attribute = literal_string(args.first)
       return if attribute.nil? || attribute.empty?
 
-      if attribute.include?(".")
-        translation("activerecord.attributes.#{model}/#{attribute}")
-      else
-        translation("activerecord.attributes.#{model}.#{attribute}", candidate_keys: "attributes.#{attribute}")
-      end
+      keys = I18n::Tasks::Scanners::PrismScanners::Visitor.human_attribute_name_keys([model], attribute)
+      translation(keys.first, candidate_keys: keys.drop(1))
     end
 
     # User.model_name.human(count: 2) -> activerecord.models.user.other, or activerecord.models.user

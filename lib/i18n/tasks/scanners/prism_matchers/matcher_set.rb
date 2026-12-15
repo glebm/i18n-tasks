@@ -1,0 +1,74 @@
+# frozen_string_literal: true
+
+require "i18n/tasks/scanners/prism_matchers/base_matcher"
+
+module I18n::Tasks::Scanners::PrismMatchers
+  # The matchers of a scanner, indexed by method name, with their results checked.
+  class MatcherSet
+    # @param matchers [Array<BaseMatcher>] in the order they are asked.
+    # @raise [ArgumentError] if a matcher's #messages is not nil or a list of method names.
+    def initialize(matchers)
+      @by_message = {}
+      @any_call = []
+      matchers.each do |matcher|
+        messages = read_messages(matcher)
+        if messages.nil?
+          @any_call << matcher
+        else
+          messages.each { |message| (@by_message[message] ||= []) << matcher }
+        end
+      end
+    end
+
+    def empty?
+      @by_message.empty? && @any_call.empty?
+    end
+
+    # Asks the matchers for the method name of the call: first those that list the name in #messages, then those
+    # that look at every call, each in the order given.
+    #
+    # @param node [Prism::CallNode]
+    # @return [Array<Match>, nil] the matches of the first matcher that returned any, or nil.
+    # @raise [ArgumentError] if a matcher returns something other than nil, a Match or an Array of them.
+    def match(node)
+      named = @by_message[node.name]
+      matchers = if named.nil? then @any_call
+      elsif @any_call.empty? then named
+      else named + @any_call
+      end
+
+      matchers.each do |matcher|
+        matches = check_result(matcher, matcher.match(node))
+        return matches unless matches.empty?
+      end
+      nil
+    end
+
+    private
+
+    def read_messages(matcher)
+      messages = matcher.messages
+      return nil if messages.nil?
+
+      valid = messages.is_a?(Array) && messages.all? { |message| message.is_a?(Symbol) || message.is_a?(String) }
+      unless valid
+        fail ArgumentError, "#{matcher.class.name}#messages must return nil or an Array of method names, " \
+                            "got #{messages.inspect}"
+      end
+
+      messages.map(&:to_sym)
+    end
+
+    def check_result(matcher, result)
+      # Not Array(result): a Match is a Struct, which Array() turns into its values.
+      matches = result.is_a?(Array) ? result.compact : [result].compact
+      matches.each do |match|
+        next if match.is_a?(Match) && match.key.is_a?(String)
+
+        fail ArgumentError, "#{matcher.class.name}#match must return nil, a Match or an Array of Matches " \
+                            "(built with #translation), got #{result.inspect}"
+      end
+      matches
+    end
+  end
+end

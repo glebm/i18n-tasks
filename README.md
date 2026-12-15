@@ -478,18 +478,26 @@ search:
 
 ##### Custom translation methods and matchers
 
-Both scanners read `receiver_messages`, the calls that are translation calls. Receivers are constant names, or `nil` for calls without a receiver:
+The Prism scanner is extended with matchers, listed in `ast_matchers`. For your own translation methods, subclass `TranslateMatcher`, which finds `t` and `I18n.t`:
 
-```yaml
-search:
-  prism: "rails"
-  receiver_messages:
-    - [null, t]
-    - [I18n, t]
-    - [It, it]
+```ruby
+# lib/i18n_tasks/it_matcher.rb
+class ItMatcher < I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher
+  def messages = %i[it]          # method names
+  def receivers = [nil, "It"]    # constant names, or nil for no receiver: it(".key") and It.it("key")
+end
 ```
 
-The Prism scanner also runs the `ast_matchers` that subclass `I18n::Tasks::Scanners::PrismMatchers::BaseMatcher`. Matchers written for the whitequark/parser scanner are ignored with a warning, except for the built-in ones and subclasses of `MessageReceiversMatcher`. See [doc/prism-extensions.md](doc/prism-extensions.md).
+```yaml
+# config/i18n-tasks.yml
+<% require "./lib/i18n_tasks/it_matcher" %>
+search:
+  prism: "rails"
+  ast_matchers:
+    - ItMatcher
+```
+
+For other calls, subclass `I18n::Tasks::Scanners::PrismMatchers::BaseMatcher`. The Prism scanner does not read `receiver_messages`, and ignores matchers written for the whitequark/parser scanner with a warning, except for the built-in ones. See [doc/prism-extensions.md](doc/prism-extensions.md), and the agent skill in [skills/i18n-tasks-prism-matcher](skills/i18n-tasks-prism-matcher/SKILL.md) for writing a matcher.
 
 ##### Help us out with testing
 

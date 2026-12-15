@@ -12,6 +12,28 @@ module PrismExtensionsSpec
     end
   end
 
+  # Its Prism port.
+  class PrismOptionalTMatcher < I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher
+    def messages
+      %i[optional_t]
+    end
+
+    def receivers
+      ["I18nUtils"]
+    end
+  end
+
+  # `it(".key")` and `It.it("key")`.
+  class ItMatcher < I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher
+    def messages
+      %w[it]
+    end
+
+    def receivers
+      [nil, "It"]
+    end
+  end
+
   # A legacy matcher on Parser nodes that Prism cannot run.
   class LegacyMatcher < I18n::Tasks::Scanners::AstMatchers::BaseMatcher
     def convert_to_key_occurrences(_send_node, _method_name, location: nil)
@@ -53,44 +75,32 @@ RSpec.describe "Prism scanner extensions" do
     I18n::Tasks::Scanners::RubyScanner.warned.to_a
   end
 
-  describe "receiver_messages" do
+  describe "translation calls" do
     let(:source) do
       <<~RUBY
         it("no_receiver")
         It.it("on_it")
+        ::It.it("on_top_level_it")
         It.t("t_on_it")
         I18n.it("it_on_i18n")
         I18n.t("i18n_t")
+        ::I18n.translate!(:top_level_i18n)
       RUBY
     end
 
-    it "is read from constant names" do
-      expect(keys(source, receiver_messages: [[nil, :it], ["It", "it"]])).to eq(%w[no_receiver on_it])
+    it "finds t, t!, translate and translate! without a receiver or on I18n" do
+      expect(keys(source)).to eq(%w[i18n_t top_level_i18n])
     end
 
-    it "is read from Parser nodes" do
-      receiver_messages = [nil, AST::Node.new(:const, [nil, :It])].product(%i[it])
-      expect(keys(source, receiver_messages: receiver_messages)).to eq(%w[no_receiver on_it])
+    it "finds the calls of TranslateMatcher subclasses" do
+      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::ItMatcher]))
+        .to eq(%w[no_receiver on_it on_top_level_it i18n_t top_level_i18n])
     end
 
-    it "keeps the default translation calls when not set" do
-      expect(keys(source)).to eq(%w[i18n_t])
-    end
-
-    it "matches a constant as written" do
-      source = <<~RUBY
-        I18n.t("plain")
-        ::I18n.t("top_level")
-        Foo::Bar.t("namespaced")
-        ::Foo::Bar.t("top_level_namespaced")
-      RUBY
-      expect(keys(source, receiver_messages: [["::I18n", :t], ["Foo::Bar", :t]])).to eq(%w[top_level namespaced])
-    end
-
-    it "resolves relative keys of calls without a receiver" do
-      source = "it('.title')\nIt.it('.not_relative')\n"
-      expect(keys(source, path: "app/views/events/show.html.erb.rb", receiver_messages: [[nil, :it], ["It", :it]]))
-        .to eq(%w[events.show.title not_relative])
+    it "resolves relative keys of calls without a receiver only" do
+      source = "it('.title')\nIt.it('.not_relative')\nI18n.t('.not_relative_either')\n"
+      expect(keys(source, path: "app/views/events/show.html.erb.rb", ast_matchers: %w[PrismExtensionsSpec::ItMatcher]))
+        .to eq(%w[events.show.title not_relative not_relative_either])
     end
 
     it "is used in magic comments" do
@@ -98,24 +108,24 @@ RSpec.describe "Prism scanner extensions" do
         # i18n-tasks-use it("from_comment")
         foo
       RUBY
-      expect(keys(source, receiver_messages: [[nil, :it]])).to eq(%w[from_comment])
+      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::ItMatcher])).to eq(%w[from_comment])
     end
 
     it "scans the arguments of calls on other receivers" do
       expect(keys('Service.translate(I18n.t("inner"))')).to eq(%w[inner])
     end
 
-    it "warns about and ignores receivers that are not constants" do
-      receiver_messages = [[AST::Node.new(:send, [nil, :helpers]), :t], [nil, :t]]
-      expect(keys(%(helpers.t("a")\nt("b")), receiver_messages: receiver_messages)).to eq(%w[b])
-      expect(warnings).to contain_exactly(a_string_including("receiver_messages", "ignores this entry"))
+    it "warns that receiver_messages is not used" do
+      expect(keys(source, receiver_messages: [[nil, :it]])).to eq(%w[i18n_t top_level_i18n])
+      expect(warnings).to contain_exactly(a_string_including("receiver_messages is not used", "TranslateMatcher"))
     end
 
-    it "is honoured by the Parser scanner when given as constant names" do
+    it "keeps receiver_messages working in the Parser scanner" do
       Tempfile.create(["receivers", ".rb"]) do |file|
         file.write(source)
         file.flush
-        scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {receiver_messages: [[nil, "it"], ["It", :it]]})
+        receiver_messages = [nil, AST::Node.new(:const, [nil, :It])].product(%i[it])
+        scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {receiver_messages: receiver_messages})
         expect(scanner.send(:scan_file, file.path).map(&:first)).to eq(%w[no_receiver on_it])
       end
     end
@@ -142,7 +152,8 @@ RSpec.describe "Prism scanner extensions" do
       expect(results.map { |_key, occurrence| occurrence.candidate_keys }).to eq(
         [
           %w[activerecord.attributes.user.name attributes.name],
-          %w[activerecord.attributes.foo/bar/status.active],
+          %w[activerecord.attributes.foo/bar/status.active activerecord.attributes.status.active
+            attributes.status.active attributes.active],
           %w[activerecord.models.foo/bar.other activerecord.models.foo/bar],
           %w[activerecord.models.user.one activerecord.models.user]
         ]
@@ -153,6 +164,8 @@ RSpec.describe "Prism scanner extensions" do
     it "finds the same keys with the Prism RailsModelMatcher as with the Rails mode" do
       source = <<~RUBY
         User.human_attribute_name(:name)
+        User.human_attribute_name("a.b.c")
+        User.human_attribute_name("trailing.")
         Admin::User.model_name.human(count: :other)
         Admin::User.model_name.human(count: 1)
         Admin::User.model_name.human(count: :one)
@@ -169,10 +182,17 @@ RSpec.describe "Prism scanner extensions" do
       expect(warnings).to contain_exactly(a_string_including("DefaultI18nSubjectMatcher", 'prism: "rails"'))
     end
 
-    it "reads the receivers and message of MessageReceiversMatcher subclasses" do
+    it "warns about MessageReceiversMatcher subclasses and suggests TranslateMatcher" do
       source = "I18nUtils.optional_t('optional')\nI18n.t('regular')\n"
-      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::OptionalTMatcher])).to eq(%w[optional regular])
-      expect(warnings).to be_empty
+      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::OptionalTMatcher])).to eq(%w[regular])
+      expect(warnings).to contain_exactly(
+        a_string_including("PrismExtensionsSpec::OptionalTMatcher", "PrismMatchers::TranslateMatcher")
+      )
+    end
+
+    it "runs the Prism port of a MessageReceiversMatcher subclass" do
+      source = "I18nUtils.optional_t('optional')\noptional_t('no_receiver')\nI18n.t('regular')\n"
+      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::PrismOptionalTMatcher])).to eq(%w[optional regular])
     end
 
     it "warns about and ignores Parser matchers" do
@@ -195,6 +215,18 @@ RSpec.describe "Prism scanner extensions" do
         expect(scanner.send(:scan_file, file.path).map(&:first)).to eq(%w[b])
       end
       expect(warnings).to contain_exactly(a_string_including("only used with `prism:` set"))
+    end
+
+    it "warns that Prism matchers are not run on files the Parser scanner reads in Prism mode" do
+      Tempfile.create(["matchers", ".rb"]) do |file|
+        file.write("# i18n-tasks-skip-prism\npage_title('a')\nt('b')\n")
+        file.flush
+        scanner = I18n::Tasks::Scanners::RubyScanner.new(
+          config: {prism: "rails", ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher]}
+        )
+        expect(scanner.send(:scan_file, file.path).map(&:first)).to eq(%w[b])
+      end
+      expect(warnings).to contain_exactly(a_string_including("not run on files scanned with the whitequark/parser"))
     end
   end
 
@@ -251,6 +283,54 @@ RSpec.describe "Prism scanner extensions" do
       expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::AnyCallMatcher])).to eq(
         %w[a activerecord.attributes.user.name matched.foo]
       )
+    end
+
+    it "still visit the arguments of the calls they claim" do
+      source = "page_title('outer', t('inner'))\n"
+      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher])).to eq(%w[outer inner])
+    end
+
+    it "take string messages and symbol keys" do
+      matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::BaseMatcher) do
+        def messages = %w[page_title]
+
+        def match(_node) = translation(:"events.title")
+      end
+      stub_const("PrismExtensionsSpec::SymbolMatcher", matcher)
+      expect(keys("page_title\n", ast_matchers: %w[PrismExtensionsSpec::SymbolMatcher])).to eq(%w[events.title])
+    end
+
+    it "fail loudly when a matcher returns something other than matches" do
+      matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::BaseMatcher) do
+        def self.name = "BadMatcher"
+
+        def messages = %i[page_title]
+
+        def match(_node) = "events.title"
+      end
+      stub_const("PrismExtensionsSpec::BadMatcher", matcher)
+      expect { keys("page_title\n", ast_matchers: %w[PrismExtensionsSpec::BadMatcher]) }
+        .to raise_error(ArgumentError, /BadMatcher#match must return nil, a Match or an Array of Matches/)
+    end
+
+    it "fail loudly when messages are not method names" do
+      matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::BaseMatcher) do
+        def self.name = "BadMessagesMatcher"
+
+        def messages = :page_title
+
+        def match(_node) = nil
+      end
+      stub_const("PrismExtensionsSpec::BadMessagesMatcher", matcher)
+      expect { keys("page_title\n", ast_matchers: %w[PrismExtensionsSpec::BadMessagesMatcher]) }
+        .to raise_error(ArgumentError, /BadMessagesMatcher#messages must return nil or an Array of method names/)
+    end
+
+    it "reject keys that are not strings and candidate keys of relative keys" do
+      matcher = I18n::Tasks::Scanners::PrismMatchers::BaseMatcher.new(scanner: nil)
+      expect { matcher.send(:translation, 1) }.to raise_error(ArgumentError, /must be a String or Symbol/)
+      expect { matcher.send(:translation, ".title", candidate_keys: "title") }
+        .to raise_error(ArgumentError, /candidate keys are not supported/)
     end
   end
 end

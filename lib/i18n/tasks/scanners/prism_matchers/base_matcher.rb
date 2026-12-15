@@ -1,13 +1,12 @@
 # frozen_string_literal: true
 
 require "prism"
-require "i18n/tasks/scanners/receiver_messages"
 require "i18n/tasks/scanners/prism_scanners/arguments"
 
 module I18n::Tasks::Scanners
   # Matchers that extend the Prism scanner. See doc/prism-extensions.md.
   module PrismMatchers
-    # A key used by a call found by a matcher.
+    # A key used by a call found by a matcher. Build it with {BaseMatcher#translation}.
     #
     # @!attribute key [String] the key. A key starting with "." is relative and resolved like the key of `t(".key")`
     #   at the same place.
@@ -18,17 +17,18 @@ module I18n::Tasks::Scanners
 
     # Base class for Prism matchers, listed in `search.ast_matchers`.
     #
-    # The scanner calls {#match} for each call that is not a translation call (`receiver_messages`) and that the
-    # built-in Rails rules do not handle, and whose name is one of {#messages}.
+    # For each method call, the scanner asks the matchers whose {#messages} include the method name. The first one
+    # whose {#match} returns a {Match} claims the call. See doc/prism-extensions.md for the order.
     class BaseMatcher
       attr_reader :scanner
 
-      # @param scanner [I18n::Tasks::Scanners::RubyScanner]
+      # @param scanner [I18n::Tasks::Scanners::RubyScanner, nil]
       def initialize(scanner:)
         @scanner = scanner
       end
 
       # @return [Array<Symbol>, nil] the method names this matcher looks at, or nil for every call.
+      #   Read once, when the scanner is set up.
       def messages
         nil
       end
@@ -57,14 +57,37 @@ module I18n::Tasks::Scanners
         end
       end
 
-      # @return [String, nil] the name of a static constant, e.g. "Foo::Bar" or "::I18n".
+      # @param node [Prism::Node, nil]
+      # @return [String, nil] the name of a static constant, e.g. "Foo::Bar" or "::I18n", or nil for anything else.
       def constant_name(node)
-        ReceiverMessages.prism_constant_name(node)
+        case node
+        when Prism::ConstantReadNode
+          node.name.to_s
+        when Prism::ConstantPathNode
+          return "::#{node.name}" if node.parent.nil?
+
+          parent = constant_name(node.parent)
+          "#{parent}::#{node.name}" if parent
+        end
       end
 
+      # @param key [String, Symbol] the key; a key starting with "." is relative.
+      # @param options [Hash] translation options; "scope" (or :scope) is applied to the key.
+      # @param candidate_keys [String, Array<String>] other keys the call may use. Not supported for relative keys.
       # @return [Match]
+      # @raise [ArgumentError] for a key that is not a String or Symbol, or candidate keys of a relative key.
       def translation(key, options: {}, candidate_keys: [])
-        Match.new(key: key, options: options.transform_keys(&:to_s), candidate_keys: Array(candidate_keys))
+        unless key.is_a?(String) || key.is_a?(Symbol)
+          fail ArgumentError, "#{self.class.name}: the key must be a String or Symbol, got #{key.inspect}"
+        end
+
+        key = key.to_s
+        candidate_keys = Array(candidate_keys).map(&:to_s)
+        if key.start_with?(".") && candidate_keys.any?
+          fail ArgumentError, "#{self.class.name}: candidate keys are not supported for the relative key #{key.inspect}"
+        end
+
+        Match.new(key: key, options: options.transform_keys(&:to_s), candidate_keys: candidate_keys)
       end
 
       private
