@@ -149,7 +149,7 @@ module I18n::Tasks::Data::Tree
     alias_method :[]=, :set
 
     def to_nodes
-      Nodes.new([self])
+      Nodes.new(nodes: [self])
     end
 
     def to_siblings

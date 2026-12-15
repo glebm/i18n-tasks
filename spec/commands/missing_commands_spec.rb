@@ -93,6 +93,25 @@ RSpec.describe "Missing commands" do
       expect(YAML.load_file("config/locales/fr.yml")).to eq("fr" => {"a" => "T fr.a"})
     end
 
+    context "with blank and dotted key segments" do
+      let(:missing_keys) { {"a.b" => "Dotted", "a" => {"b" => "Nested"}, "nested" => {"" => "Blank"}} }
+
+      it "writes the translations under the same keys" do
+        allow(I18n::Tasks::Translators::GoogleTranslator).to receive(:new).and_wrap_original do |original, *args|
+          original.call(*args).tap do |translator|
+            allow(translator).to receive_messages(api_key: "key")
+            allow(translator).to receive(:translate) { |texts:, **| texts.map { |text| "T #{text}" } }
+          end
+        end
+
+        run_cmd "translate-missing", "-f", "es", "fr"
+
+        expect(YAML.load_file("config/locales/fr.yml")).to eq(
+          "fr" => {"a.b" => "T Dotted", "a" => {"b" => "T Nested"}, "nested" => {"" => "T Blank"}}
+        )
+      end
+    end
+
     it "errors when invalid backend is specified" do
       invalid = "awesome-translate"
 
