@@ -30,9 +30,9 @@ Each of these returns `Siblings` with a locale root per locale. The `_locale_for
 
 - `BaseTask#missing_keys`: `missing_locale_forest(locales:, types:, base_locale:).to_siblings`
 - `BaseTask#unused_keys`: `unused_locale_forest(locales:, strict:).to_siblings`
-- `BaseTask#inconsistent_interpolations`: `inconsistent_interpolations_locale_forest(locales:, base_locale:).to_siblings`; its roots no longer carry `type: :inconsistent_interpolations`
+- `BaseTask#inconsistent_interpolations`: `inconsistent_interpolations_locale_forest(locales:, base_locale:).to_siblings`. Unlike the old method's, the roots of `.to_siblings` do not carry `type: :inconsistent_interpolations`
 - `BaseTask#eq_base_keys`: `eq_base_locale_forest(locales:).to_siblings`. No template calls it, but apps' own specs may.
-- `BaseTask#reserved_interpolations`: `reserved_interpolations_locale_forest(locales:).to_siblings`; its roots no longer carry `type: :inconsistent_interpolations`. No template calls it, but apps' own specs may.
+- `BaseTask#reserved_interpolations`: `reserved_interpolations_locale_forest(locales:).to_siblings`. Unlike the old method's, the roots of `.to_siblings` do not carry `type: :inconsistent_interpolations`. No template calls it, but apps' own specs may.
 
 The major release that removes these should also ship an agent skill for users in `skills/` that upgrades an app: it copies the template again and replaces calls to the removed methods.
 
