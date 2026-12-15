@@ -38,6 +38,8 @@ RSpec.describe "Deprecated methods" do
         keys = t.missing_used_keys("de", I18n::Tasks::Data::LocaleForest.detach(used.get("used").children))
         I18n::Tasks::Data::LocaleForest.new("de" => keys).to_siblings
       }],
+    "data_forest" => [->(t) { t.data_forest(%w[en de]) },
+      ->(t) { t.locale_forest_copy(%w[en de]).to_siblings(keep_empty: true) }],
     "equal_values_tree" => [->(t) { t.equal_values_tree("de") },
       ->(t) { I18n::Tasks::Data::LocaleForest.new("de" => t.equal_values_keys("de", t.locale_tree_view("en"))).to_siblings }]
   }.each do |name, (deprecated, replacement)|

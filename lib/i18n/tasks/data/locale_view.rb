@@ -28,8 +28,7 @@ module I18n::Tasks
       end
 
       # Each locale once, with its stored root, or a merged copy of its roots when several files hold it.
-      # Reads and merges the locales in order, so that merge warnings come in the same order as from
-      # {Data#data_forest}.
+      # Reads and merges the locales in order, as `data_forest` did, so that merge warnings come in the same order.
       # @return [Array<Tree::Node>] the roots. Do not modify them.
       def roots
         @roots ||= begin
@@ -48,26 +47,15 @@ module I18n::Tasks
         end
       end
 
-      # @return [Tree::Siblings] a forest whose roots are the locales, as {Data#data_forest} returns it,
-      #   but holding the stored roots where a locale has only one. Do not modify it.
+      # @return [Tree::Siblings] a forest whose roots are the locales, as `data_forest` returned it, but holding the
+      #   stored roots where a locale has only one. Do not modify it.
       def to_siblings
         Tree::Siblings.new(nodes: roots)
       end
 
-      # Every leaf key, with its locale. A key held by several stored roots of a locale is yielded once for each.
       # @yieldparam locale [String]
       # @yieldparam path [KeyPath] the key, without the locale, as in {LocaleForest#keys}
       # @yieldparam node [Tree::Node] the stored node
-      def keys(&block)
-        return to_enum(:keys) unless block
-
-        stored_roots.each do |root|
-          root.children&.key_paths { |path, node| yield root.key, path, node }
-        end
-        self
-      end
-
-      # @yieldparam (see #keys)
       # @return [LocaleForest] copies of the keys for which the block returns true, the roots of a locale merged.
       def select_keys
         fail ArgumentError, "select_keys needs a block" unless block_given?
