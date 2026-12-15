@@ -280,8 +280,12 @@ module I18n::Tasks
       Data::Tree::Siblings.new(nodes: [node])
     end
 
-    # No longer used by i18n-tasks: {#missing_used_keys} uses {#used_key_missing?}.
+    # @deprecated No longer used by i18n-tasks: `missing` looks the used keys up by path in the stored locale trees,
+    #   without calling {#key_value?} or {#external_key?}, so overriding these no longer changes what it reports.
     def locale_key_missing?(locale, key)
+      warn_deprecated_method "locale_key_missing?",
+        "`!key_value?(key, locale) && !external_key?(key, locale) && !ignore_key?(key, :missing, locale)`",
+        "`missing` no longer calls it, nor `key_value?` or `external_key?`."
       !key_value?(key, locale) && !external_key?(key, locale) && !ignore_key?(key, :missing, locale)
     end
 
@@ -293,6 +297,7 @@ module I18n::Tasks
       !stored_value?(locale_nodes.dig(*path)) && !external_nodes&.dig(*path) &&
         !ignore_key?(key, :missing, locale)
     end
+    private :used_key_missing?
 
     # No longer used by i18n-tasks: reports group keys with {Reports::Base#missing_rows} instead.
     # @param [::I18n::Tasks::Data::Tree::Siblings] forest

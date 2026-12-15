@@ -27,8 +27,8 @@ RSpec.describe "DEPRECATIONS.md" do
 
   it "has a row for each method deprecated with warn_deprecated_method, in the file that makes the call" do
     sources.each do |path, source|
-      source.scan(/\bwarn_deprecated_method\b\(?\s*(?:"|'|:)(\w+)/).flatten.each do |name|
-        row = rows.grep(/`BaseTask##{name}`/).first
+      source.scan(/\bwarn_deprecated_method\b\(?\s*(?:"|'|:)(\w+[?!]?)/).flatten.each do |name|
+        row = rows.find { |r| r.include?("`BaseTask##{name}`") }
         expect(row).to be_present, "#{name} has no row"
         expect(row).to include("`#{path}`")
       end
@@ -36,8 +36,8 @@ RSpec.describe "DEPRECATIONS.md" do
   end
 
   it "finds the calls however they are written" do
-    calls = "x and warn_deprecated 'a'\nwarn_deprecated(\"b\")\nLogging.warn_deprecated 'c'; warn_deprecated_method(:d, 'e')"
+    calls = "x and warn_deprecated 'a'\nwarn_deprecated(\"b\")\nLogging.warn_deprecated 'c'; warn_deprecated_method(:d, 'e')\nwarn_deprecated_method \"f?\", 'g'"
     expect(calls.scan(/\bwarn_deprecated\b(?!_)/).size).to eq 3
-    expect(calls.scan(/\bwarn_deprecated_method\b\(?\s*(?:"|'|:)(\w+)/).flatten).to eq %w[d]
+    expect(calls.scan(/\bwarn_deprecated_method\b\(?\s*(?:"|'|:)(\w+[?!]?)/).flatten).to eq %w[d f?]
   end
 end
