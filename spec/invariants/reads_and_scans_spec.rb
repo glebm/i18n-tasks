@@ -73,4 +73,30 @@ RSpec.describe "Reads and scans" do
       expect(task.unused_keys.key_names(root: true)).to be_empty
     end
   end
+
+  describe "missing" do
+    it "finds the used keys once for all the locales" do
+      allow(task).to receive(:scanner).and_return(double(keys: [])) # rubocop:disable RSpec/VerifiedDoubles
+      expect(task).to receive(:used_key_tree).once.and_call_original
+
+      task.missing_used_locale_forest(%w[en es])
+    end
+  end
+
+  describe "missing, with Prism in Rails mode" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en],
+                                  "search" => {"paths" => ["app/"], "prism" => "rails"}}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"activerecord" => {"attributes" => {"location" => {"name" => "Name"}}}}}.to_yaml,
+      "app/models/location.rb" => "class Location < ApplicationRecord\n  def label = human_attribute_name(:name)\nend\n",
+      "app/models/datacenter.rb" => "class Datacenter < Location\nend\n",
+      "app/views/datacenters/show.html.erb" => "<%= Datacenter.human_attribute_name(:name) %>\n"
+    )
+
+    it "collects the model hierarchy once for the Ruby and the ERB scans" do
+      expect(I18n::Tasks::Scanners::PrismScanners::ModelHierarchy).to receive(:new).once.and_call_original
+
+      task.missing_keys(locales: ["en"])
+    end
+  end
 end

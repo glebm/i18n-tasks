@@ -70,6 +70,12 @@ RSpec.describe "Stored locale trees" do
       expect(YAML.load_file("config/locales/de.yml")["de"]).not_to include("extra")
     end
 
+    it "mv" do
+      _, checks = run_and_check("mv", "a", "z")
+      expect(checks).to be_positive
+      expect(YAML.load_file("config/locales/de.yml")["de"]).to include("z" => "DE A")
+    end
+
     it "remove-unused" do
       _, checks = run_and_check("remove-unused", "-y")
       expect(checks).to be_positive

@@ -286,12 +286,6 @@ RSpec.describe "MissingKeys" do
       )
     end
 
-    it "collects the model hierarchy only once across Ruby and ERB scans" do
-      expect(I18n::Tasks::Scanners::PrismScanners::ModelHierarchy).to receive(:new).once.and_call_original
-
-      task.missing_keys(locales: ["en"])
-    end
-
     it "handles non-UTF-8 Ruby files while collecting the model hierarchy" do
       File.binwrite(
         "app/models/legacy_record.rb",
@@ -341,17 +335,6 @@ RSpec.describe "MissingKeys" do
     it "checks the plural forms of the locale's own keys only" do
       missing = in_task(%w[en fr]) { |task| task.missing_plural_locale_forest([:en]).to_siblings.to_hash }
       expect(missing).to eq("en" => {"apples" => {"one" => "Apple"}})
-    end
-  end
-
-  describe "#missing_used_locale_forest" do
-    it "finds the used keys once for all the locales" do
-      i18n = I18n::Tasks::BaseTask.new
-      allow(i18n).to receive(:scanner).and_return(double(keys: [])) # rubocop:disable RSpec/VerifiedDoubles
-
-      expect(i18n).to receive(:used_key_tree).once.and_call_original
-
-      i18n.missing_used_locale_forest(%w[en es])
     end
   end
 
