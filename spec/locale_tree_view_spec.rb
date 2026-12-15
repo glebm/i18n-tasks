@@ -60,7 +60,6 @@ RSpec.describe "Commands reading the stored locale trees" do
 
   it "missing keeps no keys on the stored nodes" do
     expect(task.missing_locale_forest(types: %i[diff plural]).key_count).to be_positive
-    memoized = %w[en de].flat_map { |locale| task.data[locale].nodes.select { |node| node.instance_variable_get(:@full_key) } }
-    expect(memoized.map { |node| node.walk_to_root.map(&:key).reverse.join(".") }).to be_empty
+    %w[en de].each { |locale| task.data[locale].nodes { |node| expect(node).to keep_nothing_derived } }
   end
 end

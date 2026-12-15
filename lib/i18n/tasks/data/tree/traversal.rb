@@ -60,8 +60,8 @@ module I18n::Tasks
       end
 
       # @option root include root in full key
-      # Yields the same keys as `node.full_key(root: root)` for each leaf, but builds them while walking down, so that
-      # it memoizes no key on the nodes.
+      # Yields the same keys as `node.full_key(root: root)` for each leaf, but builds them while walking down, each
+      # from its parent's key instead of from the root.
       def keys(root: false, &visitor)
         return to_enum(:keys, root: root) unless visitor
 
@@ -69,7 +69,7 @@ module I18n::Tasks
         self
       end
 
-      # `node.full_key(root: root)`, without memoizing it on the node and its ancestors.
+      # `node.full_key(root: root)`.
       def self.full_key(node, root)
         (node.parent? && (root || node.parent.parent?)) ? "#{full_key(node.parent, root)}.#{node.key}" : node.key.to_s.dup
       end

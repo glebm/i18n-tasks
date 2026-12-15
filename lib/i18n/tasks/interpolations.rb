@@ -32,7 +32,7 @@ module I18n::Tasks
     # Walks the base tree and the locale's tree side by side, child by child, so that a key with a blank segment
     # (`nested.`) or a dot in a segment (`"a.b"`) is compared with itself, not with its parent or a nested key.
     # Adds the inconsistent nodes of `nodes` and their ancestors to `matches`.
-    # @param path [KeyPath] the path of the parent of `nodes`: `full_key` would keep a key on each stored node.
+    # @param path [KeyPath] the path of the parent of `nodes`, built while walking down.
     def collect_inconsistent_interpolations(locale, base_nodes, nodes, path, matches)
       base_nodes.each do |base_node|
         node = nodes.key_to_node[base_node.key]

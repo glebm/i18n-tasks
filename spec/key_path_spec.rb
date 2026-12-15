@@ -83,7 +83,7 @@ RSpec.describe "KeyPath" do
 
     it "keeps no key on the nodes" do
       tree.key_paths { |_path, _node| nil }
-      tree.nodes { |node| expect(node.instance_variable_get(:@full_key)).to be_nil }
+      tree.nodes { |node| expect(node).to keep_nothing_derived }
     end
 
     it "#select_key_paths copies the selected leaves and their ancestors" do
