@@ -7,7 +7,15 @@ agents alike, such as how to write a CHANGES.md entry; this file adds what an ag
 
 - Run `bundle exec rspec` and `bundle exec rubocop`. Both must pass.
 - CI also runs the specs on JRuby. Avoid code that depends on object identity of strings or files, or on how paths
-  are spelled (e.g. compare expanded paths, not the strings a glob returned).
+  are spelled (e.g. compare expanded paths, not the strings a glob returned). JRuby opens `link/../x` without
+  following the symlink first, unlike MRI.
+- Custom data adapters may use paths that are not files on disk. Do not call `File.stat`, `File.realpath` or similar
+  on a data path without a fallback for when it fails.
+- New specs must fail on `main`; a spec that only pins current behaviour says so in its description or a comment.
+  For a spec that guards a safety property (e.g. a write command never drops a key), break the code on purpose and
+  check that the spec fails.
+- Any change to command output, including a removed or reworded warning, goes to the maintainer before it is
+  pushed, and gets a CHANGES.md entry.
 - Every user-visible change adds an entry under `## Unreleased` in [CHANGES.md](CHANGES.md), following
   [CONTRIBUTING.md](CONTRIBUTING.md#release-notes).
 - Open pull requests as drafts. Push new commits instead of force-pushing, unless asked to rewrite history.
@@ -39,6 +47,9 @@ missing` from the app's directory, and measure with `/usr/bin/time -l` (macOS) o
 - Output must be byte-identical to `main`, unless the change is meant to alter it. Compare with `diff` or `cmp`,
   and explain every difference.
 - Peak memory and wall time must be at or below `main`. Run each a few times and compare the median.
+- Peak memory is noisy: on Mastodon, `add-missing` on `main` alone ranged from 720 to 999 MB between runs. Before
+  calling a difference a regression, compare `GC.stat` allocations (`total_allocated_objects`) and live slots
+  (`heap_live_slots`) between `main` and the branch.
 - Report the numbers per app and command in the pull request, e.g. as a table of `main` against the branch.
 
 [benchmarks/](benchmarks) has synthetic benchmarks (`bundle exec ruby benchmarks/run_all.rb --compare`); they help,
@@ -61,8 +72,10 @@ Do not remove or change public behaviour in a minor release. Deprecate it instea
 - The warning names the exact replacement, and the replacement must give the same results as the deprecated call.
   Add a spec that the deprecated call warns once and returns what the replacement returns.
 - Add a row to [DEPRECATIONS.md](DEPRECATIONS.md) and an entry to CHANGES.md, as
-  [CONTRIBUTING.md](CONTRIBUTING.md#release-notes) says. The deprecated code and its row are removed in the next major
-  release.
+  [CONTRIBUTING.md](CONTRIBUTING.md#release-notes) says. `spec/deprecations_doc_spec.rb` fails when a warning has no
+  row. The deprecated code and its row are removed in the next major release.
+- Change existing specs to call the replacement, so the suite prints no deprecation warnings. Only the specs of the
+  deprecation itself call the deprecated code.
 
 ## Extension points
 
