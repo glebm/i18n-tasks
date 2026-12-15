@@ -69,9 +69,16 @@ module I18n::Tasks::Scanners::PrismScanners
 
       handle_comments(node)
 
-      with_lexical_scope(node.constant_path) { super }
+      previous_class_key = @current_class_key
+      # The class's full constant key, as ModelHierarchy names it. nil for a dynamic constant path.
+      @current_class_key = nil
+      with_lexical_scope(node.constant_path) do
+        @current_class_key = @lexical_scopes.last if ModelHierarchy.extract_constant(node.constant_path)
+        super
+      end
     ensure
       @current_class = previous_class
+      @current_class_key = previous_class_key
     end
 
     def visit_def_node(node)
@@ -241,7 +248,7 @@ module I18n::Tasks::Scanners::PrismScanners
         rails_handle_controller_call_node(node, &)
       elsif @current_class&.mailer?
         rails_handle_mailer_call_node(node, &)
-      elsif @current_class
+      elsif active_record_model?
         rails_handle_model_call_node(node)
       else
         false
@@ -257,6 +264,15 @@ module I18n::Tasks::Scanners::PrismScanners
       wrong_length
     ].freeze
 
+    # Only ActiveRecord models: ActiveModel classes use the `activemodel` scope (#738), and other
+    # classes (services, jobs, POROs) may have an unrelated `errors` or `validates`.
+    def active_record_model?
+      return false if @current_class_key.nil?
+
+      hierarchy = resolved_model_hierarchy
+      hierarchy.present? && hierarchy.active_record?(@current_class_key)
+    end
+
     # Validation messages and `errors.add` in a model, see ActiveModel::Error#generate_message.
     # Always returns false so traversal continues into the arguments (e.g. `if: -> { ... }`).
     def rails_handle_model_call_node(node)
@@ -264,12 +280,15 @@ module I18n::Tasks::Scanners::PrismScanners
       when :add
         rails_handle_errors_add(node) if errors_on_self?(node.receiver)
       when :validates, :validates!
-        rails_handle_validates(node, nested: true)
+        rails_handle_validates(node, nested: true) if on_self?(node.receiver)
       when /\Avalidates_\w+_of\z/
-        rails_handle_validates(node, nested: false)
+        rails_handle_validates(node, nested: false) if on_self?(node.receiver)
       end
       false
     end
+
+    # Options that name a message: `message:` for every validator, the rest for `length:` / `validates_length_of`.
+    MESSAGE_OPTIONS = %i[message too_long too_short wrong_length].freeze
 
     # `errors.add(:attr, :type, message: :custom)`. Without a type Rails uses `:invalid`.
     def rails_handle_errors_add(node)
@@ -295,18 +314,19 @@ module I18n::Tasks::Scanners::PrismScanners
 
       option_hashes = nested ? options.elements.filter_map { |el| el.value if el.respond_to?(:value) && el.value.is_a?(Prism::HashNode) } : [options]
       option_hashes.each do |hash|
-        type = symbol_value(hash_value(hash, :message))
-        next if type.nil?
+        MESSAGE_OPTIONS.each do |option|
+          type = symbol_value(hash_value(hash, option))
+          next if type.nil?
 
-        attributes.each { |attribute| add_model_error_call(node, attribute, type) }
+          attributes.each { |attribute| add_model_error_call(node, attribute, type) }
+        end
       end
     end
 
     def add_model_error_call(node, attribute, type)
       return if RAILS_DEFAULT_ERROR_TYPES.include?(type)
 
-      model_key = current_class.path.flatten.map!(&:underscore).join("/")
-      keys = model_lookup_keys(model_key).flat_map do |key_part|
+      keys = model_lookup_keys(@current_class_key).flat_map do |key_part|
         [
           "activerecord.errors.models.#{key_part}.attributes.#{attribute}.#{type}",
           "activerecord.errors.models.#{key_part}.#{type}"
@@ -328,8 +348,12 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # `errors` or `self.errors`, not `record.errors` (e.g. in a validator, where the model is unknown).
     def errors_on_self?(receiver)
-      receiver.is_a?(Prism::CallNode) && receiver.name == :errors && receiver.arguments.nil? &&
-        (receiver.receiver.nil? || receiver.receiver.is_a?(Prism::SelfNode))
+      receiver.is_a?(Prism::CallNode) && receiver.name == :errors && receiver.arguments.nil? && on_self?(receiver.receiver)
+    end
+
+    # No receiver or `self`: `User.validates ...` in another class is about User, not the current class.
+    def on_self?(receiver)
+      receiver.nil? || receiver.is_a?(Prism::SelfNode)
     end
 
     def hash_value(hash_node, key)

@@ -25,6 +25,9 @@ RSpec.describe "Prism scanner: model validation and error messages" do
           validates_format_of :subject, with: /x/, message: :bad_format
           validates :literal, presence: {message: "is plain text"}
           validates :builtin, uniqueness: {message: :taken}
+          validates :name, length: {minimum: 2, maximum: 5, too_short: :name_too_short, too_long: :name_too_long}
+          validates_length_of :code, is: 4, wrong_length: :bad_code_length
+          Location.validates :other_class, presence: {message: :not_this_model}
 
           validate :custom_checks
 
@@ -43,6 +46,26 @@ RSpec.describe "Prism scanner: model validation and error messages" do
             def check
               errors.add(:body, :too_spicy)
             end
+          end
+        end
+      RUBY
+      "app/models/billing.rb" => <<~RUBY,
+        module Admin::Billing
+          class Invoice < ApplicationRecord
+            validates :total, presence: {message: :required_total}
+          end
+        end
+      RUBY
+      "app/forms/signup_form.rb" => <<~RUBY,
+        class SignupForm
+          include ActiveModel::Model
+          validates :email, presence: {message: :bad_domain}
+        end
+      RUBY
+      "app/services/import_result.rb" => <<~RUBY,
+        class ImportResult
+          def fail!
+            errors.add(:base, :bad_row)
           end
         end
       RUBY
@@ -75,7 +98,11 @@ RSpec.describe "Prism scanner: model validation and error messages" do
       "activerecord.errors.models.user_mute.attributes.subject.bad_format",
       "activerecord.errors.models.user_mute.attributes.base.my_custom_error",
       "activerecord.errors.models.user_mute.attributes.subject.subject_custom",
-      "activerecord.errors.models.admin/note.attributes.body.too_spicy"
+      "activerecord.errors.models.user_mute.attributes.name.name_too_short",
+      "activerecord.errors.models.user_mute.attributes.name.name_too_long",
+      "activerecord.errors.models.user_mute.attributes.code.bad_code_length",
+      "activerecord.errors.models.admin/note.attributes.body.too_spicy",
+      "activerecord.errors.models.admin/billing/invoice.attributes.total.required_total"
     )
 
     expect(used_occurrence("activerecord.errors.models.user_mute.attributes.subject.is_already_muted").candidate_keys).to eq [
@@ -97,11 +124,16 @@ RSpec.describe "Prism scanner: model validation and error messages" do
             "models" => {
               "user_mute" => {
                 "is_already_muted" => "is already muted",
-                "attributes" => {"subject" => {"subject_custom" => "custom"}},
+                "attributes" => {
+                  "subject" => {"subject_custom" => "custom"},
+                  "name" => {"name_too_short" => "too short", "name_too_long" => "too long"},
+                  "code" => {"bad_code_length" => "bad length"}
+                },
                 "unused_message" => "unused"
               },
               "location" => {"attributes" => {"base" => {"my_custom_error" => "custom"}}},
-              "admin/note" => {"attributes" => {"body" => {"too_spicy" => "too spicy"}}}
+              "admin/note" => {"attributes" => {"body" => {"too_spicy" => "too spicy"}}},
+              "admin/billing/invoice" => {"attributes" => {"total" => {"required_total" => "required"}}}
             },
             "messages" => {"bad_format" => "bad format"}
           }
