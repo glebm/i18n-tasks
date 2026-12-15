@@ -92,7 +92,7 @@ RSpec.describe "LocaleView" do
       TestCodebase.teardown
     end
 
-    # The file is read for each locale, so each key is held once per locale read.
+    # The file is read for each locale, but select_keys merges a locale's roots, so each key is listed once.
     let(:expected_keys) { %w[en:a.b en:a. en:link en-GB:a.b de:a.b] }
 
     it_behaves_like "a view of the stored trees"
