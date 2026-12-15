@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- `data-remove -f keys` and the other commands that read `-f keys` input take a key that ends in a dot as the blank key under its parent, as `-f keys` prints it. So `unused -f keys | data-remove -f keys` removes `en.nested.` (`nested: {"": x}`) instead of all of `nested`, and `en.` instead of every key of `en`.
 - `mv` and `cp` refuse an empty target key, or one that becomes empty once its `\1` groups are filled in, and change nothing. `mv a ''` used to remove the keys, and `mv a '\1'` crashed. Use `rm` to remove keys. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 - `missing` and `health` no longer warn that a key "was a leaf, now has children" when a key is missing as used and keys under it are missing from the base locale. The warning was about the merged report, not the data. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 - Terminal tables print their rows as they go, instead of building the whole table as one string first. On large projects this string reached hundreds of megabytes: `unused` and `missing` are faster and use about half the memory, and the table is no longer written in one call, which could fail with `Errno::EINVAL`. The output is unchanged.

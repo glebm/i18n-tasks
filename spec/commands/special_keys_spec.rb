@@ -104,6 +104,28 @@ RSpec.describe "Commands with blank and dotted key segments" do
     end
   end
 
+  describe "blank keys piped from unused -f keys into data-remove -f keys" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"]}}.to_yaml,
+        "config/locales/en.yml" => {"en" => {
+          "" => "Top", "nested" => {"" => "Blank", "used" => "Used"}, "title" => "Title"
+        }}.to_yaml,
+        "app/a.rb" => 't("nested.used"); t("title")'
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "remove only the blank keys" do
+      unused = run_cmd("unused", "-fkeys")
+      expect(unused.split("\n")).to contain_exactly("en.", "en.nested.")
+      run_cmd("data-remove", "-fkeys", "-S", unused)
+      expect(YAML.load_file("config/locales/en.yml"))
+        .to eq("en" => {"nested" => {"used" => "Used"}, "title" => "Title"})
+    end
+  end
+
   describe "flat dotted keys in data-remove input" do
     around do |ex|
       TestCodebase.setup(

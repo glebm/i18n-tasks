@@ -14,6 +14,13 @@ RSpec.describe "KeyPath" do
       expect(key_path.parse(:"a.b").segments).to eq %w[a b]
     end
 
+    it "parses key names with a blank last segment, as the keys format prints them" do
+      expect(key_path.parse_key_name("en.nested.").segments).to eq ["en", "nested", ""]
+      expect(key_path.parse_key_name("en.").segments).to eq ["en", ""]
+      expect(key_path.parse_key_name("en.a..b").segments).to eq ["en", "a", "", "b"]
+      expect(key_path.parse_key_name("en.a").segments).to eq %w[en a]
+    end
+
     it "keeps segments verbatim when built from segments" do
       expect(key_path["en", "a.b"].segments).to eq ["en", "a.b"]
       expect(key_path["a", ""].segments).to eq ["a", ""]
