@@ -10,6 +10,16 @@ RSpec.describe "Command output" do
 
   in_test_app(Golden.app_files("app"))
 
+  # The commands read these, e.g. `config` prints the translation keys. CI sets some of them.
+  env = %w[CONFIRM DEEPL_AUTH_KEY DEEPL_HOST DEEPL_VERSION GOOGLE_TRANSLATE_API_KEY OPENAI_API_KEY OPENAI_MODEL
+    WATSONX_API_KEY WATSONX_MODEL WATSONX_PROJECT_ID YANDEX_API_KEY]
+  around do |example|
+    saved = env.to_h { |name| [name, ENV.delete(name)] }
+    example.call
+  ensure
+    saved.each { |name, value| ENV[name] = value if value }
+  end
+
   tree = <<~YAML
     en:
       a: A
