@@ -33,8 +33,9 @@ module I18n::Tasks::Scanners::PrismMatchers
       return unless key.is_a?(String)
 
       # Only calls without a receiver have relative keys: `I18n.t(".key")` is the key "key".
-      key = key.delete_prefix(".") if node.receiver
-      translation(key, options: keywords)
+      return translation(key, options: keywords) unless node.receiver && key.start_with?(".")
+
+      translation(key.delete_prefix("."), options: keywords).tap { |match| match.raw_key = key }
     end
 
     private
@@ -47,13 +48,21 @@ module I18n::Tasks::Scanners::PrismMatchers
     end
 
     def receiver_names
-      @receiver_names ||= receivers.map do |receiver|
+      @receiver_names ||= read_receivers.map do |receiver|
         unless receiver.nil? || receiver.is_a?(String) || receiver.is_a?(Symbol)
           fail ArgumentError, "#{self.class.name}#receivers must be constant names or nil, got #{receiver.inspect}"
         end
 
         receiver&.to_s&.delete_prefix("::")
       end.freeze
+    end
+
+    def read_receivers
+      names = receivers
+      return names if names.is_a?(Array)
+
+      fail ArgumentError, "#{self.class.name}#receivers must return an Array of constant names or nil, " \
+                          "got #{names.inspect}"
     end
   end
 end

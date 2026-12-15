@@ -29,7 +29,7 @@ module I18n::Tasks::Scanners::PrismMatchers
     #
     # @param node [Prism::CallNode]
     # @return [Array<Match>, nil] the matches of the first matcher that returned any, or nil.
-    # @raise [ArgumentError] if a matcher returns something other than nil, a Match or an Array of them.
+    # @raise [ArgumentError] if a matcher returns something other than nil, false, a Match or an Array of them.
     def match(node)
       named = @by_message[node.name]
       matchers = if named.nil? then @any_call
@@ -60,12 +60,13 @@ module I18n::Tasks::Scanners::PrismMatchers
     end
 
     def check_result(matcher, result)
+      # nil and false are no match, e.g. from `condition && translation(key)`.
       # Not Array(result): a Match is a Struct, which Array() turns into its values.
-      matches = result.is_a?(Array) ? result.compact : [result].compact
+      matches = (result.is_a?(Array) ? result : [result]).select(&:itself)
       matches.each do |match|
         next if match.is_a?(Match) && match.key.is_a?(String)
 
-        fail ArgumentError, "#{matcher.class.name}#match must return nil, a Match or an Array of Matches " \
+        fail ArgumentError, "#{matcher.class.name}#match must return nil, false, a Match or an Array of Matches " \
                             "(built with #translation), got #{result.inspect}"
       end
       matches

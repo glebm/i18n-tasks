@@ -56,7 +56,8 @@ Also read the helper's definition, so the matcher returns the keys it really loo
 
 ## 3. Rules for `match`
 
-- Return `nil` when the call is not one you handle, so later matchers and the default handling still see it.
+- Return `nil` (or `false`, e.g. from `condition && translation(key)`) when the call is not one you handle, so
+  later matchers still see it.
 - Return one `Match` or an Array of them, always built with `translation(key, options:, candidate_keys:)`.
   Anything else raises an `ArgumentError` that names the matcher and stops the scan.
 - `key` is a String or Symbol. A key starting with `.` is relative and is resolved like `t(".key")` where the call
@@ -71,8 +72,9 @@ Also read the helper's definition, so the matcher returns the keys it really loo
 - No state between calls, and no file or network access: `match` runs for every matching call in every file.
 
 The scanner asks, for each call: the built-in `TranslateMatcher`, then (Rails mode) the built-in Rails rules, then
-the `ast_matchers` in the order listed. The first that returns a match claims the call. The call's arguments are
-still scanned, so `page_title(t(".a"))` finds both keys.
+the `ast_matchers`: first those whose `messages` include the method name, then those with `messages` `nil`, each in
+the order listed. So listing a catch-all matcher first does not make it run before a named one. The first that
+returns a match claims the call. The call's arguments are still scanned, so `page_title(t(".a"))` finds both keys.
 
 ## 4. Register it
 
@@ -90,8 +92,9 @@ search:
 
 Matchers written for the parser scanner (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and
 `receiver_messages` are ignored by the Prism scanner with a warning: replace them with the classes above and remove
-the old entries. Keep `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` as they are; the Rails mode
-handles them.
+the old entries. Keep `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` as they are: the Rails mode
+handles both. With `prism: "ruby"`, `RailsModelMatcher` uses its Prism port, and `DefaultI18nSubjectMatcher` is
+ignored with a warning.
 
 ## 5. Check it
 

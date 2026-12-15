@@ -138,8 +138,9 @@ search:
 - `BaseMatcher.new(scanner:)`, as for parser matchers; `scanner.config` gives the search config (e.g. `strict`).
 - `messages` returns method names as Symbols or Strings, or `nil` for every call. It is read once, when the scanner
   is set up; anything else raises an `ArgumentError` naming the matcher.
-- `match(node)` receives a `Prism::CallNode` and returns `nil`, one `Match`, or an Array of them. Anything else
-  raises an `ArgumentError` naming the matcher, so a mistake fails the scan instead of losing keys silently.
+- `match(node)` receives a `Prism::CallNode` and returns `nil` (or `false`), one `Match`, or an Array of them.
+  Anything else raises an `ArgumentError` naming the matcher, so a mistake fails the scan instead of losing keys
+  silently.
 - Helpers: `arguments(node)` (the same argument reading as `t` calls: literals as values, values that cannot be
   read statically as nil, in their place), `literal_string(value)`, `constant_name(node)` (`"Foo::Bar"`, `"::I18n"`,
   or nil), and `translation(key, options: {}, candidate_keys: [])`, which builds a `Match`.
@@ -168,8 +169,9 @@ For each method call, the Prism scanner asks, in this order:
 
 The first that matches claims the call, and later ones are not asked. This prevents duplicate occurrences, and lets
 ports of built-in matchers be listed in either mode. The arguments and block of a call claimed by a matcher are
-still visited, so `page_title(t(".a"))` finds both keys. Calls the built-in Rails rules handle are an exception:
-their arguments and block are not visited (except for `before_action`).
+still visited, so `page_title(t(".a"))` finds both keys, and in a controller an action that calls a method of the
+controller still gets that method's keys. Calls the built-in Rails rules handle are an exception: their arguments
+and block are not visited (except for `before_action`).
 
 Deliberately not in the API:
 

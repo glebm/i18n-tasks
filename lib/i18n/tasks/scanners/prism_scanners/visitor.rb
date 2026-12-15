@@ -139,7 +139,10 @@ module I18n::Tasks::Scanners::PrismScanners
 
         return if handled_call
 
-        parent.add_call(node) unless add_matches(node, @matchers)
+        # Recorded even when a matcher claims it, so that controller actions still get the translation calls of
+        # the methods they call.
+        add_matches(node, @matchers)
+        parent.add_call(node)
       end
 
       super
@@ -205,6 +208,7 @@ module I18n::Tasks::Scanners::PrismScanners
           TranslationCall.new(
             node: node,
             key: match.key,
+            raw_key: match.raw_key,
             receiver: nil,
             options: match.options || {},
             candidate_keys: match.candidate_keys,

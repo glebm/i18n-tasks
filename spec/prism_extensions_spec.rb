@@ -111,6 +111,24 @@ RSpec.describe "Prism scanner extensions" do
       expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::ItMatcher])).to eq(%w[from_comment])
     end
 
+    it "keeps the key as written for highlighting" do
+      raw_keys = scan("I18n.t('.absolute')\nt('plain')\n").map { |key, occurrence| [key, occurrence.raw_key] }
+      expect(raw_keys).to eq([%w[absolute .absolute], %w[plain plain]])
+    end
+
+    it "fails loudly when receivers is not an Array" do
+      matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher) do
+        def self.name = "BadReceiversMatcher"
+
+        def messages = %i[it]
+
+        def receivers = "It"
+      end
+      stub_const("PrismExtensionsSpec::BadReceiversMatcher", matcher)
+      expect { keys("it('a')\n", ast_matchers: %w[PrismExtensionsSpec::BadReceiversMatcher]) }
+        .to raise_error(ArgumentError, /BadReceiversMatcher#receivers must return an Array/)
+    end
+
     it "scans the arguments of calls on other receivers" do
       expect(keys('Service.translate(I18n.t("inner"))')).to eq(%w[inner])
     end
@@ -290,6 +308,41 @@ RSpec.describe "Prism scanner extensions" do
       expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher])).to eq(%w[outer inner])
     end
 
+    it "keep the keys of controller methods that the calls they claim call" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          def create
+            page_title(".title")
+            notify
+          end
+
+          private
+
+          def notify = flash[:notice] = t(".done")
+        end
+      RUBY
+      notify_matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::BaseMatcher) do
+        def messages = %i[notify]
+
+        def match(_node) = translation(".notified")
+      end
+      stub_const("PrismExtensionsSpec::NotifyMatcher", notify_matcher)
+      expect(keys(source, path: "app/controllers/events_controller.rb",
+        ast_matchers: %w[PrismExtensionsSpec::NotifyMatcher PrismExtensionsSpec::PageTitleMatcher]))
+        .to match_array(%w[events.create.title events.create.notified events.create.done])
+    end
+
+    it "treat false as no match" do
+      matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::BaseMatcher) do
+        def messages = %i[page_title]
+
+        def match(node) = node.receiver.nil? && translation("events.title")
+      end
+      stub_const("PrismExtensionsSpec::FalseMatcher", matcher)
+      expect(keys("page_title\nFoo.page_title\n", ast_matchers: %w[PrismExtensionsSpec::FalseMatcher]))
+        .to eq(%w[events.title])
+    end
+
     it "take string messages and symbol keys" do
       matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::BaseMatcher) do
         def messages = %w[page_title]
@@ -310,7 +363,7 @@ RSpec.describe "Prism scanner extensions" do
       end
       stub_const("PrismExtensionsSpec::BadMatcher", matcher)
       expect { keys("page_title\n", ast_matchers: %w[PrismExtensionsSpec::BadMatcher]) }
-        .to raise_error(ArgumentError, /BadMatcher#match must return nil, a Match or an Array of Matches/)
+        .to raise_error(ArgumentError, /BadMatcher#match must return nil, false, a Match or an Array of Matches/)
     end
 
     it "fail loudly when messages are not method names" do

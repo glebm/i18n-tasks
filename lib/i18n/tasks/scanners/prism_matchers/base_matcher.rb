@@ -13,7 +13,9 @@ module I18n::Tasks::Scanners
     # @!attribute options [Hash{String => Object}] translation options; "scope" is applied to the key.
     # @!attribute candidate_keys [Array<String>] other keys that the call may use, e.g. `attributes.name` for
     #   `User.human_attribute_name(:name)`.
-    Match = Struct.new(:key, :options, :candidate_keys, keyword_init: true)
+    # @!attribute raw_key [String, nil] the key as written in the source, if it differs from key. Used to highlight
+    #   the key in reports.
+    Match = Struct.new(:key, :options, :candidate_keys, :raw_key, keyword_init: true)
 
     # Base class for Prism matchers, listed in `search.ast_matchers`.
     #
@@ -34,7 +36,7 @@ module I18n::Tasks::Scanners
       end
 
       # @param node [Prism::CallNode]
-      # @return [nil, Match, Array<Match>]
+      # @return [nil, false, Match, Array<Match>] nil or false when the matcher does not handle the call.
       def match(node)
         fail NotImplementedError, "#{self.class.name}#match"
       end

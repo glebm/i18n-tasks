@@ -8,14 +8,15 @@
 
 - Every command warns about locale files whose top-level key is not the locale they were read for, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for that locale, which used to happen silently.
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
-- Prism: Runs `search.ast_matchers` that subclass the new `I18n::Tasks::Scanners::PrismMatchers::BaseMatcher`, which receives a `Prism::CallNode` and returns keys that are resolved like `t` keys (relative keys, `scope:`, candidate keys). [doc/prism-extensions.md](doc/prism-extensions.md)
+- Prism: Runs `search.ast_matchers` that subclass the new `I18n::Tasks::Scanners::PrismMatchers::BaseMatcher`, which receives a `Prism::CallNode` and returns keys that are resolved like `t` keys (relative keys, `scope:`, candidate keys), as described in [doc/prism-extensions.md](doc/prism-extensions.md). [#828](https://github.com/glebm/i18n-tasks/pull/828)
   - For your own translation methods, subclass `PrismMatchers::TranslateMatcher`, which finds `t` and `I18n.t`, and set its `messages` and `receivers`.
   - `PrismMatchers::RailsModelMatcher` ports `RailsModelMatcher`. The built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` need no change: the Rails mode handles them, and in the Ruby mode `RailsModelMatcher` uses the Prism port.
-  - Logs a warning for each `ast_matchers` entry the Prism scanner ignores, such as a matcher written for the whitequark/parser scanner, and for `search.receiver_messages`, which only the parser scanner reads, instead of ignoring them silently.
   - [skills/i18n-tasks-prism-matcher](skills/i18n-tasks-prism-matcher/SKILL.md) is an agent skill for writing a matcher.
 
 ### Changed
 
+- Prism: With `prism: "ruby"`, a listed `AstMatchers::RailsModelMatcher` now finds the `human_attribute_name` and `model_name.human` keys, which this mode used to ignore. [#828](https://github.com/glebm/i18n-tasks/pull/828)
+- Prism: Logs a warning for each `ast_matchers` entry the Prism scanner ignores, such as a matcher written for the whitequark/parser scanner, and for `search.receiver_messages`, which only the parser scanner reads. They used to be ignored silently. [#828](https://github.com/glebm/i18n-tasks/pull/828)
 - These `BaseTask` methods, which nothing in i18n-tasks calls any more, warn once when called and will be removed in the next major release. [DEPRECATIONS.md](DEPRECATIONS.md) lists them. [#849](https://github.com/glebm/i18n-tasks/pull/849)
   - `missing_diff_forest`, `missing_used_forest`, `missing_plural_forest` and `prunable_keys`: use `missing_diff_locale_forest`, `missing_used_locale_forest`, `missing_plural_locale_forest` and `prunable_locale_forest`, with `to_siblings` for a forest whose roots are the locales.
   - `missing_diff_tree`, `missing_used_tree` and `equal_values_tree`: use `missing_diff_keys`, `missing_used_keys` and `equal_values_keys` in `Data::LocaleForest.new(locale => ...).to_siblings`. On their own they return the key tree without the locale root, whose keys need `root: true`.
