@@ -365,7 +365,7 @@ RSpec.describe "MissingKeys" do
       i18n = I18n::Tasks::BaseTask.new
       allow(i18n).to receive(:scanner).and_return(double(keys: [])) # rubocop:disable RSpec/VerifiedDoubles
 
-      expect(i18n).to receive(:used_tree).once.and_call_original
+      expect(i18n).to receive(:used_key_tree).once.and_call_original
 
       i18n.missing_used_locale_forest(%w[en es])
     end
