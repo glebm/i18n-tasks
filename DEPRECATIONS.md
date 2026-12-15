@@ -1,6 +1,6 @@
 # Deprecations
 
-Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove these in the next major release.
+Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove these in the next major release. "To deprecate" below lists what does not warn yet.
 
 | Deprecated | Use instead | Warned in | Since | Remove in |
 | --- | --- | --- | --- | --- |
@@ -24,13 +24,16 @@ Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove
 
 ## To deprecate
 
-These print no warning yet, because specs that apps copied from `templates/rspec/i18n_spec.rb` or `templates/minitest/i18n_test.rb` call them, and the templates used them until Unreleased. Before the next major release, deprecate them with `warn_deprecated_method` and move each to the table above, then remove them in the major after that. Add an "Upgrading" note to CHANGES.md that tells apps to copy the template again.
+These print no warning yet, because specs that apps copied from `templates/rspec/i18n_spec.rb` or `templates/minitest/i18n_test.rb` call them, and the templates used them until Unreleased. In a minor release before the next major, deprecate them with `warn_deprecated_method` and move each to the table above. Remove them only in a major release after the one that first prints their warning. Add an "Upgrading" note to CHANGES.md that tells apps to copy the template again.
 
-- `BaseTask#missing_keys`: use `missing_locale_forest`, and `key_count` instead of `leaves.count`.
-- `BaseTask#unused_keys`: use `unused_locale_forest`.
-- `BaseTask#inconsistent_interpolations`: use `inconsistent_interpolations_locale_forest`.
-- `BaseTask#eq_base_keys` and `BaseTask#reserved_interpolations`: no template calls them, but apps' own specs may. Use `eq_base_locale_forest` and `reserved_interpolations_locale_forest`.
+Each of these returns `Siblings` with a locale root per locale. The `_locale_forest` method returns the same keys as a `Data::LocaleForest`; `.to_siblings` on it gives the old shape. To check or count keys, as the templates do, use the forest's `empty?` and `key_count` (instead of `leaves.count`) without converting.
+
+- `BaseTask#missing_keys`: `missing_locale_forest(locales:, types:, base_locale:).to_siblings`
+- `BaseTask#unused_keys`: `unused_locale_forest(locales:, strict:).to_siblings`
+- `BaseTask#inconsistent_interpolations`: `inconsistent_interpolations_locale_forest(locales:, base_locale:).to_siblings`; its roots no longer carry `type: :inconsistent_interpolations`
+- `BaseTask#eq_base_keys`: `eq_base_locale_forest(locales:).to_siblings`. No template calls it, but apps' own specs may.
+- `BaseTask#reserved_interpolations`: `reserved_interpolations_locale_forest(locales:).to_siblings`; its roots no longer carry `type: :inconsistent_interpolations`. No template calls it, but apps' own specs may.
 
 The major release that removes these should also ship an agent skill for users in `skills/` that upgrades an app: it copies the template again and replaces calls to the removed methods.
 
-When you add a `warn_deprecated` or `warn_deprecated_method` call, add a row here; `spec/deprecations_doc_spec.rb` checks that each call has one. When releasing, replace "Unreleased" with the version. When releasing a major version, remove what is listed here and its rows, and deprecate what "To deprecate" lists.
+When you add a `warn_deprecated` or `warn_deprecated_method` call, add a row here; `spec/deprecations_doc_spec.rb` checks that each call has one. When releasing, replace "Unreleased" with the version. When releasing a major version, remove what the table lists and its rows, but not what "To deprecate" lists: those are removed only once a release has printed their warning.
