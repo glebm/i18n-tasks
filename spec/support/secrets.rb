@@ -8,18 +8,23 @@ module Secrets
     WATSONX_API_KEY WATSONX_MODEL WATSONX_PROJECT_ID YANDEX_API_KEY].freeze
 
   # The values of the environment variables named like a key, token, secret or password, as the specs started.
-  VALUES = ENV.select { |name, _| name.match?(/KEY|TOKEN|SECRET|PASSWORD/) }.values.reject { |v| v.size < 4 }.freeze
+  # Longest first, so that a value holding another is masked whole.
+  VALUES = ENV.select { |name, _| name.match?(/KEY|TOKEN|SECRET|PASSWORD/) }.values.reject { |v| v.size < 4 }
+    .sort_by { |v| -v.size }.freeze
 
   module_function
 
-  # Runs the block without the translation environment variables.
+  # Runs the block without the translation environment variables, and restores them as they were, removing any the
+  # block set.
   def without_translation_env
     saved = TRANSLATION_ENV.to_h { |name| [name, ENV.delete(name)] }
     yield
   ensure
-    saved&.each { |name, value| ENV[name] = value if value }
+    saved&.each { |name, value| value ? ENV[name] = value : ENV.delete(name) }
   end
 
+  # Matches the raw values only: a value that YAML or #inspect quotes or escapes would not be masked. Translation API
+  # keys hold letters, digits, `-` and `_` only.
   # @return [String] the text with every value in VALUES replaced
   def mask(text)
     VALUES.reduce(text) { |result, secret| result.gsub(secret, "<secret>") }
