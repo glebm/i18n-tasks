@@ -75,4 +75,44 @@ RSpec.describe "Ignore Missing" do
       expect(missing_keys["es.common.ignored"]).to be_nil
     end
   end
+
+  describe "plural forms" do
+    # https://github.com/glebm/i18n-tasks/issues/600
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          base_locale: "en",
+          locales: %w[en ar ru],
+          ignore_missing: {"ar" => ["*.zero", "*.two", "*.few", "skipped"]}
+        }.to_yaml,
+        "config/locales/en.yml" => {
+          "en" => {"docs" => {"one" => "Doc", "other" => "Docs"}, "skipped" => {"one" => "x", "other" => "y"}}
+        }.to_yaml,
+        "config/locales/ar.yml" => {
+          "ar" => {"docs" => {"one" => "a", "other" => "b"}, "skipped" => {"one" => "a", "other" => "b"}}
+        }.to_yaml,
+        "config/locales/ru.yml" => {
+          "ru" => {"docs" => {"one" => "a", "other" => "b"}, "skipped" => {"one" => "a", "other" => "b"}}
+        }.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "reports only the plural forms that are not ignored for the locale" do
+      missing = task.missing_keys(locales: ["ar"], types: [:plural])
+      expect(missing["ar.docs"].data[:missing_keys]).to eq [:many]
+    end
+
+    it "ignores the whole key when it is ignored for the locale" do
+      missing = task.missing_keys(locales: ["ar"], types: [:plural])
+      expect(missing["ar.skipped"]).to be_nil
+    end
+
+    it "applies the ignores of a locale to that locale only" do
+      missing = task.missing_keys(locales: ["ru"], types: [:plural])
+      expect(missing["ru.docs"].data[:missing_keys]).to contain_exactly(:few, :many)
+      expect(missing["ru.skipped"].data[:missing_keys]).to contain_exactly(:few, :many)
+    end
+  end
 end
