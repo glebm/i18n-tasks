@@ -22,4 +22,13 @@ Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove
 | `BaseTask#equal_values_tree` | `Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to))).to_siblings` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
 | `BaseTask#locale_key_missing?` | `!key_value?(key, locale) && !external_key?(key, locale) && !ignore_key?(key, :missing, locale)`; `missing` no longer calls it, nor `key_value?` or `external_key?` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
 
+## To deprecate
+
+These print no warning yet, because specs that apps copied from `templates/rspec/i18n_spec.rb` or `templates/minitest/i18n_test.rb` call them, and the templates used them until Unreleased. Before the next major release, deprecate them with `warn_deprecated_method` and move each to the table above, then remove them in the major after that. Add an "Upgrading" note to CHANGES.md that tells apps to copy the template again.
+
+- `BaseTask#missing_keys`: use `missing_locale_forest`, and `key_count` instead of `leaves.count`.
+- `BaseTask#unused_keys`: use `unused_locale_forest`.
+- `BaseTask#inconsistent_interpolations`: use `inconsistent_interpolations_locale_forest`.
+- `BaseTask#eq_base_keys` and `BaseTask#reserved_interpolations`: no template calls them, but apps' own specs may. Use `eq_base_locale_forest` and `reserved_interpolations_locale_forest`.
+
 When you add a `warn_deprecated` or `warn_deprecated_method` call, add a row here; `spec/deprecations_doc_spec.rb` checks that each call has one. When releasing, replace "Unreleased" with the version. When releasing a major version, remove what is listed here and its rows.
