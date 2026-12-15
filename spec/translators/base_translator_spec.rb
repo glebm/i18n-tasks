@@ -102,4 +102,49 @@ RSpec.describe "Base Translator" do
 
     expect(result).to eq([["common.first", "Hello-es"]])
   end
+
+  describe "#translate_forest" do
+    let(:forest) do
+      I18n::Tasks::Data::Tree::Siblings.from_nested_hash(
+        "es" => {
+          "a.b" => "Dotted",
+          "a" => {"b" => "Nested"},
+          "nested" => {"" => "Blank"},
+          "ref" => :"a.b",
+          "page" => {"title_html" => "<b>Title</b>"}
+        }
+      ).tap { |tree| tree.leaves { |leaf| leaf.data.update(path: "config/locales/es.yml", type: :missing_diff) } }
+    end
+
+    it "keeps blank and dotted key segments, and each leaf's data" do
+      result = silence_stderr { translator_class.new(task).translate_forest(forest, "en") }
+
+      # The html slice fails in this translator and is left out, as before
+      expect(result.to_hash).to eq(
+        "es" => {
+          "a.b" => "Dotted-es",
+          "a" => {"b" => "Nested-es"},
+          "nested" => {"" => "Blank-es"},
+          "ref" => :"a.b"
+        }
+      )
+      expect(result.leaves.map { |leaf| leaf.data[:path] }.uniq).to eq(["config/locales/es.yml"])
+      expect(result.leaves.map { |leaf| leaf.data[:type] }.uniq).to eq([:missing_diff])
+    end
+
+    it "gives the backend the dotted keys with the locale, and does not change the forest" do
+      translator = translator_class.new(task)
+      batches = []
+      allow(translator).to receive(:translation_batches).and_wrap_original do |original, list, options|
+        batches << list.map(&:first)
+        original.call(list, options)
+      end
+      before = forest.to_hash
+
+      silence_stderr { translator.translate_forest(forest, "en") }
+
+      expect(batches.flatten).to contain_exactly("es.a.b", "es.a.b", "es.nested.", "es.page.title_html")
+      expect(forest.to_hash).to eq(before)
+    end
+  end
 end

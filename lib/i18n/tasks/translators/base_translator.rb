@@ -15,19 +15,53 @@ module I18n::Tasks
       # @param [I18n::Tasks::Tree::Siblings] forest to translate to the locales of its root nodes
       # @param [String] from locale
       # @return [I18n::Tasks::Tree::Siblings] translated forest
+      #   The leaves keep their keys and data: a blank segment (`nested.""`) or a dot in a segment (`"a.b"`) stays as it
+      #   is, rather than being split on the dots of its full key. `forest` is not changed.
       def translate_forest(forest, from)
         forest.inject @i18n_tasks.empty_forest do |result, root|
-          pairs = root.key_values(root: true)
+          # The same dotted keys as before go to the backends (`html_key?` and batching use them), but the translations
+          # come back to the leaves themselves: the String of each pair is passed through as is.
+          leaves = {}.compare_by_identity
+          pairs = []
+          root.key_paths do |path, node|
+            key = path.to_s
+            leaves[key] = node
+            pairs << [key, node.value]
+          end
 
           @progress_bar = ProgressBar.create(total: pairs.flatten.size, format: "%a <%B> %e %c/%C (%p%%)")
 
           translated = translate_pairs(pairs, to: root.key, from: from)
+          values = translated.each_with_object({}.compare_by_identity) do |(key, value), by_node|
+            node = leaves[key]
+            by_node[node] = value if node
+          end
 
-          result.merge! Data::Tree::Siblings.from_flat_pairs(translated)
+          result.merge! translated_nodes([root], values)
         end
       end
 
       protected
+
+      # @param nodes [Enumerable<Data::Tree::Node>]
+      # @param values [Hash{Data::Tree::Node => Object}] by leaf, compared by identity
+      # @return [Data::Tree::Siblings] copies of the leaves in `values`, with their new values, and of their ancestors
+      def translated_nodes(nodes, values, parent: nil)
+        tree = Data::Tree::Siblings.new(parent: parent)
+        nodes.each do |node|
+          if node.children
+            copy = node.derive(parent: parent, children: nil)
+            children = translated_nodes(node.children, values, parent: copy)
+            next if children.empty?
+
+            copy.children = children
+            tree.append! [copy]
+          elsif values.key?(node)
+            tree.append! [node.derive(parent: parent, value: values[node])]
+          end
+        end
+        tree
+      end
 
       # @param [Array<[String, Object]>] list of key-value pairs
       # @return [Array<[String, Object]>] translated list
