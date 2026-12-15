@@ -28,8 +28,15 @@ module I18n::Tasks
 
           # @return [String]
           def dump(tree, options)
-            yaml = strip_trailing_spaces(emit_with_astral_chars(tree, options || {}))
-            round_trips?(yaml, tree) ? yaml : tree.to_yaml(options || {})
+            options ||= {}
+            yaml = emit_with_astral_chars(tree, options)
+            stripped = strip_trailing_spaces(yaml)
+            return stripped if round_trips?(stripped, tree)
+            # Stripping can change a folded value whose wrapped line ends in a space: keep the spaces then,
+            # rather than give up on writing astral characters as they are.
+            return yaml if stripped != yaml && round_trips?(yaml, tree)
+
+            tree.to_yaml(options)
           end
 
           # Turns `\UXXXXXXXX` escapes back into the characters they encode.
@@ -59,6 +66,9 @@ module I18n::Tasks
             visitor << tree
             ast = visitor.tree
             scalars = ast.each.grep(Psych::Nodes::Scalar)
+            # A string in another encoding cannot hold astral characters as UTF-8, and scanning it with a UTF-8
+            # regexp would raise. Leave such strings to Psych.
+            scalars = scalars.select { |node| utf8?(node.value) }
             astral = scalars.flat_map { |node| node.value.scan(ASTRAL_CHAR_REGEX) }.uniq
             return ast.yaml(nil, options) if astral.empty?
 
@@ -71,10 +81,35 @@ module I18n::Tasks
             ast.yaml(nil, options).gsub(/[#{placeholders.join}]/, mask.invert)
           end
 
+          # Reads `yaml` back with every class the tree holds permitted (the tree was read with them allowed),
+          # and checks that it gives the tree again.
           def round_trips?(yaml, tree)
-            parse(yaml, {}) == tree
+            loaded =
+              if YAML.method(:load).arity.abs == 2
+                YAML.safe_load(yaml, permitted_classes: value_classes(tree), aliases: true)
+              else
+                parse(yaml, {})
+              end
+            loaded == tree
           rescue Psych::Exception
             false
+          end
+
+          def value_classes(tree)
+            collect_classes(tree, Set[Symbol]).to_a
+          end
+
+          def collect_classes(node, classes)
+            case node
+            when Hash then node.each { |k, v| collect_classes(v, collect_classes(k, classes)) }
+            when Array then node.each { |v| collect_classes(v, classes) }
+            else classes << node.class
+            end
+            classes
+          end
+
+          def utf8?(str)
+            str.encoding == Encoding::UTF_8 && str.valid_encoding?
           end
 
           def valid_codepoint?(cp)

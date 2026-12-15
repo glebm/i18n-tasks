@@ -64,8 +64,27 @@ RSpec.describe "YAML spec" do
 
     it "falls back to plain Psych output if the cleaned-up YAML would not read back the same" do
       tree = {"en" => {"a" => "x 😀"}}
-      allow(adapter).to receive(:strip_trailing_spaces).and_return("en: corrupted\n")
+      allow(adapter).to receive(:round_trips?).and_return(false)
       expect(adapter.dump(tree, {})).to eq(tree.to_yaml)
+    end
+
+    it "keeps trailing spaces rather than escape emoji when stripping them would change a value" do
+      tree = {"en" => {"e" => "😀", "v" => %w[six four five one two four six one one two five six].join("  ")}}
+      dumped = adapter.dump(tree, {line_width: 40})
+      expect(adapter.parse(dumped, {})).to eq(tree)
+      expect(dumped).to include("six \n")
+      expect(dumped).to include('"😀"')
+      expect(dumped).not_to include("\\U")
+    end
+
+    it "checks the round trip with the classes the tree holds permitted" do
+      dumped = adapter.dump({"en" => {"d" => Date.new(2020, 1, 1), "e" => "😀"}}, {})
+      expect(dumped).to eq("---\nen:\n  d: 2020-01-01\n  e: \"😀\"\n")
+    end
+
+    it "writes strings in other encodings without raising" do
+      tree = {"en" => {"a" => (+"caf\xE9").force_encoding(Encoding::ISO_8859_1), "e" => "😀"}}
+      expect(adapter.parse(adapter.dump(tree, {}), {})).to eq("en" => {"a" => "café", "e" => "😀"})
     end
   end
 
