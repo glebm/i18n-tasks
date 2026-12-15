@@ -8,7 +8,8 @@ module I18n::Tasks
     @variable_regex = /(?<!%)%{[^}]+}/
 
     # @return [Siblings] a forest whose roots are the locales.
-    #   Adapter for {#inconsistent_interpolations_locale_forest}, which new code should use.
+    #   Adapter for {#inconsistent_interpolations_locale_forest}, which new code should use. Kept, not deprecated: the
+    #   generated `spec/i18n_spec.rb` (templates/rspec/i18n_spec.rb) calls it.
     def inconsistent_interpolations(locales: nil, base_locale: nil)
       inconsistent_interpolations_locale_forest(locales: locales, base_locale: base_locale).to_siblings.tap do |forest|
         forest.each { |root| root.data[:type] = :inconsistent_interpolations }
@@ -111,7 +112,8 @@ module I18n::Tasks
     end
 
     # @return [Siblings] a forest whose roots are the locales.
-    #   Adapter for {#reserved_interpolations_locale_forest}, which new code should use.
+    #   Adapter for {#reserved_interpolations_locale_forest}, which new code should use. Kept, not deprecated, like
+    #   {#unused_keys}: it is part of the API that apps' specs call.
     def reserved_interpolations(locales: nil)
       reserved_interpolations_locale_forest(locales: locales).to_siblings.tap do |forest|
         forest.each { |root| root.data[:type] = :inconsistent_interpolations }

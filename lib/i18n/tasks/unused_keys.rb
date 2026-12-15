@@ -6,7 +6,8 @@ module I18n
   module Tasks
     module UnusedKeys
       # @return [Data::Tree::Siblings] a forest whose roots are the locales.
-      #   Adapter for {#unused_locale_forest}, which new code should use.
+      #   Adapter for {#unused_locale_forest}, which new code should use. Kept, not deprecated: the generated
+      #   `spec/i18n_spec.rb` (templates/rspec/i18n_spec.rb) calls it.
       def unused_keys(locales: nil, strict: nil)
         unused_locale_forest(locales: locales, strict: strict).to_siblings
       end

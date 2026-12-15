@@ -38,7 +38,8 @@ module I18n::Tasks
     end
 
     # @return [Siblings] a forest whose roots are the locales.
-    #   Adapter for {#eq_base_locale_forest}, which new code should use.
+    #   Adapter for {#eq_base_locale_forest}, which new code should use. Kept, not deprecated, like {#unused_keys}: it
+    #   is part of the API that apps' specs call.
     def eq_base_keys(opts = {})
       eq_base_locale_forest(locales: opts[:locales]).to_siblings
     end
