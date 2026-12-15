@@ -8,6 +8,7 @@
 
 - Every command warns about locale files whose top-level key is not the locale they were read for, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for that locale, which used to happen silently.
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
+- Adds `data.yaml.write.scalar_style` to control how string values are quoted in YAML files: `auto` (default, unchanged), `double_quoted` (multiline values as `|` blocks), or `preserve` to keep the style each value already has in the file, so `normalize` and `add-missing` no longer switch quotes back and forth.
 
 ### Changed
 

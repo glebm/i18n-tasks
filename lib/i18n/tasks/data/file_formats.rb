@@ -11,8 +11,11 @@ module I18n
           base.extend ClassMethods
         end
 
-        def adapter_dump(tree, format)
-          adapter_op :dump, format, tree, write_config(format)
+        # @param existing_content [String, nil] the current text of the file, for adapters that keep its formatting
+        #   (YAML `scalar_style: preserve`). Only passed by `write_tree` and `normalized?` to an `adapter_dump`
+        #   that declares this keyword, so overrides of `adapter_dump(tree, format)` keep working.
+        def adapter_dump(tree, format, existing_content: nil)
+          adapter_op :dump, format, tree, dump_config(format, existing_content)
         end
 
         # @return [Hash]
@@ -30,6 +33,29 @@ module I18n
 
         def write_config(format)
           (config[format] || {})[:write]
+        end
+
+        def dump_config(format, existing_content)
+          config = write_config(format)
+          return config unless existing_content && preserve_yaml_style?(format, config)
+
+          config.merge(Adapter::YamlAdapter::EXISTING_CONTENT_OPTION => existing_content)
+        end
+
+        def dump_with_existing_content(tree, format, existing_content)
+          if existing_content && adapter_dump_takes_existing_content?
+            adapter_dump(tree, format, existing_content: existing_content)
+          else
+            adapter_dump(tree, format)
+          end
+        end
+
+        def adapter_dump_takes_existing_content?
+          method(:adapter_dump).parameters.any? { |type, name| %i[key keyreq].include?(type) && name == :existing_content }
+        end
+
+        def preserve_yaml_style?(format, config)
+          self.class.adapter_by_name(format).equal?(Adapter::YamlAdapter) && Adapter::YamlAdapter.preserve_style?(config)
         end
 
         def read_config(format)
@@ -51,9 +77,10 @@ module I18n
         def write_tree(path, tree, sort = true)
           hash = tree.to_hash(sort)
           adapter = self.class.adapter_name_for_path(path)
-          content = adapter_dump(hash, adapter)
+          existing_content = read_file(path) if File.file?(path)
+          content = dump_with_existing_content(hash, adapter, existing_content)
           # Ignore unchanged data
-          return if File.file?(path) && content == read_file(path)
+          return if content == existing_content
 
           ::FileUtils.mkpath(File.dirname(path))
           ::File.atomic_write(path) do |file|
@@ -64,7 +91,9 @@ module I18n
         def normalized?(path, tree)
           return false unless File.file?(path)
 
-          read_file(path) == adapter_dump(tree.to_hash(true), self.class.adapter_name_for_path(path))
+          existing_content = read_file(path)
+          existing_content == dump_with_existing_content(tree.to_hash(true), self.class.adapter_name_for_path(path),
+            existing_content)
         end
 
         module ClassMethods

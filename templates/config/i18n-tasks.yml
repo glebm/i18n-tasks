@@ -43,6 +43,9 @@ data:
     write:
       # do not wrap lines at 80 characters
       line_width: -1
+      ## How to quote string values: auto (default, Psych decides), double_quoted (multiline values as `|` blocks),
+      ## or preserve (keep the quoting each value already has in the file).
+      # scalar_style: preserve
 
   ## Pretty-print JSON:
   # json:
