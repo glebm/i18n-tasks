@@ -13,12 +13,9 @@ RSpec.describe "UsedKeysHaml" do
     HAML
   end
 
-  around do |ex|
-    task.config[:search] = {paths: [file_name]}
-    TestCodebase.setup(file_name => file_content)
-    TestCodebase.in_test_app_dir { ex.run }
-    TestCodebase.teardown
-  end
+  in_test_app { {file_name => file_content} }
+
+  before { task.config[:search] = {paths: [file_name]} }
 
   it "#used_keys(source_occurences: true)" do
     used_keys = task.used_tree

@@ -7,34 +7,36 @@ RSpec.describe "Commands with blank and dotted key segments" do
   delegate :run_cmd, to: :TestCodebase
   let(:task) { I18n::Tasks::BaseTask.new }
 
-  in_test_app(
-    "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-    "config/locales/en.yml" => {"en" => {
-      "blank" => {"" => "hello %{object}", "safe" => "OK %{name}"},
-      "same" => {"" => "Same"},
-      "a.b" => "dotted %{x}",
-      "a" => {"b" => "nested %{y}"}
-    }}.to_yaml,
-    "config/locales/de.yml" => {"de" => {
-      "blank" => {"" => "hallo %{objekt}", "safe" => "OK %{name}"},
-      "same" => {"" => "Same"},
-      "a.b" => "punktiert",
-      "a" => {"b" => "verschachtelt %{y}"}
-    }}.to_yaml
-  )
+  describe "with blank, dotted and same-value keys in two locales" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {
+        "blank" => {"" => "hello %{object}", "safe" => "OK %{name}"},
+        "same" => {"" => "Same"},
+        "a.b" => "dotted %{x}",
+        "a" => {"b" => "nested %{y}"}
+      }}.to_yaml,
+      "config/locales/de.yml" => {"de" => {
+        "blank" => {"" => "hallo %{objekt}", "safe" => "OK %{name}"},
+        "same" => {"" => "Same"},
+        "a.b" => "punktiert",
+        "a" => {"b" => "verschachtelt %{y}"}
+      }}.to_yaml
+    )
 
-  it "check-consistent-interpolations reports exactly the inconsistent keys" do
-    expect(YAML.load(run_cmd("check-consistent-interpolations", "-fyaml")))
-      .to eq("de" => {"blank" => {"" => "hallo %{objekt}"}, "a.b" => "punktiert"})
-  end
+    it "check-consistent-interpolations reports exactly the inconsistent keys" do
+      expect(YAML.load(run_cmd("check-consistent-interpolations", "-fyaml")))
+        .to eq("de" => {"blank" => {"" => "hallo %{objekt}"}, "a.b" => "punktiert"})
+    end
 
-  it "eq-base reports exactly the keys with the same value" do
-    expect(YAML.load(run_cmd("eq-base", "-fyaml")))
-      .to eq("de" => {"blank" => {"safe" => "OK %{name}"}, "same" => {"" => "Same"}})
-  end
+    it "eq-base reports exactly the keys with the same value" do
+      expect(YAML.load(run_cmd("eq-base", "-fyaml")))
+        .to eq("de" => {"blank" => {"safe" => "OK %{name}"}, "same" => {"" => "Same"}})
+    end
 
-  it "missing reports no keys" do
-    expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq({})
+    it "missing reports no keys" do
+      expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq({})
+    end
   end
 
   describe "a dotted key without a nested key of the same name" do

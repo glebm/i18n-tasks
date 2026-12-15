@@ -101,9 +101,14 @@ end
 #   in_test_app("config/locales/en.yml" => {"en" => {"a" => "A"}}.to_yaml)
 #
 # Pass a block instead of the files when they depend on `let`s: it runs in the example.
+# A group inside one that already has a test app cannot declare another: its files would be written over the outer
+# app's, which would keep the files the inner group does not name.
 module TestAppGroup
   def in_test_app(files = nil, &files_block)
     fail ArgumentError, "pass the files or a block, not both" if files && files_block
+    fail ArgumentError, "#{description.inspect} is inside a group that already has a test app" if metadata[:in_test_app]
+
+    metadata[:in_test_app] = true
 
     around do |example|
       TestCodebase.setup(files_block ? instance_exec(&files_block) : files || {})
