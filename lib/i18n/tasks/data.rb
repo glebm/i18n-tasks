@@ -38,7 +38,7 @@ module I18n::Tasks
     # @return [LocaleForest] a copy of the stored trees of every locale in the files read for `locales`, to change and
     #   write back with `data.write(forest.to_siblings!(keep_empty: true))`.
     def locale_forest_copy(locales = self.locales)
-      LocaleForest.from_siblings(data_view(locales).to_siblings)
+      data_view(locales).to_locale_forest
     end
 
     # @deprecated Use {#locale_forest_copy}, and `to_siblings(keep_empty: true)` on it for a forest whose roots are the
@@ -54,7 +54,7 @@ module I18n::Tasks
     # @return [Data::Tree::Siblings] a copy of the stored key tree of the locale, without the locale root.
     #   Files read from `data.read` paths without `%{locale}` hold other locales too, these are left out.
     def locale_tree(locale)
-      LocaleForest.from_siblings(data[locale])[locale] || empty_forest
+      LocaleForest.detach(locale_tree_view(locale))
     end
 
     # @return [Data::Tree::Siblings] the stored children of the locale root, not a copy: do not modify them.
