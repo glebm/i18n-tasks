@@ -8,11 +8,7 @@ RSpec.describe "FileFinder" do
     %w[a/a/a/a.txt a/a/a.txt a/a/b.txt a/b/a.txt a/b/b.txt a.txt]
   end
 
-  around do |ex|
-    TestCodebase.setup(test_files.each_with_object({}) { |f, h| h[f] = "" })
-    TestCodebase.in_test_app_dir { ex.call }
-    TestCodebase.teardown
-  end
+  in_test_app { test_files.to_h { |f| [f, ""] } }
 
   describe "#find_files" do
     it "finds all the files in the current directory with default options" do

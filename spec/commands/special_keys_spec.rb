@@ -7,8 +7,8 @@ RSpec.describe "Commands with blank and dotted key segments" do
   delegate :run_cmd, to: :TestCodebase
   let(:task) { I18n::Tasks::BaseTask.new }
 
-  around do |ex|
-    TestCodebase.setup(
+  describe "with blank, dotted and same-value keys in two locales" do
+    in_test_app(
       "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
       "config/locales/en.yml" => {"en" => {
         "blank" => {"" => "hello %{object}", "safe" => "OK %{name}"},
@@ -23,34 +23,28 @@ RSpec.describe "Commands with blank and dotted key segments" do
         "a" => {"b" => "verschachtelt %{y}"}
       }}.to_yaml
     )
-    TestCodebase.in_test_app_dir { ex.call }
-    TestCodebase.teardown
-  end
 
-  it "check-consistent-interpolations reports exactly the inconsistent keys" do
-    expect(YAML.load(run_cmd("check-consistent-interpolations", "-fyaml")))
-      .to eq("de" => {"blank" => {"" => "hallo %{objekt}"}, "a.b" => "punktiert"})
-  end
+    it "check-consistent-interpolations reports exactly the inconsistent keys" do
+      expect(YAML.load(run_cmd("check-consistent-interpolations", "-fyaml")))
+        .to eq("de" => {"blank" => {"" => "hallo %{objekt}"}, "a.b" => "punktiert"})
+    end
 
-  it "eq-base reports exactly the keys with the same value" do
-    expect(YAML.load(run_cmd("eq-base", "-fyaml")))
-      .to eq("de" => {"blank" => {"safe" => "OK %{name}"}, "same" => {"" => "Same"}})
-  end
+    it "eq-base reports exactly the keys with the same value" do
+      expect(YAML.load(run_cmd("eq-base", "-fyaml")))
+        .to eq("de" => {"blank" => {"safe" => "OK %{name}"}, "same" => {"" => "Same"}})
+    end
 
-  it "missing reports no keys" do
-    expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq({})
+    it "missing reports no keys" do
+      expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq({})
+    end
   end
 
   describe "a dotted key without a nested key of the same name" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"a.b" => "dotted", "a" => {"c" => "nested"}}}.to_yaml,
-        "config/locales/de.yml" => {"de" => {"a.b" => "punktiert", "a" => {"c" => "verschachtelt"}}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"a.b" => "dotted", "a" => {"c" => "nested"}}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"a.b" => "punktiert", "a" => {"c" => "verschachtelt"}}}.to_yaml
+    )
 
     it "missing finds it in the other locale" do
       expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq({})
@@ -58,15 +52,11 @@ RSpec.describe "Commands with blank and dotted key segments" do
   end
 
   describe "a blank top-level key" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"" => "Blank", "title" => "Title"}}.to_yaml,
-        "config/locales/de.yml" => {"de" => {"title" => "Titel"}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"" => "Blank", "title" => "Title"}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"title" => "Titel"}}.to_yaml
+    )
 
     it "missing reports it without raising" do
       expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq("de" => {"" => "Blank"})
@@ -88,15 +78,11 @@ RSpec.describe "Commands with blank and dotted key segments" do
   end
 
   describe "a blank key next to a used key" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "ignore_unused" => ["other.*"]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"nested" => {"" => "Blank", "used" => "Used"}}}.to_yaml,
-        "app/a.rb" => 't("nested.used")'
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "ignore_unused" => ["other.*"]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"nested" => {"" => "Blank", "used" => "Used"}}}.to_yaml,
+      "app/a.rb" => 't("nested.used")'
+    )
 
     it "remove-unused keeps the used key" do
       run_cmd("remove-unused", "-y")
@@ -105,17 +91,13 @@ RSpec.describe "Commands with blank and dotted key segments" do
   end
 
   describe "blank keys piped from unused -f keys into data-remove -f keys" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"]}}.to_yaml,
-        "config/locales/en.yml" => {"en" => {
-          "" => "Top", "nested" => {"" => "Blank", "used" => "Used"}, "title" => "Title"
-        }}.to_yaml,
-        "app/a.rb" => 't("nested.used"); t("title")'
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"]}}.to_yaml,
+      "config/locales/en.yml" => {"en" => {
+        "" => "Top", "nested" => {"" => "Blank", "used" => "Used"}, "title" => "Title"
+      }}.to_yaml,
+      "app/a.rb" => 't("nested.used"); t("title")'
+    )
 
     it "remove only the blank keys" do
       unused = run_cmd("unused", "-fkeys")
@@ -127,14 +109,10 @@ RSpec.describe "Commands with blank and dotted key segments" do
   end
 
   describe "a key and a key under it in data-remove -f keys input" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"a" => {"b" => "B", "c" => "C"}, "title" => "Title"}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"a" => {"b" => "B", "c" => "C"}, "title" => "Title"}}.to_yaml
+    )
 
     ["en.a.b en.a", "en.a en.a.b"].each do |keys|
       it "remove the whole parent for #{keys.inspect}" do
@@ -145,14 +123,10 @@ RSpec.describe "Commands with blank and dotted key segments" do
   end
 
   describe "flat dotted keys in data-remove input" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"common" => {"save" => "Save", "cancel" => "Cancel"}}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"common" => {"save" => "Save", "cancel" => "Cancel"}}}.to_yaml
+    )
 
     it "remove the nested key" do
       run_cmd("data-remove", "-fjson", "-S", {"en" => {"common.save" => 1}}.to_json)
@@ -172,15 +146,11 @@ RSpec.describe "Commands with blank and dotted key segments" do
   end
 
   describe "a dotted key the base locale has only nested" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"a" => {"b" => "nested"}}}.to_yaml,
-        "config/locales/de.yml" => {"de" => {"a.b" => "punktiert", "a" => {"b" => "verschachtelt"}}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"a" => {"b" => "nested"}}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"a.b" => "punktiert", "a" => {"b" => "verschachtelt"}}}.to_yaml
+    )
 
     it "prune removes it" do
       run_cmd("prune", "-y")
@@ -189,15 +159,11 @@ RSpec.describe "Commands with blank and dotted key segments" do
   end
 
   describe "explicit 0 and 1 plural forms" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"x" => {"0" => "none", "one" => "one", "other" => "many"}}}.to_yaml,
-        "config/locales/de.yml" => {"de" => {"x" => {"one" => "eins", "other" => "viele"}}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"x" => {"0" => "none", "one" => "one", "other" => "many"}}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"x" => {"one" => "eins", "other" => "viele"}}}.to_yaml
+    )
 
     it "missing reports a missing explicit form" do
       expect(task.missing_keys(types: %w[diff]).key_names(root: true)).to eq ["de.x.0"]
@@ -205,17 +171,15 @@ RSpec.describe "Commands with blank and dotted key segments" do
   end
 
   describe "plural groups under blank and dotted keys" do
-    around do |ex|
+    in_test_app do
       plural = {"one" => "%{count} thing", "other" => "%{count} things"}
-      TestCodebase.setup(
+      {
         "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
         "config/locales/en.yml" => {"en" => {"" => plural, "nested" => {"" => plural}, "a.b" => plural}}.to_yaml,
         "config/locales/de.yml" => {"de" => {
           "" => {"one" => "eins"}, "nested" => {"" => {"one" => "eins"}}, "a.b" => {"one" => "eins"}
         }}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
+      }
     end
 
     it "missing reports each group under its own key" do
@@ -230,15 +194,11 @@ RSpec.describe "Commands with blank and dotted key segments" do
   end
 
   describe "with empty mappings" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"section" => {"title" => "Hello %{name}"}, "empty" => {}}}.to_yaml,
-        "config/locales/de.yml" => {"de" => {"section" => {}, "empty" => {}}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"section" => {"title" => "Hello %{name}"}, "empty" => {}}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"section" => {}, "empty" => {}}}.to_yaml
+    )
 
     it "eq-base does not report them as equal values" do
       expect(YAML.load(run_cmd("eq-base", "-fyaml"))).to eq({})
@@ -250,19 +210,15 @@ RSpec.describe "Commands with blank and dotted key segments" do
   end
 
   describe "unused with blank and dotted keys" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {
-          "a.b" => "dotted",
-          "a" => {"b" => "nested"},
-          "nested" => {"" => "Blank", "x" => "X"}
-        }}.to_yaml,
-        "app/a.rb" => 't("a.b")' + "\n" + 't("nested")'
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {
+        "a.b" => "dotted",
+        "a" => {"b" => "nested"},
+        "nested" => {"" => "Blank", "x" => "X"}
+      }}.to_yaml,
+      "app/a.rb" => 't("a.b")' + "\n" + 't("nested")'
+    )
 
     # I18n looks `t("a.b")` up as `a: {b: }`: it never finds the dotted key.
     it "reports a dotted key that is used only as a nested key" do
@@ -277,20 +233,16 @@ RSpec.describe "Commands with blank and dotted key segments" do
   end
 
   describe "reading the stored trees" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {
-          "base_locale" => "en", "locales" => %w[en de],
-          "ignore_eq_base" => {"all" => ["ignored.*"]},
-          "ignore_inconsistent_interpolations" => ["ignored.*"]
-        }.to_yaml,
-        "config/locales/en.yml" => {"en" => {"a" => {"same" => "Same", "var" => "%{x}"}, "ignored" => {"x" => "X"}}}.to_yaml,
-        "config/locales/de.yml" => {"de" => {"a" => {"same" => "Same", "var" => "%{y}"}, "ignored" => {"x" => "X"}}}.to_yaml,
-        "app/a.rb" => "t(\"a.same\")\nt(\"ignored.\#{x}\")"
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        "base_locale" => "en", "locales" => %w[en de],
+        "ignore_eq_base" => {"all" => ["ignored.*"]},
+        "ignore_inconsistent_interpolations" => ["ignored.*"]
+      }.to_yaml,
+      "config/locales/en.yml" => {"en" => {"a" => {"same" => "Same", "var" => "%{x}"}, "ignored" => {"x" => "X"}}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"a" => {"same" => "Same", "var" => "%{y}"}, "ignored" => {"x" => "X"}}}.to_yaml,
+      "app/a.rb" => "t(\"a.same\")\nt(\"ignored.\#{x}\")"
+    )
 
     def keys(forest)
       forest.keys.map { |locale, path, _| "#{locale}.#{path}" }

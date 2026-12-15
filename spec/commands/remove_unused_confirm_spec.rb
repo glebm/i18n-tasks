@@ -5,19 +5,19 @@ require "spec_helper"
 RSpec.describe "remove-unused confirmation" do
   include CaptureStd
 
+  in_test_app(
+    "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de fr]}.to_yaml,
+    "config/locales/en.yml" => {"en" => {"used" => "U", "a.b" => "dotted"}}.to_yaml,
+    "config/locales/de.yml" => {"de" => {"used" => "U", "other" => "O"}}.to_yaml,
+    "config/locales/fr.yml" => {"fr" => {"used" => "U"}}.to_yaml,
+    "app/a.rb" => %(t("used"))
+  )
+
   around do |ex|
-    TestCodebase.setup(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de fr]}.to_yaml,
-      "config/locales/en.yml" => {"en" => {"used" => "U", "a.b" => "dotted"}}.to_yaml,
-      "config/locales/de.yml" => {"de" => {"used" => "U", "other" => "O"}}.to_yaml,
-      "config/locales/fr.yml" => {"fr" => {"used" => "U"}}.to_yaml,
-      "app/a.rb" => %(t("used"))
-    )
     confirm = ENV.delete("CONFIRM")
-    TestCodebase.in_test_app_dir { ex.call }
+    ex.call
   ensure
     ENV["CONFIRM"] = confirm if confirm
-    TestCodebase.teardown
   end
 
   it "counts the unused keys matching the pattern and names only the locales that have some" do

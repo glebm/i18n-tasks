@@ -7,23 +7,19 @@ require "spec_helper"
 RSpec.describe "Commands reading the stored locale trees" do
   let(:task) { I18n::Tasks::BaseTask.new }
 
-  around do |ex|
-    TestCodebase.setup(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de],
-                                  "data" => {"read" => %w[config/locales/all.yml]}}.to_yaml,
-      "config/locales/all.yml" => {
-        "en" => {"same" => "OK", "greet" => "Hi %{name}", "scoped" => "In %{scope}",
-                 "items" => {"one" => "%{count} item", "other" => "%{count} items"},
-                 "things" => {"one" => "%{count} thing", "other" => "%{count} things"}, "only_en" => "Only"},
-        "de" => {"same" => "OK", "greet" => "Hallo %{nom}", "scoped" => "In %{scope}",
-                 "items" => {"one" => "ein Element", "other" => "Elemente"},
-                 "things" => {"other" => "%{count} Dinge"}},
-        "en-GB" => {"same" => "OK"}
-      }.to_yaml
-    )
-    TestCodebase.in_test_app_dir { ex.call }
-    TestCodebase.teardown
-  end
+  in_test_app(
+    "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de],
+                                "data" => {"read" => %w[config/locales/all.yml]}}.to_yaml,
+    "config/locales/all.yml" => {
+      "en" => {"same" => "OK", "greet" => "Hi %{name}", "scoped" => "In %{scope}",
+               "items" => {"one" => "%{count} item", "other" => "%{count} items"},
+               "things" => {"one" => "%{count} thing", "other" => "%{count} things"}, "only_en" => "Only"},
+      "de" => {"same" => "OK", "greet" => "Hallo %{nom}", "scoped" => "In %{scope}",
+               "items" => {"one" => "ein Element", "other" => "Elemente"},
+               "things" => {"other" => "%{count} Dinge"}},
+      "en-GB" => {"same" => "OK"}
+    }.to_yaml
+  )
 
   # Every node of the stored trees, with its value, data and children. Reads the instance variables, so that taking
   # the snapshot creates no data hash.

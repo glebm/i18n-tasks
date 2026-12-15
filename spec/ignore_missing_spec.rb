@@ -6,36 +6,32 @@ RSpec.describe "Ignore Missing" do
   let(:task) { I18n::Tasks::BaseTask.new }
 
   describe "with per-locale syntax" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {
-          base_locale: "en",
-          locales: %w[en es fr de],
-          ignore_missing: {
-            "all" => ["common.ignored_for_all"],
-            "es" => ["specific.ignored_for_es"],
-            "es,fr" => ["specific.ignored_for_es_and_fr"]
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        base_locale: "en",
+        locales: %w[en es fr de],
+        ignore_missing: {
+          "all" => ["common.ignored_for_all"],
+          "es" => ["specific.ignored_for_es"],
+          "es,fr" => ["specific.ignored_for_es_and_fr"]
+        }
+      }.to_yaml,
+      "config/locales/en.yml" => {
+        "en" => {
+          "common" => {
+            "ignored_for_all" => "Text",
+            "not_ignored" => "Text"
+          },
+          "specific" => {
+            "ignored_for_es" => "Text",
+            "ignored_for_es_and_fr" => "Text"
           }
-        }.to_yaml,
-        "config/locales/en.yml" => {
-          "en" => {
-            "common" => {
-              "ignored_for_all" => "Text",
-              "not_ignored" => "Text"
-            },
-            "specific" => {
-              "ignored_for_es" => "Text",
-              "ignored_for_es_and_fr" => "Text"
-            }
-          }
-        }.to_yaml,
-        "config/locales/es.yml" => {"es" => {}}.to_yaml,
-        "config/locales/fr.yml" => {"fr" => {}}.to_yaml,
-        "config/locales/de.yml" => {"de" => {}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+        }
+      }.to_yaml,
+      "config/locales/es.yml" => {"es" => {}}.to_yaml,
+      "config/locales/fr.yml" => {"fr" => {}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {}}.to_yaml
+    )
 
     it "ignores keys specified for all locales" do
       missing_keys = task.missing_keys(locales: ["es", "fr"])
@@ -63,19 +59,15 @@ RSpec.describe "Ignore Missing" do
   end
 
   describe "backward compatibility with array syntax" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {
-          base_locale: "en",
-          locales: %w[en es],
-          ignore_missing: ["common.ignored"]
-        }.to_yaml,
-        "config/locales/en.yml" => {"en" => {"common" => {"ignored" => "Text"}}}.to_yaml,
-        "config/locales/es.yml" => {"es" => {}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        base_locale: "en",
+        locales: %w[en es],
+        ignore_missing: ["common.ignored"]
+      }.to_yaml,
+      "config/locales/en.yml" => {"en" => {"common" => {"ignored" => "Text"}}}.to_yaml,
+      "config/locales/es.yml" => {"es" => {}}.to_yaml
+    )
 
     it "still works with array syntax" do
       missing_keys = task.missing_keys(locales: ["es"])

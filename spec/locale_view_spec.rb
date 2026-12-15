@@ -79,16 +79,12 @@ RSpec.describe "LocaleView" do
   end
 
   context "with a file per locale" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"a" => {"b" => "B", "" => "blank"}, "link" => :"a.b"},
-                                    "en-GB" => {"a" => {"b" => "B"}}}.to_yaml,
-        "config/locales/de.yml" => {"de" => {"a" => {"b" => "B"}, "empty" => {}}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"a" => {"b" => "B", "" => "blank"}, "link" => :"a.b"},
+                                  "en-GB" => {"a" => {"b" => "B"}}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"a" => {"b" => "B"}, "empty" => {}}}.to_yaml
+    )
 
     let(:expected_keys) { %w[en:a.b en:a. en:link en-GB:a.b de:a.b] }
 
@@ -104,17 +100,13 @@ RSpec.describe "LocaleView" do
   end
 
   context "with all locales in one file" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de],
-                                    "data" => {"read" => %w[config/locales/all.yml]}}.to_yaml,
-        "config/locales/all.yml" => {"en" => {"a" => {"b" => "B", "" => "blank"}, "link" => :"a.b"},
-                                     "en-GB" => {"a" => {"b" => "B"}},
-                                     "de" => {"a" => {"b" => "B"}, "empty" => {}}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de],
+                                  "data" => {"read" => %w[config/locales/all.yml]}}.to_yaml,
+      "config/locales/all.yml" => {"en" => {"a" => {"b" => "B", "" => "blank"}, "link" => :"a.b"},
+                                   "en-GB" => {"a" => {"b" => "B"}},
+                                   "de" => {"a" => {"b" => "B"}, "empty" => {}}}.to_yaml
+    )
 
     # The file is read for each locale, but select_keys merges a locale's roots, so each key is listed once.
     let(:expected_keys) { %w[en:a.b en:a. en:link en-GB:a.b de:a.b] }
@@ -123,15 +115,11 @@ RSpec.describe "LocaleView" do
   end
 
   context "with a locale in the files of two locales" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"a" => "A"}, "de" => {"a" => "en.yml"}, "am" => nil}.to_yaml,
-        "config/locales/de.yml" => {"de" => {"a" => {"b" => "B"}}, "am" => nil}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"a" => "A"}, "de" => {"a" => "en.yml"}, "am" => nil}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"a" => {"b" => "B"}}, "am" => nil}.to_yaml
+    )
 
     it "merges the locale's roots in the order data_forest does, with the same warnings" do
       expected = nil

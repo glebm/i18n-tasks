@@ -27,6 +27,7 @@ RSpec.configure do |config|
   config.include CaptureStd
   config.include Trees
   config.include KeysAndOccurrences
+  config.extend TestAppGroup
 
   # CI sets translation API keys. A task or translator built with one prints it in #inspect, and so in any failure
   # message that inspects it, which ends up in the CI log and the uploaded test results. Only the examples that call
