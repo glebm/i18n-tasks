@@ -438,6 +438,16 @@ RSpec.describe "MCP server" do
       I18n::Tasks::MCP::Server.new(task_factory: -> { I18n::Tasks::BaseTask.new }, input: input, output: output).run
       expect(output.string.lines.map { |line| JSON.parse(line)["id"] }).to eq([nil, 2])
     end
+
+    it "answers the other requests of a batch when one id cannot be written back" do
+      output = StringIO.new
+      input = StringIO.new("[{\"jsonrpc\":\"2.0\",\"id\":1e400,\"method\":\"ping\"},{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}]\n")
+      I18n::Tasks::MCP::Server.new(task_factory: -> { I18n::Tasks::BaseTask.new }, input: input, output: output).run
+      responses = JSON.parse(output.string)
+      expect(responses.map { |response| response["id"] }).to eq([nil, 2])
+      expect(responses[0]["error"]["code"]).to eq(I18n::Tasks::MCP::Server::INVALID_REQUEST)
+      expect(responses[1]["result"]).to eq({})
+    end
   end
 
   describe "the mcp command" do

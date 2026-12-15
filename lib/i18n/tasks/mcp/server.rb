@@ -157,10 +157,22 @@ module I18n::Tasks
       end
 
       def write(message)
-        @output.write("#{JSON.generate(message)}\n")
+        @output.write("#{encode(message)}\n")
+      end
+
+      # A response that cannot be written, e.g. for an id such as 1e400 (parsed as Infinity), becomes an error.
+      # In a batch, only that response does: the others are written as they are.
+      def encode(message)
+        JSON.generate(message)
       rescue JSON::GeneratorError => e
-        # E.g. an id such as 1e400, parsed as Infinity, cannot be written back: answer without it
-        @output.write("#{JSON.generate(error_response(nil, INVALID_REQUEST, "Invalid request: #{e.message}"))}\n")
+        return "[#{message.map { |response| encode(response) } * ","}]" if message.is_a?(Array)
+
+        error = error_response(message[:id], INVALID_REQUEST, "Invalid request: #{e.message}")
+        begin
+          JSON.generate(error)
+        rescue JSON::GeneratorError
+          JSON.generate(error.merge(id: nil))
+        end
       end
     end
   end

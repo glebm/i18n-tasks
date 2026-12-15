@@ -11,7 +11,7 @@ module I18n::Tasks
     #
     # Each call reads the locale files and the source again, so the agent sees the changes it made in between.
     class Tools # rubocop:disable Metrics/ClassLength
-      DEFAULT_LIMIT = 200
+      DEFAULT_LIMIT = 100
       # `eq_base` is opt-in: a value equal to the base locale's is often meant to be, e.g. "OK" or a brand name.
       MISSING_TYPES = (MissingKeys::MISSING_TYPES + %w[eq_base]).freeze
       MAX_USAGES = 3
@@ -234,8 +234,8 @@ module I18n::Tasks
       def missing_rows(task, locales, types, pattern, base_diff: false)
         missing_types = types - %w[eq_base]
         forests = []
-        forests << task.missing_keys(locales: locales, types: missing_types.map(&:to_sym)) if missing_types.any?
-        forests << task.eq_base_keys(locales: locales) if types.include?("eq_base")
+        forests << task.missing_locale_forest(locales: locales, types: missing_types.map(&:to_sym)) if missing_types.any?
+        forests << task.eq_base_locale_forest(locales: locales) if types.include?("eq_base")
         forests.flat_map { |forest| sorted_rows(filter_forest(task, forest, pattern)) }
           .select { |locale, _, node| translatable?(node) && (base_diff || !base_diff_item?(task, locale, node)) }
           .sort_by { |locale, key, _| [locale, key] }
@@ -313,7 +313,7 @@ module I18n::Tasks
       end
 
       def check_interpolations(task, args)
-        forest = task.inconsistent_interpolations(locales: locales_arg(task, args))
+        forest = task.inconsistent_interpolations_locale_forest(locales: locales_arg(task, args))
         page({base_locale: task.base_locale}, :items, sorted_rows(forest), args) do |locale, key, node|
           {locale: locale, key: key, value: node.value, base_value: base_value(task, key)}
         end
@@ -444,13 +444,12 @@ module I18n::Tasks
         written = keys.select { |key| plural_form?(task, key) }.to_set
         return [] if written.empty? || locale == task.base_locale
 
-        task.inconsistent_interpolations(locales: [locale]).flat_map do |root|
-          root.keys.filter_map do |key, node|
-            next unless written.include?(key)
+        task.inconsistent_interpolations_locale_forest(locales: [locale]).keys.filter_map do |_locale, path, node|
+          key = path.to_s
+          next unless written.include?(key)
 
-            {key: key, reason: "the interpolation variables do not match the base locale's plural forms",
-             value: node.value, base_value: base_value(task, key)}
-          end
+          {key: key, reason: "the interpolation variables do not match the base locale's plural forms",
+           value: node.value, base_value: base_value(task, key)}
         end
       end
 
@@ -522,12 +521,15 @@ module I18n::Tasks
       end
 
       def filter_forest(task, forest, pattern)
-        pattern.blank? ? forest : forest.grep_keys(task.compile_key_pattern(pattern))
+        return forest if pattern.blank?
+
+        regexp = task.compile_key_pattern(pattern)
+        forest.select_keys { |_locale, path, _node| regexp.match?(path.to_s) }
       end
 
       # @return [Array<[String, String, Node]>] the locale, key and node of each leaf, sorted by locale and key
       def sorted_rows(forest)
-        forest.flat_map { |root| root.keys.map { |key, node| [root.key, key, node] } }.sort_by { |locale, key, _| [locale, key] }
+        forest.keys.map { |locale, path, node| [locale, path.to_s, node] }.sort_by { |locale, key, _| [locale, key] }
       end
 
       # Builds the items of the requested page only.
