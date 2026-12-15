@@ -50,12 +50,13 @@ module I18n::Tasks
 
       # A copy of each locale's tree, as `LocaleForest.from_siblings(to_siblings)` would make, but copying each stored
       # node once: the merged copy of a locale held by several files is taken as it is, and merged again on next use.
-      # So a {#roots} or {#to_siblings} result taken from this view before shares those locales' nodes with the
-      # returned forest: do not use it afterwards.
+      # If a {#roots} or {#to_siblings} result was taken from this view before, it may still hold the merged copies, so
+      # they are copied again instead.
       # @return [LocaleForest]
       def to_locale_forest
+        merged_roots = @roots ? Tree::Siblings.new : nil
         roots.each_with_object(LocaleForest.new) do |root, forest|
-          forest[root.key] = if @merged_roots.key_to_node[root.key].equal?(root)
+          forest[root.key] = if (merged_roots || @merged_roots).key_to_node[root.key].equal?(root)
             root.children ? root.children.adopt!(nil) : Tree::Siblings.new
           else
             LocaleForest.detach(root.children)

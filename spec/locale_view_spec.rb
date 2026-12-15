@@ -153,6 +153,22 @@ RSpec.describe "LocaleView" do
       expect(view.to_siblings.get("de.a.b").full_key).to eq "de.a.b"
     end
 
+    it "leaves a to_siblings result taken before to_locale_forest as it was" do
+      view = task.data_view
+      old = nil
+      forest = nil
+      capture_stderr do
+        old = view.to_siblings
+        forest = view.to_locale_forest
+      end
+      expected = old.to_hash
+      forest["de"].get("a.b").value = "changed"
+      forest["de"].nodes { |node| node.data[:changed] = true }
+      expect(old.to_hash).to eq expected
+      expect(old.get("de").children.parent).to equal old.get("de")
+      expect(old.get("de.a.b").data).not_to include(:changed)
+    end
+
     it "copies a locale held by several files" do
       before = snapshot
       capture_stderr { task.data_view.to_siblings.get("de").nodes { |node| node.data[:changed] = true } }
