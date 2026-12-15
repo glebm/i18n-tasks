@@ -14,8 +14,7 @@ On release, the heading becomes `## vX.Y.Z`, and the section is copied as-is int
 
 When a change deprecates something, i.e. adds a `warn_deprecated` or `warn_deprecated_method` call, add a row to
 [DEPRECATIONS.md](DEPRECATIONS.md). When releasing a major version, remove what it lists, and its rows, and deprecate
-what its "To deprecate" section lists. The agent skill in
-[.claude/skills/i18n-tasks-major-release](.claude/skills/i18n-tasks-major-release/SKILL.md) walks through it.
+what its "To deprecate" section lists.
 
 ### Sections
 
