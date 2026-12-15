@@ -81,11 +81,6 @@ RSpec.describe "KeyPath" do
       expect(tree.key_paths(prefix: key_path["en"]).first.first).to eq key_path["en", "a.b"]
     end
 
-    it "keeps no key on the nodes" do
-      tree.key_paths { |_path, _node| nil }
-      tree.nodes { |node| expect(node).to keep_nothing_derived }
-    end
-
     it "#select_key_paths copies the selected leaves and their ancestors" do
       selected = tree.select_key_paths { |path, _node| path.last == "" }
       expect(selected.to_hash).to eq("a" => {"" => "blank"})

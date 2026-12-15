@@ -1,0 +1,76 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+
+# The commands read each file and scan the source once. On large apps, reading a locale's files again for each key,
+# or parsing the source once per scan, costs more than the rest of the command.
+RSpec.describe "Reads and scans" do
+  let(:task) { I18n::Tasks::BaseTask.new }
+
+  describe "unused" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        "base_locale" => "en",
+        "locales" => %w[en es],
+        "search" => {"paths" => ["app/"]}
+      }.to_yaml,
+      "config/locales/en.yml" => {"en" => {"used" => "Used", "unused" => "Unused"}}.to_yaml,
+      "config/locales/es.yml" => {"es" => {"used" => "Usado", "unused" => "No usado"}}.to_yaml,
+      "app/views/example.html.erb" => %(<%= t("used") %>\n),
+      "app/models/example.rb" => %(I18n.t("used")\n)
+    )
+
+    it "finds the used keys once for all the locales" do
+      expect(task).to receive(:used_key_tree).once.and_call_original
+
+      unused_key_names = task.unused_keys.key_names(root: true)
+
+      expect(unused_key_names).to contain_exactly("en.unused", "es.unused")
+    end
+
+    it "parses the source once for the strict and the non-strict scans" do
+      expect_any_instance_of(I18n::Tasks::Scanners::RubyScanner) # rubocop:disable RSpec/AnyInstance
+        .to receive(:path_to_ast_and_comments).once.and_call_original
+
+      task.unused_keys(strict: false)
+    end
+  end
+
+  describe "unused, with plural keys of a locale that is not configured" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"]}}.to_yaml,
+      # `en-GB` keys in `en.yml`, with no `en-GB.yml` and no such plural forms in `en`
+      "config/locales/en.yml" => {
+        "en" => {"title" => "Title"},
+        "en-GB" => {"colours" => {"one" => "%{count} colour", "other" => "%{count} colours"}}
+      }.to_yaml,
+      "app/views/example.html.erb" => "<%= t(\"title\") %> <%= t(\"colours\", count: 2) %>\n"
+    )
+
+    it "does not read the locale's files again" do
+      expect(task.data).not_to receive(:[]).with("en-GB")
+      allow(task.data).to receive(:[]).and_call_original
+      task.unused_keys
+    end
+  end
+
+  describe "unused, with a candidate key of a locale that is not configured that references a plural form" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en],
+                                  "search" => {"paths" => ["app/"], "prism" => "rails"}}.to_yaml,
+      # `en-GB` keys in `en.yml`, with no `en-GB.yml`
+      "config/locales/en.yml" => {
+        "en" => {"title" => "Title"},
+        "en-GB" => {"activerecord" => {"attributes" => {"location" => {"colours" => :"labels.colours.one"}}},
+                    "labels" => {"colours" => {"one" => "colour", "other" => "colours"}}}
+      }.to_yaml,
+      "app/views/example.html.erb" => "<%= t(\"title\") %> <%= Location.human_attribute_name(:colours) %>\n"
+    )
+
+    it "looks the plural group up without reading the locale's files again" do
+      expect(task.data).not_to receive(:[]).with("en-GB")
+      allow(task.data).to receive(:[]).and_call_original
+      expect(task.unused_keys.key_names(root: true)).to be_empty
+    end
+  end
+end

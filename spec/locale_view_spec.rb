@@ -9,14 +9,6 @@ RSpec.describe "LocaleView" do
     task.locales.flat_map { |locale| task.data[locale].nodes.to_a }
   end
 
-  # Reads the instance variables, so that taking the snapshot creates no data hash.
-  def snapshot
-    stored_nodes.map do |node|
-      [node.object_id, node.value.dup, node.instance_variable_get(:@data).dup,
-        node.instance_variables.sort, node.children&.map(&:object_id)]
-    end
-  end
-
   shared_examples "a view of the stored trees" do
     it "yields the keys without the locale" do
       expect(task.data_view.keys.map { |locale, key, _| "#{locale}:#{key}" }).to match_array(expected_keys)
@@ -27,15 +19,15 @@ RSpec.describe "LocaleView" do
     end
 
     it "copies only the selected keys, and changes nothing stored" do
-      before = snapshot
+      before = stored_nodes_snapshot(task)
       selected = task.data_view.select_keys { |_locale, _key, node| node.reference? }
       expect(selected.keys.map { |locale, key, _| "#{locale}:#{key}" }).to eq ["en:link"]
       selected.to_siblings.nodes { |node| node.data[:changed] = true }
-      expect(snapshot).to eq before
+      expect(stored_nodes_snapshot(task)).to eq before
     end
 
     it "copies every locale's tree once into a LocaleForest, and changes nothing stored" do
-      before = snapshot
+      before = stored_nodes_snapshot(task)
       expected = I18n::Tasks::Data::LocaleForest.from_siblings(task.data_view.to_siblings).to_hash
       forest = task.data_view.to_locale_forest
       expect(forest.to_hash).to eq expected
@@ -45,7 +37,7 @@ RSpec.describe "LocaleView" do
           node.value = "changed" if node.leaf?
         end
       end
-      expect(snapshot).to eq before
+      expect(stored_nodes_snapshot(task)).to eq before
       expect(task.locale_forest_copy.to_hash).to eq expected
     end
 
@@ -59,12 +51,12 @@ RSpec.describe "LocaleView" do
     end
 
     it "prints keys and key-value tables without keeping keys or data on the stored nodes" do
-      before = snapshot
+      before = stored_nodes_snapshot(task)
       forest = task.data_view.to_siblings
       forest.key_names(root: true)
       forest.key_values(root: true)
       forest.root_key_value_data(true)
-      expect(snapshot).to eq before
+      expect(stored_nodes_snapshot(task)).to eq before
     end
   end
 
@@ -125,14 +117,14 @@ RSpec.describe "LocaleView" do
       main_warnings = capture_stderr do
         expected = I18n::Tasks::Data::LocaleForest.from_siblings(I18n::Tasks::BaseTask.new.data_forest)
       end
-      before = snapshot
+      before = stored_nodes_snapshot(task)
       view = task.data_view
       forest = nil
       expect(capture_stderr { forest = view.to_locale_forest }).to eq main_warnings
       expect(forest.to_hash).to eq expected.to_hash
       expect(forest.to_hash).to include("am" => {}, "de" => {"a" => {"b" => "B"}})
       forest.each_locale { |_locale, tree| tree.nodes { |node| node.data[:changed] = true } }
-      expect(snapshot).to eq before
+      expect(stored_nodes_snapshot(task)).to eq before
 
       again = nil
       capture_stderr { again = view.to_locale_forest }
@@ -158,9 +150,9 @@ RSpec.describe "LocaleView" do
     end
 
     it "copies a locale held by several files" do
-      before = snapshot
+      before = stored_nodes_snapshot(task)
       capture_stderr { task.data_view.to_siblings.get("de").nodes { |node| node.data[:changed] = true } }
-      expect(snapshot).to eq before
+      expect(stored_nodes_snapshot(task)).to eq before
     end
   end
 

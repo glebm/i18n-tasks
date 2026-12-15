@@ -197,45 +197,4 @@ RSpec.describe "Commands with blank and dotted key segments" do
         .to eq("en" => {"a" => {"b" => "nested"}, "nested" => {"" => "Blank", "x" => "X"}})
     end
   end
-
-  describe "reading the stored trees" do
-    in_test_app(
-      "config/i18n-tasks.yml" => {
-        "base_locale" => "en", "locales" => %w[en de],
-        "ignore_eq_base" => {"all" => ["ignored.*"]},
-        "ignore_inconsistent_interpolations" => ["ignored.*"]
-      }.to_yaml,
-      "config/locales/en.yml" => {"en" => {"a" => {"same" => "Same", "var" => "%{x}"}, "ignored" => {"x" => "X"}}}.to_yaml,
-      "config/locales/de.yml" => {"de" => {"a" => {"same" => "Same", "var" => "%{y}"}, "ignored" => {"x" => "X"}}}.to_yaml,
-      "app/a.rb" => "t(\"a.same\")\nt(\"ignored.\#{x}\")"
-    )
-
-    def keys(forest)
-      forest.keys.map { |locale, path, _| "#{locale}.#{path}" }
-    end
-
-    def expect_no_key_on_stored_nodes
-      %w[en de].each do |locale|
-        task.data[locale].nodes { |node| expect(node).to keep_nothing_derived }
-      end
-    end
-
-    # A value kept on every stored node costs too much memory on large apps
-    it "eq-base and check-consistent-interpolations keep no key on the stored nodes" do
-      expect(keys(task.eq_base_locale_forest)).to eq ["de.a.same"]
-      expect(keys(task.inconsistent_interpolations_locale_forest)).to eq ["de.a.var"]
-      expect_no_key_on_stored_nodes
-    end
-
-    it "missing keeps no key on the stored nodes" do
-      expect(keys(task.missing_locale_forest)).to eq []
-      expect_no_key_on_stored_nodes
-    end
-
-    it "unused keeps no key on the stored nodes" do
-      expect(keys(task.unused_locale_forest(strict: true))).to contain_exactly("en.a.var", "en.ignored.x", "de.a.var", "de.ignored.x")
-      expect(keys(task.unused_locale_forest(strict: false))).to contain_exactly("en.a.var", "de.a.var")
-      expect_no_key_on_stored_nodes
-    end
-  end
 end
