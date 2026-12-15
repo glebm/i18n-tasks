@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- `mv`, `cp` and `rm` copy a locale whose keys are in several files once instead of twice, and use less memory on large data, e.g. a 365 MB peak instead of 425 MB for `mv` on Decidim.
 - `levels` and `breadth_first` on a single tree node, e.g. `node("common").levels` in `i18n-tasks irb`, no longer crash with a `TypeError`.
 - `mv` and `cp` refuse an empty target key, or one that becomes empty once its `\1` groups are filled in, and change nothing. `mv a ''` used to remove the keys, and `mv a '\1'` crashed. Use `rm` to remove keys. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 - `missing` and `health` no longer warn that a key "was a leaf, now has children" when a key is missing as used and keys under it are missing from the base locale. The warning was about the merged report, not the data. [#852](https://github.com/glebm/i18n-tasks/pull/852)
