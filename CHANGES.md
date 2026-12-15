@@ -8,6 +8,10 @@
 
 - Every command warns about locale files whose top-level key is not the locale they were read for, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for that locale, which used to happen silently.
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
+- `i18n-tasks mcp` starts a [Model Context Protocol](https://modelcontextprotocol.io) server, so AI agents such as Claude Code can translate with their own model. [#825](https://github.com/glebm/i18n-tasks/pull/825)
+  - The agent lists the missing keys with their source values, interpolation variables and usages, writes its translations, and checks them.
+  - Translations that change interpolation variables are rejected and not written.
+  - No translation backend, API key or extra gem is needed. See [Translate with an AI agent (MCP)](README.md#translate-with-an-ai-agent-mcp).
 
 ### Changed
 

@@ -25,6 +25,7 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
   - [Find usages](#find-usages)
   - [Add missing keys](#add-missing-keys)
   - [Translate missing keys](#translate-missing-keys)
+  - [Translate with an AI agent (MCP)](#translate-with-an-ai-agent-mcp)
   - [Remove unused keys](#remove-unused-keys)
   - [Prune keys not in base locale](#prune-keys-not-in-base-locale)
   - [Normalize](#normalize)
@@ -183,6 +184,55 @@ Available backends:
 - `yandex` – [Yandex](#yandex)
 - `openai` – [OpenAI](#openai)
 - `watsonx` – [watsonx](#watsonx)
+
+To translate with an AI agent you already use, such as Claude Code, see [Translate with an AI agent (MCP)](#translate-with-an-ai-agent-mcp): it needs no backend or API key.
+
+### Translate with an AI agent (MCP)
+
+`i18n-tasks mcp` starts a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio.
+An AI agent such as Claude Code, Cursor, Codex or GitHub Copilot uses it to translate: i18n-tasks finds what needs
+translating and writes and checks the translations, and the agent translates them with the model it already uses.
+The agent can also read the code that shows a string and the project's other translations, so the translations fit
+their context. No translation backend, API key or extra gem is needed.
+
+Add the server to Claude Code from the root of your project:
+
+```sh
+$ claude mcp add i18n-tasks -- bundle exec i18n-tasks mcp
+```
+
+Or share it with your team in `.mcp.json` at the root of the project, which Claude Code and other agents read:
+
+```json
+{
+  "mcpServers": {
+    "i18n-tasks": {
+      "command": "bundle",
+      "args": ["exec", "i18n-tasks", "mcp"]
+    }
+  }
+}
+```
+
+Then ask the agent to "translate the missing keys to Spanish", or run the `translate_missing` prompt
+(`/mcp__i18n-tasks__translate_missing` in Claude Code), which walks it through the steps below.
+
+The server offers these tools:
+
+| Tool                        | What it does                                                                                     |
+|-----------------------------|--------------------------------------------------------------------------------------------------|
+| `project_info`              | The base locale, the locales, where the locale files and the source are, and the missing counts. |
+| `list_missing_translations` | The keys to translate, with the value to translate, its interpolation variables and its usages. |
+| `get_translations`          | The values of keys in each locale, to keep the wording consistent.                               |
+| `write_translations`        | Writes translations to the locale files. Rejects those that change interpolation variables.     |
+| `find_key_usages`           | Where keys are used in the source, with the line of code.                                        |
+| `check_interpolations`      | Translations whose interpolation variables differ from the base locale's.                        |
+
+`list_missing_translations` can also list values that are the same as the base locale's, as `i18n-tasks eq-base`
+does, which are often untranslated: ask the agent to translate them, or pass `types: ["eq_base"]`.
+
+Each tool call reads the locale files and the source again, so the server sees changes made while it runs.
+`i18n-tasks --config path/to/i18n-tasks.yml mcp` uses another configuration file.
 
 ### Remove unused keys
 
