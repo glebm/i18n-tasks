@@ -18,12 +18,9 @@ RSpec.describe "UsedKeysSlim" do
     SLIM
   end
 
-  around do |ex|
-    task.config[:search] = {paths: [file_name]}
-    TestCodebase.setup(file_name => file_content)
-    TestCodebase.in_test_app_dir { ex.run }
-    TestCodebase.teardown
-  end
+  in_test_app { {file_name => file_content} }
+
+  before { task.config[:search] = {paths: [file_name]} }
 
   it "#used_keys" do
     allow(I18n::Tasks::Logging).to receive(:log_warn).exactly(0).times
