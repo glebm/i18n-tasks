@@ -7,16 +7,12 @@ RSpec.describe "UsedKeys#used_key_tree" do
 
   let(:task) { I18n::Tasks::BaseTask.new }
 
-  around do |ex|
-    TestCodebase.setup(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en es]}.to_yaml,
-      "config/locales/en.yml" => {"en" => {"used" => "Used", "link" => :target, "target" => "T", "unused" => "U"}}.to_yaml,
-      "config/locales/es.yml" => {"es" => {"used" => "Usado"}}.to_yaml,
-      "app/models/example.rb" => %(I18n.t("used")\nI18n.t("link")\nI18n.t("missing")\n)
-    )
-    TestCodebase.in_test_app_dir { ex.call }
-    TestCodebase.teardown
-  end
+  in_test_app(
+    "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en es]}.to_yaml,
+    "config/locales/en.yml" => {"en" => {"used" => "Used", "link" => :target, "target" => "T", "unused" => "U"}}.to_yaml,
+    "config/locales/es.yml" => {"es" => {"used" => "Usado"}}.to_yaml,
+    "app/models/example.rb" => %(I18n.t("used")\nI18n.t("link")\nI18n.t("missing")\n)
+  )
 
   it "is the key tree under the `used` root of used_tree, with the references resolved" do
     expect(task.used_key_tree.to_hash).to eq(task.used_tree(strict: true).get("used").children.to_hash)
@@ -41,17 +37,13 @@ RSpec.describe "UsedKeys#used_key_tree" do
   end
 
   context "with a reference that resolves under a key used in the source" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"group" => {"x" => "X"}, "nested_link" => :group}}.to_yaml,
-        "app/models/example.rb" => %(I18n.t("group")
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"group" => {"x" => "X"}, "nested_link" => :group}}.to_yaml,
+      "app/models/example.rb" => %(I18n.t("group")
 I18n.t("nested_link.x")
 )
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    )
 
     it "does not warn that a used key was a leaf" do
       err = capture_stderr do

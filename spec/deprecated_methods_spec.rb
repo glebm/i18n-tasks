@@ -7,17 +7,14 @@ RSpec.describe "Deprecated methods" do
 
   let(:task) { I18n::Tasks::BaseTask.new }
 
-  around do |ex|
-    TestCodebase.setup(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-      "config/locales/en.yml" => {"en" => {"same" => "OK", "only_en" => "Only"}}.to_yaml,
-      "config/locales/de.yml" => {"de" => {"same" => "OK", "only_de" => "Nur"}}.to_yaml,
-      "app/views/index.html.slim" => "= t 'used.missing'"
-    )
-    I18n::Tasks::Logging::DEPRECATED_METHODS_WARNED.clear
-    TestCodebase.in_test_app_dir { ex.call }
-    TestCodebase.teardown
-  end
+  in_test_app(
+    "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+    "config/locales/en.yml" => {"en" => {"same" => "OK", "only_en" => "Only"}}.to_yaml,
+    "config/locales/de.yml" => {"de" => {"same" => "OK", "only_de" => "Nur"}}.to_yaml,
+    "app/views/index.html.slim" => "= t 'used.missing'"
+  )
+
+  before { I18n::Tasks::Logging::DEPRECATED_METHODS_WARNED.clear }
 
   {
     "missing_diff_forest" => [->(t) { t.missing_diff_forest(%w[en de]) },

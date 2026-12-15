@@ -95,3 +95,21 @@ module TestCodebase
     end
   end
 end
+
+# Runs each example of the group in a fresh test app with the given files, e.g.
+#
+#   in_test_app("config/locales/en.yml" => {"en" => {"a" => "A"}}.to_yaml)
+#
+# Pass a block instead of the files when they depend on `let`s: it runs in the example.
+module TestAppGroup
+  def in_test_app(files = nil, &files_block)
+    fail ArgumentError, "pass the files or a block, not both" if files && files_block
+
+    around do |example|
+      TestCodebase.setup(files_block ? instance_exec(&files_block) : files || {})
+      TestCodebase.in_test_app_dir { example.call }
+    ensure
+      TestCodebase.teardown
+    end
+  end
+end

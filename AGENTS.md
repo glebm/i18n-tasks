@@ -14,6 +14,8 @@ agents alike, such as how to write a CHANGES.md entry; this file adds what an ag
 - New specs must fail on `main`; a spec that only pins current behaviour says so in its description or a comment.
   For a spec that guards a safety property (e.g. a write command never drops a key), break the code on purpose and
   check that the spec fails.
+- A spec group that needs an app on disk declares its files with `in_test_app(...)` (or `in_test_app { ... }` when
+  they depend on `let`s), from [spec/support/test_codebase.rb](spec/support/test_codebase.rb).
 - Any change to command output, including a removed or reworded warning, goes to the maintainer before it is
   pushed, and gets a CHANGES.md entry.
 - Every user-visible change adds an entry under `## Unreleased` in [CHANGES.md](CHANGES.md), following

@@ -73,15 +73,11 @@ RSpec.describe "MissingKeys" do
   end
 
   describe "candidate keys in occurrences" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
-        # 'en' contains 'events.success' but not 'events.create.success'
-        "config/locales/en.yml" => {"en" => {"events" => {"success" => "Saved"}}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
+      # 'en' contains 'events.success' but not 'events.create.success'
+      "config/locales/en.yml" => {"en" => {"events" => {"success" => "Saved"}}}.to_yaml
+    )
 
     it "does not report a usage missing if any candidate key exists in locale" do
       i18n = I18n::Tasks::BaseTask.new
@@ -125,33 +121,29 @@ RSpec.describe "MissingKeys" do
   describe "Nested ActiveRecord model with Prism scanner (rails)" do
     let(:task) { I18n::Tasks::BaseTask.new }
 
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {
-          base_locale: "en",
-          locales: %w[en],
-          search: {paths: %w[app/], prism: "rails"}
-        }.to_yaml,
-        "app/models/foo/bar.rb" => <<~RUBY,
-          module Foo
-            class Bar < ApplicationRecord
-              attr_accessor :name
-            end
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        base_locale: "en",
+        locales: %w[en],
+        search: {paths: %w[app/], prism: "rails"}
+      }.to_yaml,
+      "app/models/foo/bar.rb" => <<~RUBY,
+        module Foo
+          class Bar < ApplicationRecord
+            attr_accessor :name
           end
+        end
 
-          Foo::Bar.human_attribute_name(:name)
-        RUBY
-        "config/locales/en.yml" => {
-          "en" => {
-            "activerecord" => {
-              "attributes" => {"foo/bar" => {"name" => "Name"}}
-            }
+        Foo::Bar.human_attribute_name(:name)
+      RUBY
+      "config/locales/en.yml" => {
+        "en" => {
+          "activerecord" => {
+            "attributes" => {"foo/bar" => {"name" => "Name"}}
           }
-        }.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+        }
+      }.to_yaml
+    )
 
     # The scanner should resolve Foo::Bar to the key "foo/bar" (Rails convention:
     # Model.model_name.i18n_key uses "/" as namespace separator). If it only uses
@@ -167,33 +159,29 @@ RSpec.describe "MissingKeys" do
   describe "module-nested model calling human_attribute_name without explicit receiver" do
     let(:task) { I18n::Tasks::BaseTask.new }
 
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {
-          base_locale: "en",
-          locales: %w[en],
-          search: {paths: %w[app/], prism: "rails"}
-        }.to_yaml,
-        "app/models/foo/bar.rb" => <<~RUBY,
-          module Foo
-            class Bar < ApplicationRecord
-              def label
-                human_attribute_name(:name)
-              end
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        base_locale: "en",
+        locales: %w[en],
+        search: {paths: %w[app/], prism: "rails"}
+      }.to_yaml,
+      "app/models/foo/bar.rb" => <<~RUBY,
+        module Foo
+          class Bar < ApplicationRecord
+            def label
+              human_attribute_name(:name)
             end
           end
-        RUBY
-        "config/locales/en.yml" => {
-          "en" => {
-            "activerecord" => {
-              "attributes" => {"foo/bar" => {"name" => "Name"}}
-            }
+        end
+      RUBY
+      "config/locales/en.yml" => {
+        "en" => {
+          "activerecord" => {
+            "attributes" => {"foo/bar" => {"name" => "Name"}}
           }
-        }.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+        }
+      }.to_yaml
+    )
 
     # Without explicit receiver, current_class.path is used to build the model key.
     # It must join namespace segments with "/" (foo/bar) not "." (foo.bar),
@@ -216,82 +204,78 @@ RSpec.describe "MissingKeys" do
   describe "STI models with Prism scanner (rails)" do
     let(:task) { I18n::Tasks::BaseTask.new }
 
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {
-          base_locale: "en",
-          locales: %w[en],
-          search: {paths: %w[app/], prism: "rails"}
-        }.to_yaml,
-        "app/models/base_record.rb" => <<~RUBY,
-          class BaseRecord < ApplicationRecord
-            primary_abstract_class
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        base_locale: "en",
+        locales: %w[en],
+        search: {paths: %w[app/], prism: "rails"}
+      }.to_yaml,
+      "app/models/base_record.rb" => <<~RUBY,
+        class BaseRecord < ApplicationRecord
+          primary_abstract_class
+        end
+      RUBY
+      "app/models/location.rb" => <<~RUBY,
+        class Location < BaseRecord
+        end
+      RUBY
+      "app/models/datacenter.rb" => <<~RUBY,
+        class Datacenter < Location
+        end
+      RUBY
+      "app/models/rack.rb" => <<~RUBY,
+        class Rack < Datacenter
+        end
+      RUBY
+      "app/models/infra/location.rb" => <<~RUBY,
+        module Infra
+          class Location < ApplicationRecord
           end
-        RUBY
-        "app/models/location.rb" => <<~RUBY,
-          class Location < BaseRecord
-          end
-        RUBY
-        "app/models/datacenter.rb" => <<~RUBY,
+        end
+      RUBY
+      "app/models/infra/datacenter.rb" => <<~RUBY,
+        module Infra
           class Datacenter < Location
           end
-        RUBY
-        "app/models/rack.rb" => <<~RUBY,
-          class Rack < Datacenter
+        end
+      RUBY
+      "app/models/infra/anchored_datacenter.rb" => <<~RUBY,
+        module Infra
+          class AnchoredDatacenter < ::Location
           end
-        RUBY
-        "app/models/infra/location.rb" => <<~RUBY,
-          module Infra
-            class Location < ApplicationRecord
-            end
+        end
+      RUBY
+      "app/controllers/datacenters_controller.rb" => <<~RUBY,
+        class DatacentersController < ApplicationController
+          def show
+            Datacenter.human_attribute_name(:identifier)
           end
-        RUBY
-        "app/models/infra/datacenter.rb" => <<~RUBY,
-          module Infra
-            class Datacenter < Location
-            end
-          end
-        RUBY
-        "app/models/infra/anchored_datacenter.rb" => <<~RUBY,
-          module Infra
-            class AnchoredDatacenter < ::Location
-            end
-          end
-        RUBY
-        "app/controllers/datacenters_controller.rb" => <<~RUBY,
-          class DatacentersController < ApplicationController
-            def show
-              Datacenter.human_attribute_name(:identifier)
-            end
-          end
-        RUBY
-        "app/views/datacenters/show.html.erb" => <<~ERB,
-          <%= Datacenter.human_attribute_name(:identifier) %>
-          <%= Datacenter.human_attribute_name(:missing_attr) %>
-          <%= Datacenter.human_attribute_name(:abstract_only) %>
-          <%= Rack.human_attribute_name(:identifier) %>
-          <%= Datacenter.model_name.human %>
-          <%= Infra::Datacenter.human_attribute_name(:region) %>
-          <%= Infra::AnchoredDatacenter.human_attribute_name(:identifier) %>
-        ERB
-        "config/locales/en.yml" => {
-          "en" => {
-            "activerecord" => {
-              "models" => {
-                "location" => {"one" => "Location", "other" => "Locations"}
-              },
-              "attributes" => {
-                "base_record" => {"abstract_only" => "Abstract"},
-                "location" => {"identifier" => "Identifier"},
-                "infra/location" => {"region" => "Region"}
-              }
+        end
+      RUBY
+      "app/views/datacenters/show.html.erb" => <<~ERB,
+        <%= Datacenter.human_attribute_name(:identifier) %>
+        <%= Datacenter.human_attribute_name(:missing_attr) %>
+        <%= Datacenter.human_attribute_name(:abstract_only) %>
+        <%= Rack.human_attribute_name(:identifier) %>
+        <%= Datacenter.model_name.human %>
+        <%= Infra::Datacenter.human_attribute_name(:region) %>
+        <%= Infra::AnchoredDatacenter.human_attribute_name(:identifier) %>
+      ERB
+      "config/locales/en.yml" => {
+        "en" => {
+          "activerecord" => {
+            "models" => {
+              "location" => {"one" => "Location", "other" => "Locations"}
+            },
+            "attributes" => {
+              "base_record" => {"abstract_only" => "Abstract"},
+              "location" => {"identifier" => "Identifier"},
+              "infra/location" => {"region" => "Region"}
             }
           }
-        }.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+        }
+      }.to_yaml
+    )
 
     it "resolves inherited attribute and model translations across files and stops at abstract classes" do
       missing = task.missing_keys(locales: ["en"]).key_names(root: true)
@@ -374,15 +358,11 @@ RSpec.describe "MissingKeys" do
   describe "plural forms at the top level of a locale" do
     let(:task) { I18n::Tasks::BaseTask.new }
 
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en ru]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"one" => "One", "other" => "Other"}}.to_yaml,
-        "config/locales/ru.yml" => {"ru" => {"one" => "Один"}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en ru]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"one" => "One", "other" => "Other"}}.to_yaml,
+      "config/locales/ru.yml" => {"ru" => {"one" => "Один"}}.to_yaml
+    )
 
     # They are keys of the locale, not a plural group: the locale itself is not reported.
     it "are not a plural group" do

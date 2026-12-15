@@ -27,16 +27,14 @@ RSpec.describe "Prune commands" do
 
   let(:config) { {base_locale: "en", locales: %w[en de fr es]} }
 
-  around do |ex|
-    TestCodebase.setup(
+  in_test_app do
+    {
       "config/i18n-tasks.yml" => config.to_yaml,
       "config/locales/en.yml" => {"en" => locale_data["en"]}.to_yaml,
       "config/locales/de.yml" => {"de" => locale_data["de"]}.to_yaml,
       "config/locales/fr.yml" => {"fr" => locale_data["fr"]}.to_yaml,
       "config/locales/es.yml" => {"es" => locale_data["es"]}.to_yaml
-    )
-    TestCodebase.in_test_app_dir { ex.call }
-    TestCodebase.teardown
+    }
   end
 
   it "#prune" do
