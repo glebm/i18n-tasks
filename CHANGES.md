@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- `add-missing` uses less memory on large data, e.g. a 360 MB peak instead of 430 MB on Mastodon: tree nodes no longer keep their full key once it has been built.
 - `mv` and `cp` refuse an empty target key, or one that becomes empty once its `\1` groups are filled in, and change nothing. `mv a ''` used to remove the keys, and `mv a '\1'` crashed. Use `rm` to remove keys. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 - `missing` and `health` no longer warn that a key "was a leaf, now has children" when a key is missing as used and keys under it are missing from the base locale. The warning was about the merged report, not the data. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 - Terminal tables print their rows as they go, instead of building the whole table as one string first. On large projects this string reached hundreds of megabytes: `unused` and `missing` are faster and use about half the memory, and the table is no longer written in one call, which could fail with `Errno::EINVAL`. The output is unchanged.
