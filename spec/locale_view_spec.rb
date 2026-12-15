@@ -116,8 +116,8 @@ RSpec.describe "LocaleView" do
     around do |ex|
       TestCodebase.setup(
         "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"a" => "A"}, "de" => {"a" => "en.yml"}}.to_yaml,
-        "config/locales/de.yml" => {"de" => {"a" => {"b" => "B"}}}.to_yaml
+        "config/locales/en.yml" => {"en" => {"a" => "A"}, "de" => {"a" => "en.yml"}, "am" => nil}.to_yaml,
+        "config/locales/de.yml" => {"de" => {"a" => {"b" => "B"}}, "am" => nil}.to_yaml
       )
       TestCodebase.in_test_app_dir { ex.call }
       TestCodebase.teardown
@@ -130,6 +130,27 @@ RSpec.describe "LocaleView" do
       view_warnings = capture_stderr { expect(view.to_siblings.to_hash).to eq expected }
       expect(view_warnings).to eq main_warnings
       expect(main_warnings).to include "'de.a' was a leaf, now has children"
+    end
+
+    it "copies the merged locales into a LocaleForest with the same warnings, and merges again on next use" do
+      expected = nil
+      main_warnings = capture_stderr do
+        expected = I18n::Tasks::Data::LocaleForest.from_siblings(I18n::Tasks::BaseTask.new.data_forest)
+      end
+      before = snapshot
+      view = task.data_view
+      forest = nil
+      expect(capture_stderr { forest = view.to_locale_forest }).to eq main_warnings
+      expect(forest.to_hash).to eq expected.to_hash
+      expect(forest.to_hash).to include("am" => {}, "de" => {"a" => {"b" => "B"}})
+      forest.each_locale { |_locale, tree| tree.nodes { |node| node.data[:changed] = true } }
+      expect(snapshot).to eq before
+
+      again = nil
+      capture_stderr { again = view.to_locale_forest }
+      expect(again.to_hash).to eq expected.to_hash
+      expect(again["de"]).not_to equal forest["de"]
+      expect(view.to_siblings.get("de.a.b").full_key).to eq "de.a.b"
     end
 
     it "copies a locale held by several files" do
