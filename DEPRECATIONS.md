@@ -31,4 +31,4 @@ These print no warning yet, because specs that apps copied from `templates/rspec
 - `BaseTask#inconsistent_interpolations`: use `inconsistent_interpolations_locale_forest`.
 - `BaseTask#eq_base_keys` and `BaseTask#reserved_interpolations`: no template calls them, but apps' own specs may. Use `eq_base_locale_forest` and `reserved_interpolations_locale_forest`.
 
-When you add a `warn_deprecated` or `warn_deprecated_method` call, add a row here; `spec/deprecations_doc_spec.rb` checks that each call has one. When releasing, replace "Unreleased" with the version. When releasing a major version, remove what is listed here and its rows.
+When you add a `warn_deprecated` or `warn_deprecated_method` call, add a row here; `spec/deprecations_doc_spec.rb` checks that each call has one. When releasing, replace "Unreleased" with the version. When releasing a major version, remove what is listed here and its rows, and deprecate what "To deprecate" lists: the skill in `.claude/skills/i18n-tasks-major-release` walks through it.
