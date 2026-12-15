@@ -15,6 +15,7 @@
   - `missing_diff_forest`, `missing_used_forest`, `missing_plural_forest` and `prunable_keys`: use `missing_diff_locale_forest`, `missing_used_locale_forest`, `missing_plural_locale_forest` and `prunable_locale_forest`, with `to_siblings` for a forest whose roots are the locales.
   - `missing_diff_tree`, `missing_used_tree` and `equal_values_tree`: use `missing_diff_keys`, `missing_used_keys` and `equal_values_keys` in `Data::LocaleForest.new(locale => ...).to_siblings`. On their own they return the key tree without the locale root, whose keys need `root: true`.
   - The `used:` of `missing_used_tree` is a forest with a `used` root, but `missing_used_keys` takes a key tree: `Data::LocaleForest.detach(used.get("used").children)`.
+- `missing` looks the keys used in the source up in the locale data directly, without calling `BaseTask#key_value?`, `#external_key?` or `#locale_key_missing?`. Custom code that overrides these no longer changes what `missing` reports. `locale_key_missing?`, which nothing in i18n-tasks calls any more, warns once when called and will be removed in the next major release. [#857](https://github.com/glebm/i18n-tasks/pull/857)
 
 ### Fixed
 

@@ -183,24 +183,26 @@ module I18n::Tasks
     # @param used [Siblings] the key tree from {#used_key_tree}.
     # @return [Siblings] a key tree
     def missing_used_keys(locale, used = used_key_tree)
-      used.select_keys(root: true) do |key, node|
+      locale_nodes = locale_tree_view(locale)
+      external_nodes = data.external(locale)[locale.to_s]&.children
+      used.select_key_paths do |path, node|
         occurrences = node.data[:occurrences] || []
+        scanned_path = nil
 
-        # An occurrence may carry candidate keys (for relative lookups). If any
-        # candidate key exists in the locale, the usage is considered present.
-        occurrences_all_missing = occurrences.all? do |occ|
-          candidates = if occ.respond_to?(:candidate_keys) && occ.candidate_keys.present?
-            occ.candidate_keys
+        # An occurrence may carry candidate keys (for relative lookups). If any candidate key exists in the locale,
+        # the usage is considered present. An occurrence is missing iff all its candidates are missing.
+        occurrences.all? do |occ|
+          if occ.respond_to?(:candidate_keys) && occ.candidate_keys.present?
+            occ.candidate_keys.all? do |candidate|
+              used_key_missing?(locale, KeyPath.parse(candidate), candidate, locale_nodes, external_nodes)
+            end
           else
-            # fallback to the scanned key
-            [key]
+            # fallback to the scanned key, split on its dots again as I18n does: a used key's path may end in a blank
+            # segment (`t(".title..")`), which I18n drops
+            scanned_path ||= KeyPath.parse(path.to_s)
+            used_key_missing?(locale, scanned_path, path.to_s, locale_nodes, external_nodes)
           end
-
-          # Occurrence is missing iff all its candidates are missing
-          candidates.all? { |c| locale_key_missing?(locale, c) }
         end
-
-        occurrences_all_missing
       end.tap { |tree| tree.leaves { |node| node.data[:type] = :missing_used } }
     end
 
@@ -278,9 +280,24 @@ module I18n::Tasks
       Data::Tree::Siblings.new(nodes: [node])
     end
 
+    # @deprecated No longer used by i18n-tasks: `missing` looks the used keys up by path in the stored locale trees,
+    #   without calling {#key_value?} or {#external_key?}, so overriding these no longer changes what it reports.
     def locale_key_missing?(locale, key)
+      warn_deprecated_method "locale_key_missing?",
+        "`!key_value?(key, locale) && !external_key?(key, locale) && !ignore_key?(key, :missing, locale)`",
+        "`missing` no longer calls it, nor `key_value?` or `external_key?`."
       !key_value?(key, locale) && !external_key?(key, locale) && !ignore_key?(key, :missing, locale)
     end
+
+    # Like {#locale_key_missing?}, looking the key up by path in the locale's stored tree and its external tree,
+    # without reading the locale's forest again or building the hash of a subtree.
+    # @param path [KeyPath] the key, as {KeyPath.parse} splits it: the same segments as `key_value?` looks up
+    # @param key [String] the key as written, for the ignore patterns
+    def used_key_missing?(locale, path, key, locale_nodes, external_nodes)
+      !stored_value?(locale_nodes.dig(*path)) && !external_nodes&.dig(*path) &&
+        !ignore_key?(key, :missing, locale)
+    end
+    private :used_key_missing?
 
     # No longer used by i18n-tasks: reports group keys with {Reports::Base#missing_rows} instead.
     # @param [::I18n::Tasks::Data::Tree::Siblings] forest
