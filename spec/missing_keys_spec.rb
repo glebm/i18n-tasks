@@ -73,14 +73,18 @@ RSpec.describe "MissingKeys" do
   end
 
   describe "candidate keys in occurrences" do
+    around do |ex|
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
+        # 'en' contains 'events.success' but not 'events.create.success'
+        "config/locales/en.yml" => {"en" => {"events" => {"success" => "Saved"}}}.to_yaml
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
     it "does not report a usage missing if any candidate key exists in locale" do
       i18n = I18n::Tasks::BaseTask.new
-
-      # simulate that locale 'en' contains 'events.success' but not 'events.create.success'
-      allow(i18n).to receive(:key_value?) do |key, locale|
-        key == "events.success"
-      end
-      allow(i18n).to receive(:external_key?).and_return(false)
 
       # Create an occurrence and attach candidate keys like the Prism scanner would
       occ = make_occurrence(path: "app/controllers/events_controller.rb", line: "t('.success')", line_num: 10, raw_key: ".success")
@@ -89,11 +93,32 @@ RSpec.describe "MissingKeys" do
       key_occ = ::I18n::Tasks::Scanners::Results::KeyOccurrences.new(key: "events.create.success", occurrences: [occ])
 
       # Stub the scanner to return our key occurrence
-      allow(i18n).to receive_messages(external_key?: false, scanner: double(keys: [key_occ])) # rubocop:disable RSpec/VerifiedDoubles
+      allow(i18n).to receive_messages(scanner: double(keys: [key_occ])) # rubocop:disable RSpec/VerifiedDoubles
 
       missing = i18n.missing_used_locale_forest(%w[en]).to_siblings
 
       expect(missing.leaves.to_a).to be_empty
+    end
+
+    it "finds a scanned key ending in a blank segment under the key without it, as I18n does" do
+      i18n = I18n::Tasks::BaseTask.new
+      occ = make_occurrence(path: "app/views/events/show.html.erb", line: "t('events.success..')", line_num: 1)
+      key_occ = ::I18n::Tasks::Scanners::Results::KeyOccurrences.new(key: "events.success..", occurrences: [occ])
+      allow(i18n).to receive_messages(scanner: double(keys: [key_occ])) # rubocop:disable RSpec/VerifiedDoubles
+
+      expect(i18n.missing_used_locale_forest(%w[en])).to be_empty
+    end
+
+    it "reports a usage missing if no candidate key exists in locale" do
+      i18n = I18n::Tasks::BaseTask.new
+      occ = make_occurrence(path: "app/controllers/events_controller.rb", line: "t('.failure')", line_num: 10, raw_key: ".failure")
+      occ.instance_variable_set(:@candidate_keys, ["events.create.failure", "events.failure"])
+      key_occ = ::I18n::Tasks::Scanners::Results::KeyOccurrences.new(key: "events.create.failure", occurrences: [occ])
+      allow(i18n).to receive_messages(scanner: double(keys: [key_occ])) # rubocop:disable RSpec/VerifiedDoubles
+
+      missing = i18n.missing_used_locale_forest(%w[en]).to_siblings
+
+      expect(missing.key_names(root: true)).to eq(["en.events.create.failure"])
     end
   end
 
