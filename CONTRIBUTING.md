@@ -13,7 +13,8 @@ Every user-visible change adds an entry under `## Unreleased` in [CHANGES.md](CH
 On release, the heading becomes `## vX.Y.Z`, and the section is copied as-is into the GitHub release.
 
 When a change deprecates something, i.e. adds a `warn_deprecated` or `warn_deprecated_method` call, add a row to
-[DEPRECATIONS.md](DEPRECATIONS.md). When releasing a major version, remove what it lists, and its rows.
+[DEPRECATIONS.md](DEPRECATIONS.md). When releasing a major version, remove what its table lists, and its rows. What its
+"To deprecate" section lists is deprecated in a minor release first, and removed only in a major release after that.
 
 ### Sections
 

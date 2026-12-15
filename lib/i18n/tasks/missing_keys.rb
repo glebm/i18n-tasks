@@ -19,7 +19,8 @@ module I18n::Tasks
 
     # @param types [:used, :diff, :plural] all if `nil`.
     # @return [Siblings] a forest whose roots are the locales.
-    #   Adapter for {#missing_locale_forest}, which new code should use.
+    #   Adapter for {#missing_locale_forest}, which new code should use. Kept, not deprecated: specs that apps copied
+    #   from the templates before they used {#missing_locale_forest} call it. DEPRECATIONS.md lists it to deprecate.
     def missing_keys(locales: nil, types: nil, base_locale: nil)
       missing_locale_forest(locales: locales, types: types, base_locale: base_locale).to_siblings
     end
