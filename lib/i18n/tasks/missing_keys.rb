@@ -31,7 +31,9 @@ module I18n::Tasks
       types ||= missing_keys_types
       base = base_locale || self.base_locale
       types.each_with_object(Data::LocaleForest.new) do |type, forest|
-        forest.merge! send(:"missing_#{type}_locale_forest", locales, base)
+        # A key missing as used (`q`) and keys under it missing from the base locale (`q.r`) are both reported: no
+        # warning that the leaf `q` gets children, as it is not in the data
+        forest.merge_quietly! send(:"missing_#{type}_locale_forest", locales, base)
       end
     end
 
@@ -51,18 +53,24 @@ module I18n::Tasks
       end
     end
 
+    # @deprecated Use {#missing_diff_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
     # @return [Siblings] Adapter for {#missing_diff_locale_forest}.
     def missing_diff_forest(locales, base = base_locale)
+      warn_deprecated_method "missing_diff_forest", "missing_diff_locale_forest(locales, base).to_siblings"
       missing_diff_locale_forest(locales, base).to_siblings
     end
 
+    # @deprecated Use {#missing_used_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
     # @return [Siblings] Adapter for {#missing_used_locale_forest}.
     def missing_used_forest(locales, base = base_locale)
+      warn_deprecated_method "missing_used_forest", "missing_used_locale_forest(locales).to_siblings"
       missing_used_locale_forest(locales, base).to_siblings
     end
 
+    # @deprecated Use {#missing_plural_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
     # @return [Siblings] Adapter for {#missing_plural_locale_forest}.
     def missing_plural_forest(locales, base = base_locale)
+      warn_deprecated_method "missing_plural_forest", "missing_plural_locale_forest(locales).to_siblings"
       missing_plural_locale_forest(locales, base).to_siblings
     end
 
@@ -98,16 +106,17 @@ module I18n::Tasks
 
         tree = empty_forest
         # Reads the stored tree, not a copy, and copies only the reported groups
-        each_stored_plural_group(locale_tree_view(locale)) do |key, node|
+        each_stored_plural_group(locale_tree_view(locale)) do |path, node|
           children = node.children
           present_keys = Set.new(children.map { |c| c.key.to_sym })
-          next if ignore_key?(key, :missing)
+          next if ignore_key?(path.to_s, :missing)
           next if present_keys.superset?(required_keys)
 
           # `derive` copies the data, so the stored node's data is not created or changed
-          tree[key] = node.derive(value: children.to_hash, children: nil).tap do |copy|
-            copy.data.update(type: :missing_plural, missing_keys: (required_keys - present_keys).to_a)
+          copy = node.derive(value: children.to_hash, children: nil).tap do |c|
+            c.data.update(type: :missing_plural, missing_keys: (required_keys - present_keys).to_a)
           end
+          tree.merge! key_tree_at(path, copy)
         end
         forest.merge! locale => tree
       end
@@ -121,17 +130,29 @@ module I18n::Tasks
     end
 
     # keys present in compared_to, but not in locale
+    # @deprecated Use `Data::LocaleForest.new(locale => missing_diff_keys(locale, compared_to)).to_siblings`.
+    #   {#missing_diff_keys} alone is the key tree without the locale root: its keys need `root: true`.
     # @return [Siblings] a forest with a `locale` root. Adapter for {#missing_diff_keys}.
     def missing_diff_tree(locale, compared_to = base_locale)
+      warn_deprecated_method "missing_diff_tree",
+        "Data::LocaleForest.new(locale => missing_diff_keys(locale, compared_to)).to_siblings"
       Data::LocaleForest.new(locale => missing_diff_keys(locale, compared_to)).to_siblings
     end
 
     # keys present in compared_to, but not in locale
     # @return [Siblings] a key tree (no locale root), its nodes' data pointing at `locale`.
     def missing_diff_keys(locale, compared_to = base_locale)
+      locale_nodes = locale_tree_view(locale)
+      external_nodes = data.external(locale)[locale.to_s]&.children
       # Copies only the selected nodes of the stored tree, so their data can be changed below
-      select_stored_keys(locale_tree_view(compared_to)) do |key|
-        locale_key_missing? locale, depluralize_key(key, compared_to)
+      locale_tree_view(compared_to).select_key_paths do |path, node|
+        # a plural form is present if its group is: the group is the node's parent, not looked up by key.
+        # Explicit `0` and `1` forms are not depluralized, as with {#depluralize_key}: they are reported themselves.
+        if path.size > 1 && PluralKeys::PLURAL_KEY_SUFFIXES.include?(node.key) && plural_forms?(node.parent.children)
+          path = path.parent
+        end
+        !stored_value?(locale_nodes.dig(*path)) && !external_nodes&.dig(*path) &&
+          !ignore_key?(path.to_s, :missing, locale)
       end.tap do |tree|
         tree.leaves do |node|
           # change path and locale to base
@@ -146,8 +167,14 @@ module I18n::Tasks
 
     # keys used in the code missing translations in locale
     # @param used [Siblings] the forest from {#used_tree}, with the `used` root.
+    # @deprecated Use `Data::LocaleForest.new(locale => missing_used_keys(locale, used_keys)).to_siblings`, where
+    #   `used_keys` is a key tree such as {#used_key_tree}, not a forest with the `used` root as `used:` is here.
+    #   {#missing_used_keys} alone is the key tree without the locale root: its keys need `root: true`.
     # @return [Siblings] a forest with a `locale` root. Adapter for {#missing_used_keys}.
     def missing_used_tree(locale, used: nil)
+      warn_deprecated_method "missing_used_tree",
+        "Data::LocaleForest.new(locale => missing_used_keys(locale, used_keys)).to_siblings",
+        "`used_keys` is a key tree: for the `used:` forest, `Data::LocaleForest.detach(used.get(\"used\").children)`."
       used = used ? Data::LocaleForest.detach(used.get("used")&.children) : used_key_tree
       Data::LocaleForest.new(locale => missing_used_keys(locale, used)).to_siblings
     end
@@ -182,8 +209,12 @@ module I18n::Tasks
       Data::LocaleForest.detach(used_tree(strict: true).get("used")&.children)
     end
 
+    # @deprecated Use `Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to)))
+    #   .to_siblings`. {#equal_values_keys} alone is the key tree without the locale root: its keys need `root: true`.
     # @return [Siblings] a forest with a `locale` root. Adapter for {#equal_values_keys}.
     def equal_values_tree(locale, compare_to = base_locale)
+      warn_deprecated_method "equal_values_tree",
+        "Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to))).to_siblings"
       Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to))).to_siblings
     end
 
@@ -191,7 +222,7 @@ module I18n::Tasks
     # @return [Siblings] a key tree of the keys of `locale` whose value is the same as in `base_tree`.
     def equal_values_keys(locale, base_tree)
       matches = Set.new.compare_by_identity
-      collect_equal_values(locale, base_tree, locale_tree_view(locale), matches)
+      collect_equal_values(locale, base_tree, locale_tree_view(locale), KeyPath::EMPTY, matches)
       locale_tree_view(locale).select_nodes { |node| matches.include?(node) }
         .tap { |tree| tree.leaves { |node| node.data[:type] = :eq_base } }
     end
@@ -199,57 +230,52 @@ module I18n::Tasks
     # Walks the base tree and the locale's tree side by side, child by child, so that a key with a blank segment
     # (`nested.`) or a dot in a segment (`"a.b"`) is compared with itself, not with its parent or a nested key.
     # Adds the nodes of `nodes` whose value is the same as in the base and their ancestors to `matches`.
-    def collect_equal_values(locale, base_nodes, nodes, matches)
+    # @param path [KeyPath] the path of the parent of `nodes`: `full_key` would keep a key on each stored node.
+    def collect_equal_values(locale, base_nodes, nodes, path, matches)
       nodes.each do |node|
         base_node = base_nodes.key_to_node[node.key]
         next unless base_node
 
         if node.children?
-          collect_equal_values(locale, base_node.children, node.children, matches) if base_node.children?
+          if base_node.children?
+            collect_equal_values(locale, base_node.children, node.children, path.child(node.key), matches)
+          end
         # an empty mapping (`section: {}`) has no children but is not a value
         elsif node.leaf? && !node.reference? && node.value == base_node.value &&
-            !ignore_key?(node.full_key(root: false), :eq_base, locale)
+            !ignore_key?(path.child(node.key).to_s, :eq_base, locale)
           node.walk_to_root { |ancestor| matches << ancestor }
         end
       end
     end
 
-    # Like `select_keys(root: false)` on a tree from {#locale_tree_view}, but builds each key while walking down
-    # instead of with `Node#full_key`, which would keep the key of every stored node in memory.
-    # @yieldparam key [String] the full key, without the locale
-    # @return [Siblings] a key tree with copies of the selected leaves and their ancestors
-    def select_stored_keys(tree, &)
-      matches = Set.new.compare_by_identity
-      collect_stored_keys(tree, nil, matches, &)
-      tree.select_nodes { |node| matches.include?(node) }
-    end
-
-    def collect_stored_keys(nodes, prefix, matches, &block)
-      nodes.each do |node|
-        key = prefix ? "#{prefix}.#{node.key}" : node.key
-        if node.children
-          collect_stored_keys(node.children, key, matches, &block)
-        elsif block.call(key)
-          node.walk_to_root { |ancestor| break unless matches.add?(ancestor) }
-        end
-      end
-    end
-
-    # Like {#plural_nodes}, for a tree from {#locale_tree_view}: yields each group of plural forms with its full key,
-    # built while walking down instead of with `Node#full_key`, which would keep it on the stored node.
-    # @yieldparam key [String] the full key, without the locale
+    # Like {#plural_nodes}, for a tree from {#locale_tree_view}: yields each group of plural forms with its path,
+    # built while walking down instead of with `Node#full_key`, which would keep a key on the stored node.
+    # @yieldparam path [KeyPath] the path of the group, without the locale
     # @yieldparam node [Data::Tree::Node] the stored node of the group
-    def each_stored_plural_group(nodes, prefix = nil, &)
+    def each_stored_plural_group(nodes, prefix = KeyPath::EMPTY, &)
       nodes.each do |node|
         next unless node.children?
 
-        key = prefix ? "#{prefix}.#{node.key}" : node.key
+        path = prefix.child(node.key)
         if plural_forms?(node.children)
-          yield key, node
+          yield path, node
         else
-          each_stored_plural_group(node.children, key, &)
+          each_stored_plural_group(node.children, path, &)
         end
       end
+    end
+
+    # Like {#key_value?}, for a node already found: whether it has a value or children.
+    def stored_value?(node)
+      !node.nil? && (!node.children.nil? || !node.value.nil?)
+    end
+
+    # @param path [KeyPath] the path of `node`, without the locale
+    # @return [Siblings] a key tree (no locale root) with `node` at `path`. Unlike `tree[path.to_s] = node`, keeps a
+    #   blank or dotted segment as it is.
+    def key_tree_at(path, node)
+      path.parent.segments.reverse_each { |segment| node = Data::Tree::Node.new(key: segment, children: [node]) }
+      Data::Tree::Siblings.new(nodes: [node])
     end
 
     def locale_key_missing?(locale, key)

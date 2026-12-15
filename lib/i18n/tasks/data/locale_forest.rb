@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "i18n/tasks/command_error"
 require "i18n/tasks/data/tree/node"
 require "i18n/tasks/data/tree/siblings"
 
@@ -74,13 +75,14 @@ module I18n::Tasks
 
       # Every leaf key with its locale.
       # @yieldparam locale [String]
-      # @yieldparam key [String] the full key, without the locale
+      # @yieldparam path [KeyPath] the key, without the locale. A blank or dotted segment is kept as it is:
+      #   `forest[locale].dig(*path)` is the node. Use `path.to_s` for display and key patterns.
       # @yieldparam node [Tree::Node]
       def keys(&block)
         return to_enum(:keys) unless block
 
         @trees.each do |locale, tree|
-          tree.keys(root: true) { |key, node| yield locale, key, node }
+          tree.key_paths { |path, node| yield locale, path, node }
         end
         self
       end
@@ -93,24 +95,28 @@ module I18n::Tasks
       # @yieldparam (see #keys)
       # @return [LocaleForest] a new forest with the keys for which the block returns true.
       def select_keys(&block)
-        map_locales { |locale, tree| tree.select_keys(root: true) { |key, node| block.call(locale, key, node) } }
+        map_locales { |locale, tree| tree.select_key_paths { |path, node| block.call(locale, path, node) } }
       end
 
       # @yieldparam (see #keys)
       # @return [self] with only the keys for which the block returns true.
       def select_keys!(&block)
-        @trees.each { |locale, tree| tree.select_keys!(root: true) { |key, node| block.call(locale, key, node) } }
+        @trees.each { |locale, tree| tree.select_key_paths! { |path, node| block.call(locale, path, node) } }
         self
       end
 
       # @param other [LocaleForest, Hash{String => Siblings}]
       # @return [self]
       def merge!(other)
-        other.each do |locale, tree|
-          # The keys in warnings start with the locale, as in a forest whose roots are the locales
-          fetch_or_create(locale).merge!(self.class.check_key_tree!(tree), warn_key_prefix: locale)
-        end
-        self
+        merge_trees!(other, warn: true)
+      end
+
+      # Like {#merge!}, without warning when a leaf gets children: for merging reports (e.g. the missing keys of each
+      # type) rather than data, where a key and keys under it may both be reported.
+      # @param other (see #merge!)
+      # @return [self]
+      def merge_quietly!(other)
+        merge_trees!(other, warn: false)
       end
 
       # @return [LocaleForest] a new forest. The trees of `self` are copied, those of `other` are merged in.
@@ -138,13 +144,18 @@ module I18n::Tasks
         old_key_to_new_key = {}
         moves = @trees.map do |locale, tree|
           moved = Siblings.new
-          moved_nodes = []
+          # By identity: a node is removed if it is one of these, and a Set finds it at once in a large tree
+          moved_nodes = Set.new.compare_by_identity
           move = lambda do |key, node, match|
             if to_pattern.empty?
               old_key_to_new_key[key] = nil
               next
             end
             new_key = to_pattern.gsub(/\\\d+/) { |m| match[m[1..].to_i] }
+            if new_key.empty?
+              fail ::I18n::Tasks::CommandError, "#{key} would move to an empty key (#{to_pattern.inspect} with its groups). " \
+                                 "Nothing was changed. To remove keys, use rm."
+            end
             old_key_to_new_key[key] = new_key
             moved.merge!(Siblings.new.tap { |forest| forest[new_key] = node.derive(key: split_key(new_key).last) },
               warn_key_prefix: locale)
@@ -224,6 +235,14 @@ module I18n::Tasks
       end
 
       private
+
+      def merge_trees!(other, warn:)
+        other.each do |locale, tree|
+          # The keys in warnings start with the locale, as in a forest whose roots are the locales
+          fetch_or_create(locale).merge!(self.class.check_key_tree!(tree), warn_key_prefix: locale, warn: warn)
+        end
+        self
+      end
 
       # Every node of the tree with its full key, pre-order, building the keys while walking down instead of with
       # `Node#full_key`, which would memoize them on the nodes.

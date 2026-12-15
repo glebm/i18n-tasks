@@ -81,14 +81,14 @@ module I18n::Tasks::Reports
       used_rows = {}
       rows = []
       forest.each_locale { |_locale, tree| task.collapse_plural_nodes!(tree) }
-      forest.keys do |locale, key, node|
-        if node.data[:type] == :missing_used && used_rows.key?(key)
-          used_rows[key][:locales] << locale
+      forest.keys do |locale, path, node|
+        if node.data[:type] == :missing_used && used_rows.key?(path)
+          used_rows[path][:locales] << locale
           next
         end
 
-        row = {locales: [locale], key: key, value: node.value, type: node.data[:type], data: node.data}
-        used_rows[key] = row if node.data[:type] == :missing_used
+        row = {locales: [locale], key: path.to_s, value: node.value, type: node.data[:type], data: node.data}
+        used_rows[path] = row if node.data[:type] == :missing_used
         rows << row
       end
       rows.each { |row| row[:locales].sort! }

@@ -38,7 +38,7 @@ module I18n::Tasks::Data::Tree
     # @return {old key => new key}
     def mv_key!(from_pattern, to_pattern, root: false, retain: false) # rubocop:disable Metrics/AbcSize,Metrics/MethodLength
       moved_forest = Siblings.new
-      moved_nodes = []
+      moved_nodes = Set.new.compare_by_identity
       old_key_to_new_key = {}
       nodes do |node|
         full_key = node.full_key(root: root)
@@ -162,10 +162,11 @@ module I18n::Tasks::Data::Tree
 
     # @param on_leaves_merge [Proc] invoked when a leaf is merged with another leaf
     # @param warn_key_prefix [String, nil] prepended to the keys in warnings, e.g. the locale of a key tree
-    def merge!(nodes, on_leaves_merge: nil, warn_key_prefix: nil)
+    # @param warn [Boolean] false not to warn when a leaf gets children, e.g. when merging reports rather than data
+    def merge!(nodes, on_leaves_merge: nil, warn_key_prefix: nil, warn: true)
       nodes = Siblings.from_nested_hash(nodes) if nodes.is_a?(Hash)
       nodes.each do |node|
-        merge_node! node, on_leaves_merge: on_leaves_merge, warn_key_prefix: warn_key_prefix
+        merge_node! node, on_leaves_merge: on_leaves_merge, warn_key_prefix: warn_key_prefix, warn: warn
       end
       self
     end
@@ -182,12 +183,16 @@ module I18n::Tasks::Data::Tree
       remove_nodes_and_emptied_ancestors!(find_nodes(keys))
     end
 
+    # Removes the nodes at the paths of the leaves of `other`, matched segment by segment, so that a blank segment
+    # (`en.""`) or a dot in a segment (`"a.b"`) is not taken for its parent or a nested key. A leaf whose path is not
+    # found and has no blank segment is looked up by its full key, so that flat dotted keys in `data-remove` input,
+    # e.g. `{"en" => {"common.save" => 1}}`, still remove `common: {save: }`.
     def subtract_by_key(other)
-      subtract_keys other.key_names(root: true)
+      remove_nodes_and_emptied_ancestors(find_nodes_at_paths_of_leaves(other))
     end
 
     def subtract_by_key!(other)
-      subtract_keys! other.key_names(root: true)
+      remove_nodes_and_emptied_ancestors!(find_nodes_at_paths_of_leaves(other))
     end
 
     def set_root_key!(new_key, data = nil)
@@ -199,7 +204,7 @@ module I18n::Tasks::Data::Tree
     end
 
     # @param on_leaves_merge [Proc] invoked when a leaf is merged with another leaf
-    def merge_node!(node, on_leaves_merge: nil, warn_key_prefix: nil) # rubocop:disable Metrics/AbcSize
+    def merge_node!(node, on_leaves_merge: nil, warn_key_prefix: nil, warn: true) # rubocop:disable Metrics/AbcSize
       if key_to_node.key?(node.key)
         our = key_to_node[node.key]
         return if our == node
@@ -208,9 +213,9 @@ module I18n::Tasks::Data::Tree
         our.data.merge!(node.data) if node.data?
         if node.children?
           if our.children
-            our.children.merge!(node.children, warn_key_prefix: warn_key_prefix)
+            our.children.merge!(node.children, warn_key_prefix: warn_key_prefix, warn: warn)
           else
-            conditionally_warn_add_children_to_leaf(our, node.children, warn_key_prefix)
+            conditionally_warn_add_children_to_leaf(our, node.children, warn_key_prefix) if warn
             our.children = node.children
           end
         elsif on_leaves_merge
@@ -234,6 +239,28 @@ module I18n::Tasks::Data::Tree
     end
 
     private
+
+    def find_nodes_at_paths_of_leaves(other)
+      set = Set.new
+      other.leaves do |leaf|
+        parts = leaf.walk_to_root.map(&:key).reverse
+        node = dig(*parts) || node_at_full_key(parts)
+        set << node if node
+      end
+      set
+    end
+
+    # The node at the full key of `parts` split on its dots, nil if a segment would be blank or lost in the split:
+    # `get("en.nested.")` is `en.nested`, and `get("en.")` is the whole `en` root.
+    def node_at_full_key(parts)
+      return if parts.any? { |part| part.nil? || part.empty? }
+
+      full_key = parts.join(".")
+      split = split_key(full_key)
+      return if split.any?(&:empty?) || split.join(".") != full_key
+
+      get(full_key)
+    end
 
     def find_nodes(keys)
       keys.each_with_object(Set.new) do |key, set|

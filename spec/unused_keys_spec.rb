@@ -507,9 +507,9 @@ RSpec.describe "Unused keys" do
       root = task.data["en"].get("en-GB")
       expect(task.data).not_to receive(:[]).with("en-GB")
       allow(task.data).to receive(:[]).and_call_original
-      used = Set.new
+      used = I18n::Tasks::UnusedKeys::UsedPaths.new
       task.send(:add_resolved_key_and_references!, used, "colours.one", "en-GB", root)
-      expect(used).to contain_exactly("colours.one", "colours")
+      expect(used.to_a.map(&:to_s)).to contain_exactly("colours.one", "colours")
     end
 
     it "does not read the locale's files again" do
@@ -554,6 +554,26 @@ RSpec.describe "Unused keys" do
     end
 
     it "are found in the locale's own keys" do
+      expect(task.unused_keys.key_names(root: true)).to be_empty
+    end
+  end
+
+  describe "plural keys under a dotted key, used through a dynamic key" do
+    around do |ex|
+      plural = {"one" => "%{count} thing", "other" => "%{count} things"}
+      TestCodebase.setup(
+        "config/i18n-tasks.yml" => {
+          "base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"], "strict" => false}
+        }.to_yaml,
+        "config/locales/en.yml" => {"en" => {"a.b" => plural, "shop" => {"c.d" => plural}}}.to_yaml,
+        # `a.b` and `shop.c.d` match the dynamic keys, but `a.b.one` and `shop.c.d.one` do not
+        "app/views/example.html.erb" => "<%= t(\"a.\#{x}\", count: 2) %> <%= t(\"shop.c.\#{y}\", count: 2) %>\n"
+      )
+      TestCodebase.in_test_app_dir { ex.call }
+      TestCodebase.teardown
+    end
+
+    it "are found as one plural key" do
       expect(task.unused_keys.key_names(root: true)).to be_empty
     end
   end

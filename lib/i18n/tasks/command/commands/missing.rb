@@ -31,7 +31,7 @@ module I18n::Tasks
           forest = i18n.missing_locale_forest(**opt.slice(:locales, :base_locale, :types))
           if opt[:pattern]
             pattern_re = i18n.compile_key_pattern(opt[:pattern])
-            forest.select_keys! { |_locale, key, _node| key =~ pattern_re }
+            forest.select_keys! { |_locale, path, _node| path.to_s =~ pattern_re }
           end
           print_forest forest, opt, :missing_keys
           :exit1 unless forest.empty?
@@ -43,7 +43,8 @@ module I18n::Tasks
           args: [:locales, :locale_to_translate_from, arg(:out_format).from(1), :translation_backend, :pattern]
 
         def translate_missing(opt = {})
-          missing = i18n.missing_diff_forest opt[:locales], opt[:from]
+          # Copies of the missing keys, put under locale roots in place: translation backends get them as before
+          missing = i18n.missing_diff_locale_forest(opt[:locales], opt[:from]).to_siblings!
           if opt[:pattern]
             pattern_re = i18n.compile_key_pattern(opt[:pattern])
             missing.select_keys! { |full_key, _node| full_key =~ pattern_re }
@@ -68,8 +69,8 @@ module I18n::Tasks
             [i18n.base_locale] & opt[:locales],
             opt[:locales] - [i18n.base_locale]
           ].reject(&:empty?).each_with_object(i18n.empty_forest) do |locales, added|
-            # The missing keys are copies: their trees are put under locale roots in place, so that `%{key}` and
-            # `--pattern` see the keys with the locale, as before
+            # The missing keys are copies: their trees are put under locale roots in place. As before, `%{key}` sees
+            # the keys with the locale, and `--pattern` without it
             forest = i18n.missing_locale_forest(locales: locales, **opt.slice(:types, :base_locale)).to_siblings!
               .set_each_value!(opt[:"nil-value"] ? nil : opt[:value])
             if opt[:pattern]

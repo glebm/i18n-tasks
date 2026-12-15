@@ -1,8 +1,11 @@
 # frozen_string_literal: true
 
 module I18n::Tasks::Prune
+  # @deprecated Use {#prunable_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
   # @return [Siblings] a forest whose roots are the locales. Adapter for {#prunable_locale_forest}.
   def prunable_keys(base_locale:, locales:)
+    warn_deprecated_method "prunable_keys",
+      "prunable_locale_forest(base_locale: base_locale, locales: locales).to_siblings"
     prunable_locale_forest(base_locale: base_locale, locales: locales).to_siblings
   end
 
