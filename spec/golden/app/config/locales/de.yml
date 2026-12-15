@@ -5,6 +5,7 @@ de:
     other: "%{count} Elemente"
   target: Ziel
   same: Same
+  size: Größe
   unused:
     first: Unbenutzt
   only_de: Nur Deutsch

@@ -1,7 +1,7 @@
 $ i18n-tasks data -l de -fjson
 --- exit 0
 --- stdout
-{"de":{"greeting":"Hallo %{nom}","items":{"one":"%{count} Element","other":"%{count} Elemente"},"only_de":"Nur Deutsch","reserved":"Nutzt %{scope}","same":"Same","target":"Ziel","unused":{"first":"Unbenutzt"},"users":{"index":{"title":"Benutzer"}}}}
+{"de":{"greeting":"Hallo %{nom}","items":{"one":"%{count} Element","other":"%{count} Elemente"},"only_de":"Nur Deutsch","reserved":"Nutzt %{scope}","same":"Same","size":"Größe","target":"Ziel","unused":{"first":"Unbenutzt"},"users":{"index":{"title":"Benutzer"}}}}
 
 --- stderr
 #StandWithUkraine

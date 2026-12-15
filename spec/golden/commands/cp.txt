@@ -16,6 +16,7 @@ de:
   only_de: Nur Deutsch
   reserved: Nutzt %{scope}
   same: Same
+  size: Größe
   target: Ziel
   unused:
     first: Unbenutzt
@@ -37,6 +38,7 @@ en:
   link: :target
   reserved: Uses %{scope}
   same: Same
+  size: Size
   target: Target
   unused:
     first: Unused first

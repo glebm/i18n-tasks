@@ -15,6 +15,8 @@ reserved
   app/models/user.rb:3 I18n.t("a", x: 1) + I18n.t("items", count: 2) + I18n.t("link") + I18n.t("same") + I18n.t("reserved")
 same
   app/models/user.rb:3 I18n.t("a", x: 1) + I18n.t("items", count: 2) + I18n.t("link") + I18n.t("same") + I18n.t("reserved")
+size
+  app/models/user.rb:7 I18n.t("size") + I18n.t("with_default", default: "Fallback text")
 target (resolved ref)
   app/models/user.rb:3 I18n.t("a", x: 1) + I18n.t("items", count: 2) + I18n.t("link") + I18n.t("same") + I18n.t("reserved")
 users.flash.done
@@ -23,7 +25,9 @@ users.index.empty
   app/views/users/index.html.erb:2 <p><%= t(".empty") %></p>
 users.index.title
   app/views/users/index.html.erb:1 <h1><%= t(".title") %></h1>
+with_default
+  app/models/user.rb:7 I18n.t("size") + I18n.t("with_default", default: "Fallback text")
 
 --- stderr
 #StandWithUkraine
-11 keys (11 usages) | i18n-tasks v<version>
+13 keys (13 usages) | i18n-tasks v<version>

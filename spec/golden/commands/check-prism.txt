@@ -13,11 +13,11 @@ Prism mode: rails
 Gem version: <version>
 
 Summary
-- total keys (default parser): 10
-- total keys (prism): 10
-- total keys including candidates (default parser): 10
-- total keys including candidates (prism): 10
-- keys in both: 10
+- total keys (default parser): 12
+- total keys (prism): 12
+- total keys including candidates (default parser): 12
+- total keys including candidates (prism): 12
+- keys in both: 12
 - keys only in default parser: 0
 - keys only in prism: 0
 

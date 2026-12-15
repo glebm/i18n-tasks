@@ -10,6 +10,7 @@ $ i18n-tasks data
 |   de   | only_de            | Nur Deutsch       |
 |   de   | reserved           | Nutzt %{scope}    |
 |   de   | same               | Same              |
+|   de   | size               | Größe             |
 |   de   | target             | Ziel              |
 |   de   | unused.first       | Unbenutzt         |
 |   de   | users.index.title  | Benutzer          |
@@ -21,6 +22,7 @@ $ i18n-tasks data
 |   en   | link               | ⮕ target          |
 |   en   | reserved           | Uses %{scope}     |
 |   en   | same               | Same              |
+|   en   | size               | Size              |
 |   en   | target             | Target            |
 |   en   | unused.first       | Unused first      |
 |   en   | unused.nested.deep | Deep              |

@@ -22,6 +22,7 @@ de:
     other: "%{count} Elemente"
   reserved: Nutzt %{scope}
   same: Same
+  size: Größe
   target: Ziel
   unused:
     first: Unbenutzt

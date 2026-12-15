@@ -16,6 +16,7 @@ de:
   only_de: Nur Deutsch
   reserved: Nutzt %{scope}
   same: Same
+  size: Größe
   target: Ziel
   users:
     index:
@@ -34,6 +35,7 @@ en:
   link: :target
   reserved: Uses %{scope}
   same: Same
+  size: Size
   target: Target
   users:
     index:

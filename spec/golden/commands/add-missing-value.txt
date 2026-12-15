@@ -11,14 +11,16 @@ $ i18n-tasks add-missing -v TODO %{value}
 |   de   | unused.nested.deep | TODO Deep        |
 |   de   | users.flash.done   | TODO TODO        |
 |   de   | users.index.empty  | TODO No users    |
+|   de   | with_default       | TODO TODO        |
 |   en   | missing.in_all     | TODO             |
 |   en   | only_de            | TODO Nur Deutsch |
 |   en   | users.flash.done   | TODO             |
+|   en   | with_default       | TODO             |
 +--------+--------------------+------------------+
 
 --- stderr
 #StandWithUkraine
-Added 10 keys
+Added 12 keys
 
 --- config/locales/de.yml
 ---
@@ -36,6 +38,7 @@ de:
   only_de: Nur Deutsch
   reserved: Nutzt %{scope}
   same: Same
+  size: Größe
   target: Ziel
   unused:
     first: Unbenutzt
@@ -47,6 +50,7 @@ de:
     index:
       empty: TODO No users
       title: Benutzer
+  with_default: 'TODO TODO '
 
 --- config/locales/en.yml
 ---
@@ -64,6 +68,7 @@ en:
   only_de: TODO Nur Deutsch
   reserved: Uses %{scope}
   same: Same
+  size: Size
   target: Target
   unused:
     first: Unused first
@@ -75,3 +80,4 @@ en:
     index:
       empty: No users
       title: Users
+  with_default: 'TODO '

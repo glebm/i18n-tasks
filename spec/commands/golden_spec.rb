@@ -5,6 +5,17 @@ require "spec_helper"
 # Runs each command on the app in spec/golden/app and compares what it prints and the files it changes with
 # spec/golden/commands/<name>.txt. Run with UPDATE_GOLDEN=1 to write those files, and read the diff: AGENTS.md asks
 # for any change to command output to go to the maintainer.
+#
+# The golden files record the current output, not the intended one. Fixing one of these changes its file on purpose:
+# - add-missing-value: `-v "TODO %{value}"` gives a key missing in every locale `TODO ` in the base locale, and then
+#   `TODO TODO ` in de, which takes the pattern applied to the base value it was just given.
+# - remove-unused: with the default format, prints the same table twice: the keys it is about to remove (before the
+#   confirmation, skipped by -y), then the keys it removed (in the -f format).
+# - tree-mv: `-a en fr` matches the locale root itself and moves `en` under `en.fr`. Not recorded; the cases use
+#   `en.b en.z` and `-a b z`.
+#
+# Other specs register scanners, AST matchers and commands globally, which changes the output of `config` and the
+# list of commands. The suite runs in defined order, so these run first; in random order they can fail.
 RSpec.describe "Command output" do
   include CaptureStd
 
@@ -12,17 +23,26 @@ RSpec.describe "Command output" do
 
   # The commands read these, e.g. `config` prints the translation keys, and CI sets GOOGLE_TRANSLATE_API_KEY. A key
   # in a failure message would end up in the CI log and the uploaded test results.
-  env = %w[CONFIRM DEEPL_AUTH_KEY DEEPL_HOST DEEPL_VERSION GOOGLE_TRANSLATE_API_KEY OPENAI_API_KEY OPENAI_MODEL
+  env = %w[CONFIRM I18N_TASKS_COLOR DEEPL_AUTH_KEY DEEPL_HOST DEEPL_VERSION GOOGLE_TRANSLATE_API_KEY OPENAI_API_KEY OPENAI_MODEL
     WATSONX_API_KEY WATSONX_MODEL WATSONX_PROJECT_ID YANDEX_API_KEY]
   # Never let a key from the environment reach a failure message or a golden file, cleared or not
-  secret_values = ENV.select { |name, _| name.match?(/KEY|TOKEN|SECRET|PASSWORD/) }.values.reject { |v| v.size < 4 }
+  secret_values = ENV.select { |name, _| name.match?(/KEY|TOKEN|SECRET|PASSWORD/) }.values.reject { |v| v.size < 8 }
+    .sort_by { |v| -v.size }
   let(:secrets) { secret_values }
 
   around do |example|
     saved = env.to_h { |name| [name, ENV.delete(name)] }
+    # VERBOSE is read when the gem loads
+    verbose = I18n::Tasks.verbose?
+    I18n::Tasks.verbose = false
     example.call
   ensure
-    saved.each { |name, value| ENV[name] = value if value }
+    I18n::Tasks.verbose = verbose
+    saved&.each { |name, value| value ? ENV[name] = value : ENV.delete(name) }
+  end
+
+  before do
+    fail "UPDATE_GOLDEN is set on CI, where it would make every case pass" if Golden.update? && ENV["CI"]
   end
 
   tree = <<~YAML
@@ -85,6 +105,11 @@ RSpec.describe "Command output" do
     end
   end
 
+  it "has a golden file for each case and no other" do
+    files = Dir.glob("commands/*.txt", base: Golden::ROOT).map { |path| path.delete_prefix("commands/").delete_suffix(".txt") }
+    expect(files).to match_array(cases.keys)
+  end
+
   # The translation commands call a translation service (see spec/translators/), and the other two print a path on
   # this machine or open a console.
   it "covers every other command" do
@@ -110,8 +135,8 @@ RSpec.describe "Command output" do
     [
       "$ i18n-tasks #{argv.map { |arg| arg.include?("\n") ? "<#{arg.lines.size} lines>" : arg }.join(" ")}",
       "--- #{result}",
-      "--- stdout", out.dup.force_encoding("UTF-8"),
-      "--- stderr", err.dup.force_encoding("UTF-8"),
+      "--- stdout", strip_trailing_spaces(out.dup.force_encoding("UTF-8")),
+      "--- stderr", strip_trailing_spaces(err.dup.force_encoding("UTF-8")),
       *changed.flat_map { |path| after.key?(path) ? ["--- #{path}", after[path]] : ["--- removed #{path}"] }
     ].join("\n").then { |text| normalize(text) }
   end
@@ -121,7 +146,12 @@ RSpec.describe "Command output" do
   def normalize(text)
     text = secrets.reduce(text) { |result, secret| result.gsub(secret, "<secret>") }
     text.gsub(Dir.pwd, "<app>").gsub(I18n::Tasks::VERSION, "<version>")
-      .gsub(/^Generated at: .*$/, "Generated at: <time>").gsub(/ +$/, "")
+      .gsub(/^Generated at: .*$/, "Generated at: <time>")
+  end
+
+  # Only for what the commands print, where tables pad their last column. Written files keep theirs.
+  def strip_trailing_spaces(text)
+    text.gsub(/ +$/, "")
   end
 
   def app_files
