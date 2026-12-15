@@ -11,11 +11,10 @@ module I18n::Tasks
 
         cmd :prune, desc: t("i18n_tasks.cmd.desc.prune"), args: %i[confirm keep_order]
         def prune(opts = {})
-          # Copies of the keys to prune, put under locale roots in place
           diff_forest = i18n.prunable_locale_forest(
             base_locale: i18n.base_locale,
             locales: i18n.locales - [base_locale]
-          ).to_siblings!
+          )
 
           print_info t("i18n_tasks.prune.title", locales: locales.join(", "), base_locale: base_locale)
 
@@ -24,7 +23,7 @@ module I18n::Tasks
             return
           end
 
-          count = diff_forest.root_key_values.size
+          count = diff_forest.key_count
 
           terminal_report.show_tree(diff_forest)
           print_error(t("i18n_tasks.prune.count", count:, locales: locales.join(", ")))
@@ -36,7 +35,8 @@ module I18n::Tasks
           print_success(t("i18n_tasks.prune.pruned", count:, locales: locales.join(", ")))
 
           i18n.data.config = i18n.data.config.merge(sort: false) if opts[:"keep-order"]
-          i18n.data.remove_by_key!(diff_forest)
+          # Copies of the keys to prune, put under locale roots in place, as custom data adapters expect them
+          i18n.data.remove_by_key!(diff_forest.to_siblings!)
         end
 
         private

@@ -151,7 +151,7 @@ module I18n::Tasks::Data::Tree
     end
 
     # Makes `new_parent` the parent of these siblings in place, without copying them, unlike `Node#children=` and
-    # `Siblings.new`. The keys memoized on the nodes are dropped, as their full keys change.
+    # `Siblings.new`.
     # Only for siblings that nothing else holds, e.g. a key tree that is about to be written.
     # @return [self]
     def adopt!(new_parent)

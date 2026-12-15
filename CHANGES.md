@@ -11,14 +11,20 @@
 
 ### Changed
 
+- `BaseTask#data_forest`, which nothing in i18n-tasks calls any more, warns once when called and will be removed in the next major release. Use `locale_forest_copy(locales).to_siblings(keep_empty: true)` for the same copy, or `data_view(locales).to_siblings` to read the stored trees without copying them (do not change those). [DEPRECATIONS.md](DEPRECATIONS.md) lists it. [#859](https://github.com/glebm/i18n-tasks/pull/859)
 - These `BaseTask` methods, which nothing in i18n-tasks calls any more, warn once when called and will be removed in the next major release. [DEPRECATIONS.md](DEPRECATIONS.md) lists them. [#849](https://github.com/glebm/i18n-tasks/pull/849)
   - `missing_diff_forest`, `missing_used_forest`, `missing_plural_forest` and `prunable_keys`: use `missing_diff_locale_forest`, `missing_used_locale_forest`, `missing_plural_locale_forest` and `prunable_locale_forest`, with `to_siblings` for a forest whose roots are the locales.
   - `missing_diff_tree`, `missing_used_tree` and `equal_values_tree`: use `missing_diff_keys`, `missing_used_keys` and `equal_values_keys` in `Data::LocaleForest.new(locale => ...).to_siblings`. On their own they return the key tree without the locale root, whose keys need `root: true`.
   - The `used:` of `missing_used_tree` is a forest with a `used` root, but `missing_used_keys` takes a key tree: `Data::LocaleForest.detach(used.get("used").children)`.
+- `missing` looks the keys used in the source up in the locale data directly, without calling `BaseTask#key_value?`, `#external_key?` or `#locale_key_missing?`. Custom code that overrides these no longer changes what `missing` reports. `locale_key_missing?`, which nothing in i18n-tasks calls any more, warns once when called and will be removed in the next major release. [#857](https://github.com/glebm/i18n-tasks/pull/857)
 
 ### Fixed
 
 - `data-remove -f keys` and the other commands that read `-f keys` input take a key that ends in a dot as the blank key under its parent, as `-f keys` prints it. So `unused -f keys | data-remove -f keys` removes `en.nested.` (`nested: {"": x}`) instead of all of `nested`, and `en.` instead of every key of `en`.
+- `missing`, `unused`, `find` and `health` no longer warn that a key `'used.…' was a leaf, now has children` when a reference in the locale data resolves to keys under a key used in the source, e.g. `t("group")` and `t("link.a")` with `link: :group`. The warning named an internal `used` root and did not say what to change. Such a key used as a whole (`t("group")`) still does not count as covering the keys under it: `unused` may report them, as it did before. [#856](https://github.com/glebm/i18n-tasks/pull/856)
+- `mv`, `cp` and `rm` copy a locale whose keys are in several files once instead of twice, and use less memory on large data, e.g. a 365 MB peak instead of 425 MB for `mv` on Decidim. [#858](https://github.com/glebm/i18n-tasks/pull/858)
+- `levels` and `breadth_first` on a single tree node, e.g. `node("common").levels` in `i18n-tasks irb`, no longer crash with a `TypeError`. [#858](https://github.com/glebm/i18n-tasks/pull/858)
+- `translate-missing` and `tree-translate` keep a key with a dot in a segment (`"a.b"`) or a blank segment (`nested.`) as it is. They used to write `"a.b"` as the nested key `a: {b: }`, overwriting an existing translation of `a: {b: }`, and the translation of `nested.` as a value of `nested` itself, or leave it out. If your base locale has such keys, check the translations `translate-missing` wrote before. [#855](https://github.com/glebm/i18n-tasks/pull/855)
 - `mv` and `cp` refuse an empty target key, or one that becomes empty once its `\1` groups are filled in, and change nothing. `mv a ''` used to remove the keys, and `mv a '\1'` crashed. Use `rm` to remove keys. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 - `missing` and `health` no longer warn that a key "was a leaf, now has children" when a key is missing as used and keys under it are missing from the base locale. The warning was about the merged report, not the data. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 - Terminal tables print their rows as they go, instead of building the whole table as one string first. On large projects this string reached hundreds of megabytes: `unused` and `missing` are faster and use about half the memory, and the table is no longer written in one call, which could fail with `Errno::EINVAL`. The output is unchanged.
@@ -64,6 +70,7 @@
 
 ### Performance
 
+- `add-missing` uses less memory on large data, e.g. a 360 MB peak instead of 430 MB on Mastodon: tree nodes no longer keep their full key once it has been built. [#860](https://github.com/glebm/i18n-tasks/pull/860)
 - `rm` and `mv` are faster on large trees, e.g. `rm 'decidim.admin.*'` on Decidim takes 9.7 s instead of 15.8 s. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 
 ## v1.2.1

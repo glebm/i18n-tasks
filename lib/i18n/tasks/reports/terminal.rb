@@ -25,8 +25,8 @@ module I18n
           end
         end
 
-        def inconsistent_interpolations(forest = task.inconsistent_interpolations)
-          forest = forest.to_siblings if forest.is_a?(I18n::Tasks::Data::LocaleForest)
+        # @param forest [I18n::Tasks::Data::LocaleForest, I18n::Tasks::Data::Tree::Siblings]
+        def inconsistent_interpolations(forest = task.inconsistent_interpolations_locale_forest)
           if forest.present?
             print_title inconsistent_interpolations_title(forest)
             show_tree(forest)
@@ -35,8 +35,8 @@ module I18n
           end
         end
 
-        def reserved_interpolations(forest = task.reserved_interpolations)
-          forest = forest.to_siblings if forest.is_a?(I18n::Tasks::Data::LocaleForest)
+        # @param forest [I18n::Tasks::Data::LocaleForest, I18n::Tasks::Data::Tree::Siblings]
+        def reserved_interpolations(forest = task.reserved_interpolations_locale_forest)
           if forest.present?
             print_title reserved_interpolations_title(forest)
             print_table headings: [Rainbow(I18n.t("i18n_tasks.common.locale")).cyan.bright,
@@ -68,9 +68,9 @@ module I18n
           end
         end
 
-        def unused_keys(tree = task.unused_keys)
-          tree = tree.to_siblings if tree.is_a?(I18n::Tasks::Data::LocaleForest)
-          keys = tree.root_key_value_data(true)
+        # @param tree [I18n::Tasks::Data::LocaleForest, I18n::Tasks::Data::Tree::Siblings]
+        def unused_keys(tree = task.unused_locale_forest)
+          keys = locale_key_value_data(tree, sort: true)
           if keys.present?
             print_title unused_title(keys)
             print_locale_key_value_data_table keys
@@ -79,9 +79,9 @@ module I18n
           end
         end
 
-        def eq_base_keys(tree = task.eq_base_keys)
-          tree = tree.to_siblings if tree.is_a?(I18n::Tasks::Data::LocaleForest)
-          keys = tree.root_key_value_data(true)
+        # @param tree [I18n::Tasks::Data::LocaleForest, I18n::Tasks::Data::Tree::Siblings]
+        def eq_base_keys(tree = task.eq_base_locale_forest)
+          keys = locale_key_value_data(tree, sort: true)
           if keys.present?
             print_title eq_base_title(keys)
             print_locale_key_value_data_table keys
@@ -90,8 +90,9 @@ module I18n
           end
         end
 
+        # @param tree [I18n::Tasks::Data::LocaleForest, I18n::Tasks::Data::Tree::Siblings]
         def show_tree(tree)
-          print_locale_key_value_data_table tree.root_key_value_data(true)
+          print_locale_key_value_data_table locale_key_value_data(tree, sort: true)
         end
 
         def forest_stats(forest, stats = task.forest_stats(forest))

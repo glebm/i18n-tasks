@@ -79,6 +79,16 @@ module I18n::Tasks
           Array(src).compact.flat_map { |v| v.strip.split(/\s*[,\s\n]\s*/) }.map(&:presence).compact
         end
 
+        # Keeps only the keys that match the `--pattern` key pattern, if one is given.
+        # @param forest [I18n::Tasks::Data::LocaleForest] its keys are matched without the locale
+        # @return [I18n::Tasks::Data::LocaleForest] the forest
+        def select_key_pattern!(forest, pattern)
+          return forest unless pattern
+
+          pattern_re = i18n.compile_key_pattern(pattern)
+          forest.select_keys! { |_locale, path, _node| path.to_s =~ pattern_re }
+        end
+
         # @param forest [I18n::Tasks::Data::Tree::Siblings, I18n::Tasks::Data::LocaleForest]
         #   the terminal-table report of `version` must accept a LocaleForest.
         def print_forest(forest, opts, version = :show_tree)
