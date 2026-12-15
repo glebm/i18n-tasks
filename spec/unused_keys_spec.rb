@@ -40,35 +40,6 @@ RSpec.describe "Unused keys" do
     end
   end
 
-  describe "#unused_keys" do
-    in_test_app(
-      "config/i18n-tasks.yml" => {
-        "base_locale" => "en",
-        "locales" => %w[en es],
-        "search" => {"paths" => ["app/"]}
-      }.to_yaml,
-      "config/locales/en.yml" => {"en" => {"used" => "Used", "unused" => "Unused"}}.to_yaml,
-      "config/locales/es.yml" => {"es" => {"used" => "Usado", "unused" => "No usado"}}.to_yaml,
-      "app/views/example.html.erb" => %(<%= t("used") %>\n),
-      "app/models/example.rb" => %(I18n.t("used")\n)
-    )
-
-    it "finds the used keys once for all the locales" do
-      expect(task).to receive(:used_key_tree).once.and_call_original
-
-      unused_key_names = task.unused_keys.key_names(root: true)
-
-      expect(unused_key_names).to contain_exactly("en.unused", "es.unused")
-    end
-
-    it "parses the source once for the strict and the non-strict scans" do
-      expect_any_instance_of(I18n::Tasks::Scanners::RubyScanner) # rubocop:disable RSpec/AnyInstance
-        .to receive(:path_to_ast_and_comments).once.and_call_original
-
-      task.unused_keys(strict: false)
-    end
-  end
-
   describe "strict default" do
     in_test_app do
       {
@@ -457,33 +428,6 @@ RSpec.describe "Unused keys" do
     it "is not reported as an unused key" do
       expect(task.unused_keys.key_names(root: true)).to be_empty
       expect(TestCodebase.run_cmd("unused", "-fkeys").strip).to eq("") # JRuby prints "\n" for `puts []`
-    end
-  end
-
-  describe "plural keys of a locale that is not configured" do
-    in_test_app(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"]}}.to_yaml,
-      # `en-GB` keys in `en.yml`, with no `en-GB.yml` and no such plural forms in `en`
-      "config/locales/en.yml" => {
-        "en" => {"title" => "Title"},
-        "en-GB" => {"colours" => {"one" => "%{count} colour", "other" => "%{count} colours"}}
-      }.to_yaml,
-      "app/views/example.html.erb" => "<%= t(\"title\") %> <%= t(\"colours\", count: 2) %>\n"
-    )
-
-    it "does not read the locale's files again for a candidate key" do
-      root = task.data["en"].get("en-GB")
-      expect(task.data).not_to receive(:[]).with("en-GB")
-      allow(task.data).to receive(:[]).and_call_original
-      used = I18n::Tasks::UnusedKeys::UsedPaths.new
-      task.send(:add_resolved_key_and_references!, used, "colours.one", "en-GB", root)
-      expect(used.to_a.map(&:to_s)).to contain_exactly("colours.one", "colours")
-    end
-
-    it "does not read the locale's files again" do
-      expect(task.data).not_to receive(:[]).with("en-GB")
-      allow(task.data).to receive(:[]).and_call_original
-      task.unused_keys
     end
   end
 

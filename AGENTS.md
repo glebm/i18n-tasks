@@ -16,6 +16,10 @@ agents alike, such as how to write a CHANGES.md entry; this file adds what an ag
   check that the spec fails.
 - A spec group that needs an app on disk declares its files with `in_test_app(...)` (or `in_test_app { ... }` when
   they depend on `let`s), from [spec/support/test_codebase.rb](spec/support/test_codebase.rb).
+- Specs test through the public API. A spec that guards memory or identity (the stored locale trees stay unchanged,
+  nodes keep no derived state, files are read and the source scanned once) goes in [spec/invariants/](spec/invariants),
+  and reads the trees' internals only through [spec/support/stored_trees.rb](spec/support/stored_trees.rb). When a
+  refactor changes what these specs read, update that helper rather than the specs.
 - Any change to command output, including a removed or reworded warning, goes to the maintainer before it is
   pushed, and gets a CHANGES.md entry.
 - Every user-visible change adds an entry under `## Unreleased` in [CHANGES.md](CHANGES.md), following

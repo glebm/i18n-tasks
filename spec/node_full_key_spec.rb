@@ -28,12 +28,6 @@ RSpec.describe "Data::Tree::Node#full_key" do
     expect(root.full_key).not_to equal root.full_key
   end
 
-  it "keeps nothing on the node or its ancestors" do
-    save.full_key
-    save.full_key(root: false)
-    save.walk_to_root { |node| expect(node).to keep_nothing_derived }
-  end
-
   it "follows the node when an ancestor moves" do
     expect(save.full_key).to eq "en.common.save"
     common = forest.get("en.common")
