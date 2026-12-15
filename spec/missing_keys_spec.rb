@@ -100,6 +100,15 @@ RSpec.describe "MissingKeys" do
       expect(missing.leaves.to_a).to be_empty
     end
 
+    it "finds a scanned key ending in a blank segment under the key without it, as I18n does" do
+      i18n = I18n::Tasks::BaseTask.new
+      occ = make_occurrence(path: "app/views/events/show.html.erb", line: "t('events.success..')", line_num: 1)
+      key_occ = ::I18n::Tasks::Scanners::Results::KeyOccurrences.new(key: "events.success..", occurrences: [occ])
+      allow(i18n).to receive_messages(scanner: double(keys: [key_occ])) # rubocop:disable RSpec/VerifiedDoubles
+
+      expect(i18n.missing_used_locale_forest(%w[en])).to be_empty
+    end
+
     it "reports a usage missing if no candidate key exists in locale" do
       i18n = I18n::Tasks::BaseTask.new
       occ = make_occurrence(path: "app/controllers/events_controller.rb", line: "t('.failure')", line_num: 10, raw_key: ".failure")

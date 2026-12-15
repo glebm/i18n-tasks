@@ -187,6 +187,7 @@ module I18n::Tasks
       external_nodes = data.external(locale)[locale.to_s]&.children
       used.select_key_paths do |path, node|
         occurrences = node.data[:occurrences] || []
+        scanned_path = nil
 
         # An occurrence may carry candidate keys (for relative lookups). If any candidate key exists in the locale,
         # the usage is considered present. An occurrence is missing iff all its candidates are missing.
@@ -196,8 +197,10 @@ module I18n::Tasks
               used_key_missing?(locale, KeyPath.parse(candidate), candidate, locale_nodes, external_nodes)
             end
           else
-            # fallback to the scanned key
-            used_key_missing?(locale, path, nil, locale_nodes, external_nodes)
+            # fallback to the scanned key, split on its dots again as I18n does: a used key's path may end in a blank
+            # segment (`t(".title..")`), which I18n drops
+            scanned_path ||= KeyPath.parse(path.to_s)
+            used_key_missing?(locale, scanned_path, path.to_s, locale_nodes, external_nodes)
           end
         end
       end.tap { |tree| tree.leaves { |node| node.data[:type] = :missing_used } }
@@ -277,17 +280,18 @@ module I18n::Tasks
       Data::Tree::Siblings.new(nodes: [node])
     end
 
+    # No longer used by i18n-tasks: {#missing_used_keys} uses {#used_key_missing?}.
     def locale_key_missing?(locale, key)
       !key_value?(key, locale) && !external_key?(key, locale) && !ignore_key?(key, :missing, locale)
     end
 
-    # Like {#locale_key_missing?}, looking the key up by path in the locale's stored tree and its external tree, as
-    # `key_value?` and `external_key?` do by splitting the key on its dots.
-    # @param path [KeyPath] the key
-    # @param key [String, nil] the key as written, for the ignore patterns; `path.to_s` if nil
+    # Like {#locale_key_missing?}, looking the key up by path in the locale's stored tree and its external tree,
+    # without reading the locale's forest again or building the hash of a subtree.
+    # @param path [KeyPath] the key, as {KeyPath.parse} splits it: the same segments as `key_value?` looks up
+    # @param key [String] the key as written, for the ignore patterns
     def used_key_missing?(locale, path, key, locale_nodes, external_nodes)
       !stored_value?(locale_nodes.dig(*path)) && !external_nodes&.dig(*path) &&
-        !ignore_key?(key || path.to_s, :missing, locale)
+        !ignore_key?(key, :missing, locale)
     end
 
     # No longer used by i18n-tasks: reports group keys with {Reports::Base#missing_rows} instead.
