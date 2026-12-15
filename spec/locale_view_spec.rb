@@ -34,6 +34,30 @@ RSpec.describe "LocaleView" do
       expect(snapshot).to eq before
     end
 
+    it "copies every locale's tree once into a LocaleForest, and changes nothing stored" do
+      before = snapshot
+      expected = I18n::Tasks::Data::LocaleForest.from_siblings(task.data_view.to_siblings).to_hash
+      forest = task.data_view.to_locale_forest
+      expect(forest.to_hash).to eq expected
+      forest.each_locale do |_locale, tree|
+        tree.nodes do |node|
+          node.data[:changed] = true
+          node.value = "changed" if node.leaf?
+        end
+      end
+      expect(snapshot).to eq before
+      expect(task.locale_forest_copy.to_hash).to eq expected
+    end
+
+    it "copies the locale's own tree for locale_tree" do
+      task.locales.each do |locale|
+        tree = task.locale_tree(locale)
+        expect(tree.to_hash).to eq task.locale_tree_view(locale).to_hash
+        expect(tree.parent).to be_nil
+        expect(tree.nodes.to_a.map(&:object_id) & stored_nodes.map(&:object_id)).to be_empty
+      end
+    end
+
     it "prints keys and key-value tables without keeping keys or data on the stored nodes" do
       before = snapshot
       forest = task.data_view.to_siblings

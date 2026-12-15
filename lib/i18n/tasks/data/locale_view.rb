@@ -44,7 +44,20 @@ module I18n::Tasks
                 roots[root.key] = merged.key_to_node[root.key]
               end
             end
-          end.values
+          end.values.tap { @merged_roots = merged.to_a.to_set.compare_by_identity }
+        end
+      end
+
+      # A copy of each locale's tree, as `LocaleForest.from_siblings(to_siblings)` would make, but copying each stored
+      # node once: the merged copy of a locale held by several files is taken as it is. Do not use the view afterwards.
+      # @return [LocaleForest]
+      def to_locale_forest
+        roots.each_with_object(LocaleForest.new) do |root, forest|
+          forest[root.key] = if @merged_roots.include?(root)
+            root.children ? root.children.adopt!(nil) : Tree::Siblings.new
+          else
+            LocaleForest.detach(root.children)
+          end
         end
       end
 
