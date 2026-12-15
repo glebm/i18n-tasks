@@ -22,14 +22,15 @@ module I18n::Tasks
           # The same dotted keys as before go to the backends (`html_key?` and batching use them), but the translations
           # come back to the leaves themselves. `translate_pairs` passes the key String of each pair through, so it
           # finds its leaf even when two keys have the same dotted form (`"a.b"` and `a: {b: }`). A key that comes
-          # back as another String is matched by value.
+          # back as another String is matched by value, unless two leaves have that dotted form: then neither is
+          # translated, rather than one getting the other's translation.
           leaves = {}.compare_by_identity
           leaves_by_key = {}
           pairs = []
           root.key_paths do |path, node|
             key = path.to_s
             leaves[key] = node
-            leaves_by_key[key] ||= node
+            leaves_by_key[key] = leaves_by_key.key?(key) ? nil : node
             pairs << [key, node.value]
           end
 
@@ -68,7 +69,8 @@ module I18n::Tasks
       end
 
       # @param [Array<[String, Object]>] list of key-value pairs
-      # @return [Array<[String, Object]>] translated list
+      # @return [Array<[String, Object]>] translated list. Each pair keeps the key String it was given, as is:
+      #   {#translate_forest} finds the leaf of a translation by it.
       def translate_pairs(list, opts)
         return [] if list.empty?
 

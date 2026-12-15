@@ -132,13 +132,15 @@ RSpec.describe "Base Translator" do
       expect(result.leaves.map { |leaf| leaf.data[:type] }.uniq).to eq([:missing_diff])
     end
 
-    it "matches a key that comes back as another String by value" do
+    it "matches a key that comes back as another String by value, leaving out keys with the same dotted form" do
       translator = translator_class.new(task)
-      allow(translator).to receive(:translate_pairs) { |list, **| list.map { |key, value| [key.dup, "#{value}-es"] } }
+      allow(translator).to receive(:translate_pairs) { |list, **| list.map { |key, value| [key.dup, value.is_a?(Symbol) ? value : "#{value}-es"] } }
 
       result = silence_stderr { translator.translate_forest(forest, "en") }
 
-      expect(result.get("es.nested").children.to_hash).to eq("" => "Blank-es")
+      expect(result.to_hash).to eq(
+        "es" => {"nested" => {"" => "Blank-es"}, "ref" => :"a.b", "page" => {"title_html" => "<b>Title</b>-es"}}
+      )
     end
 
     it "gives the backend the dotted keys with the locale, and does not change the forest" do
