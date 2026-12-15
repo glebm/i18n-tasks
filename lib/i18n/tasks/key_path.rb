@@ -34,6 +34,16 @@ module I18n
           trusted(SplitKey.split_key(key.to_s).map! { |segment| -segment })
         end
 
+        # Like {.parse}, but keeps a blank last segment: the inverse of the `keys` output format
+        # (`Traversal#key_names`), where `en.nested.` is the blank key under `en.nested` and `en.` the blank key
+        # under `en`. {.parse} drops the trailing dot, which turns such a key into its parent.
+        # @param key [String] a dotted key
+        # @return [KeyPath]
+        def parse_key_name(key)
+          path = parse(key)
+          key.end_with?(".") ? path.child("") : path
+        end
+
         # @param segments [Array<String, Symbol, nil>] used verbatim: a segment may be blank or contain dots.
         def [](*segments)
           new(segments)

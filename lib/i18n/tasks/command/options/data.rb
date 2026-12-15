@@ -66,7 +66,10 @@ module I18n::Tasks
           fail CommandError, I18n.t("i18n_tasks.cmd.errors.pass_forest") unless src
 
           if format == "keys"
-            ::I18n::Tasks::Data::Tree::Siblings.from_key_names parse_keys(src)
+            # a key that ends in a dot is the blank key under its parent (`en.nested.`), as `-f keys` prints it
+            ::I18n::Tasks::Data::Tree::Siblings.from_key_paths(
+              parse_keys(src).map { |key| ::I18n::Tasks::KeyPath.parse_key_name(key) }
+            )
           else
             ::I18n::Tasks::Data::Tree::Siblings.from_nested_hash i18n.data.adapter_parse(src, format)
           end
