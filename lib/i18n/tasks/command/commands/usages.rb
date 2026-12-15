@@ -67,7 +67,7 @@ module I18n::Tasks
           return if ENV["CONFIRM"] || opt[:confirm]
 
           locales = unused_keys.each_locale.reject { |_locale, tree| tree.empty? }.map(&:first)
-          locales = Rainbow(locales.sort.uniq * ", ").bright
+          locales = Rainbow(locales.sort * ", ").bright
           msg = [
             Rainbow(t("i18n_tasks.remove_unused.confirm", count: unused_keys.key_count, locales: locales)).red,
             Rainbow(t("i18n_tasks.common.continue_q")).yellow,
