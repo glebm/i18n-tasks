@@ -1,0 +1,77 @@
+$ i18n-tasks add-missing -v TODO %{value}
+--- exit 0
+--- stdout
++--------+--------------------+------------------+
+| Locale | Key                | Value            |
++--------+--------------------+------------------+
+|   de   | a                  | TODO A with %{x} |
+|   de   | ignored.key        | TODO Ignored     |
+|   de   | link               | ⮕ target         |
+|   de   | missing.in_all     | TODO TODO        |
+|   de   | unused.nested.deep | TODO Deep        |
+|   de   | users.flash.done   | TODO TODO        |
+|   de   | users.index.empty  | TODO No users    |
+|   en   | missing.in_all     | TODO             |
+|   en   | only_de            | TODO Nur Deutsch |
+|   en   | users.flash.done   | TODO             |
++--------+--------------------+------------------+
+
+--- stderr
+#StandWithUkraine
+Added 10 keys
+
+--- config/locales/de.yml
+---
+de:
+  a: TODO A with %{x}
+  greeting: Hallo %{nom}
+  ignored:
+    key: TODO Ignored
+  items:
+    one: "%{count} Element"
+    other: "%{count} Elemente"
+  link: :target
+  missing:
+    in_all: 'TODO TODO '
+  only_de: Nur Deutsch
+  reserved: Nutzt %{scope}
+  same: Same
+  target: Ziel
+  unused:
+    first: Unbenutzt
+    nested:
+      deep: TODO Deep
+  users:
+    flash:
+      done: 'TODO TODO '
+    index:
+      empty: TODO No users
+      title: Benutzer
+
+--- config/locales/en.yml
+---
+en:
+  a: A with %{x}
+  greeting: Hello %{name}
+  ignored:
+    key: Ignored
+  items:
+    one: "%{count} item"
+    other: "%{count} items"
+  link: :target
+  missing:
+    in_all: 'TODO '
+  only_de: TODO Nur Deutsch
+  reserved: Uses %{scope}
+  same: Same
+  target: Target
+  unused:
+    first: Unused first
+    nested:
+      deep: Deep
+  users:
+    flash:
+      done: 'TODO '
+    index:
+      empty: No users
+      title: Users

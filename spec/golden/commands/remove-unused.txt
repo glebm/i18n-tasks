@@ -1,0 +1,57 @@
+$ i18n-tasks remove-unused -y
+--- exit 0
+--- stdout
++--------+--------------------+--------------+
+| Locale | Key                | Value        |
++--------+--------------------+--------------+
+|   de   | only_de            | Nur Deutsch  |
+|   de   | unused.first       | Unbenutzt    |
+|   en   | unused.first       | Unused first |
+|   en   | unused.nested.deep | Deep         |
++--------+--------------------+--------------+
++--------+--------------------+--------------+
+| Locale | Key                | Value        |
++--------+--------------------+--------------+
+|   de   | only_de            | Nur Deutsch  |
+|   de   | unused.first       | Unbenutzt    |
+|   en   | unused.first       | Unused first |
+|   en   | unused.nested.deep | Deep         |
++--------+--------------------+--------------+
+
+--- stderr
+#StandWithUkraine
+Unused keys (4) | i18n-tasks v<version>
+Removed 4 keys
+
+--- config/locales/de.yml
+---
+de:
+  greeting: Hallo %{nom}
+  items:
+    one: "%{count} Element"
+    other: "%{count} Elemente"
+  reserved: Nutzt %{scope}
+  same: Same
+  target: Ziel
+  users:
+    index:
+      title: Benutzer
+
+--- config/locales/en.yml
+---
+en:
+  a: A with %{x}
+  greeting: Hello %{name}
+  ignored:
+    key: Ignored
+  items:
+    one: "%{count} item"
+    other: "%{count} items"
+  link: :target
+  reserved: Uses %{scope}
+  same: Same
+  target: Target
+  users:
+    index:
+      empty: No users
+      title: Users

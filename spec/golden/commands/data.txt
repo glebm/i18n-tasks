@@ -1,0 +1,32 @@
+$ i18n-tasks data
+--- exit 0
+--- stdout
++--------+--------------------+-------------------+
+| Locale | Key                | Value             |
++--------+--------------------+-------------------+
+|   de   | greeting           | Hallo %{nom}      |
+|   de   | items.one          | %{count} Element  |
+|   de   | items.other        | %{count} Elemente |
+|   de   | only_de            | Nur Deutsch       |
+|   de   | reserved           | Nutzt %{scope}    |
+|   de   | same               | Same              |
+|   de   | target             | Ziel              |
+|   de   | unused.first       | Unbenutzt         |
+|   de   | users.index.title  | Benutzer          |
+|   en   | a                  | A with %{x}       |
+|   en   | greeting           | Hello %{name}     |
+|   en   | ignored.key        | Ignored           |
+|   en   | items.one          | %{count} item     |
+|   en   | items.other        | %{count} items    |
+|   en   | link               | ⮕ target          |
+|   en   | reserved           | Uses %{scope}     |
+|   en   | same               | Same              |
+|   en   | target             | Target            |
+|   en   | unused.first       | Unused first      |
+|   en   | unused.nested.deep | Deep              |
+|   en   | users.index.empty  | No users          |
+|   en   | users.index.title  | Users             |
++--------+--------------------+-------------------+
+
+--- stderr
+#StandWithUkraine

@@ -1,0 +1,26 @@
+$ i18n-tasks check-prism --prism_mode rails
+--- exit 0
+--- stdout
+
+--- stderr
+#StandWithUkraine
+Wrote check_prism report: <app>/tmp/i18n_tasks_check_prism.md
+
+--- tmp/i18n_tasks_check_prism.md
+# i18n-tasks check_prism report
+Generated at: <time>
+Prism mode: rails
+Gem version: <version>
+
+Summary
+- total keys (default parser): 10
+- total keys (prism): 10
+- total keys including candidates (default parser): 10
+- total keys including candidates (prism): 10
+- keys in both: 10
+- keys only in default parser: 0
+- keys only in prism: 0
+
+
+## Notes
+- This report compares keys discovered by the project default parser and by Prism (rails mode).

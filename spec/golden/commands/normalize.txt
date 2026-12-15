@@ -1,0 +1,46 @@
+$ i18n-tasks normalize
+--- exit 0
+--- stdout
+
+--- stderr
+#StandWithUkraine
+
+--- config/locales/de.yml
+---
+de:
+  greeting: Hallo %{nom}
+  items:
+    one: "%{count} Element"
+    other: "%{count} Elemente"
+  only_de: Nur Deutsch
+  reserved: Nutzt %{scope}
+  same: Same
+  target: Ziel
+  unused:
+    first: Unbenutzt
+  users:
+    index:
+      title: Benutzer
+
+--- config/locales/en.yml
+---
+en:
+  a: A with %{x}
+  greeting: Hello %{name}
+  ignored:
+    key: Ignored
+  items:
+    one: "%{count} item"
+    other: "%{count} items"
+  link: :target
+  reserved: Uses %{scope}
+  same: Same
+  target: Target
+  unused:
+    first: Unused first
+    nested:
+      deep: Deep
+  users:
+    index:
+      empty: No users
+      title: Users

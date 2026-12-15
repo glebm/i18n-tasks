@@ -1,0 +1,20 @@
+en:
+  a: A with %{x}
+  greeting: Hello %{name}
+  items:
+    one: "%{count} item"
+    other: "%{count} items"
+  link: :target
+  target: Target
+  same: Same
+  ignored:
+    key: Ignored
+  unused:
+    first: Unused first
+    nested:
+      deep: Deep
+  users:
+    index:
+      title: Users
+      empty: No users
+  reserved: Uses %{scope}

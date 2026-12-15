@@ -1,0 +1,46 @@
+$ i18n-tasks health
+--- exit 1
+--- stdout
++--------+--------------------+---------------------------------------+
+| Locale | Key                | Value in other locales or source      |
++--------+--------------------+---------------------------------------+
+|   de   | a                  | en A with %{x}                        |
+|   de   | ignored.key        | en Ignored                            |
+|   de   | link               | en ⮕ target                           |
+|   de   | unused.nested.deep | en Deep                               |
+|   de   | users.index.empty  | en No users                           |
+|  all   | missing.in_all     | app/views/users/index.html.erb:4      |
+|  all   | users.flash.done   | app/controllers/users_controller.rb:3 |
+|   en   | only_de            | de Nur Deutsch                        |
++--------+--------------------+---------------------------------------+
++--------+--------------------+--------------+
+| Locale | Key                | Value        |
++--------+--------------------+--------------+
+|   de   | only_de            | Nur Deutsch  |
+|   de   | unused.first       | Unbenutzt    |
+|   en   | unused.first       | Unused first |
+|   en   | unused.nested.deep | Deep         |
++--------+--------------------+--------------+
++--------+----------+--------------+
+| Locale | Key      | Value        |
++--------+----------+--------------+
+|   de   | greeting | Hallo %{nom} |
++--------+----------+--------------+
++--------+----------+-----------------------------+
+| Locale | Key      | Reserved interpolation keys |
++--------+----------+-----------------------------+
+|   de   | reserved | scope                       |
+|   en   | reserved | scope                       |
++--------+----------+-----------------------------+
+config/locales/en.yml
+config/locales/de.yml
+
+--- stderr
+#StandWithUkraine
+Forest (en, de) has 22 keys across 2 locales. On average, values are 9 characters long, keys have 1.7 segments, a locale has 11 keys.
+Missing translations (8) | i18n-tasks v<version>
+Unused keys (4) | i18n-tasks v<version>
+Inconsistent interpolations (1) | i18n-tasks v<version>
+Reserved interpolations (2) | i18n-tasks v<version>
+The following data requires normalization:
+Run `i18n-tasks normalize` to fix

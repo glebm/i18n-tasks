@@ -1,0 +1,13 @@
+$ i18n-tasks tree-filter -p b.* <8 lines>
+--- exit 0
+--- stdout
+---
+de:
+  b:
+    c: DE C
+en:
+  b:
+    c: C
+
+--- stderr
+#StandWithUkraine

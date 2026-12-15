@@ -1,0 +1,16 @@
+$ i18n-tasks missing -l de -t diff
+--- exit 1
+--- stdout
++--------+--------------------+----------------------------------+
+| Locale | Key                | Value in other locales or source |
++--------+--------------------+----------------------------------+
+|   de   | a                  | en A with %{x}                   |
+|   de   | ignored.key        | en Ignored                       |
+|   de   | link               | en ⮕ target                      |
+|   de   | unused.nested.deep | en Deep                          |
+|   de   | users.index.empty  | en No users                      |
++--------+--------------------+----------------------------------+
+
+--- stderr
+#StandWithUkraine
+Missing translations (5) | i18n-tasks v<version>
