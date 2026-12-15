@@ -25,20 +25,19 @@ module I18n::Tasks
           # back as another String is matched by value, unless two leaves have that dotted form: then neither is
           # translated, rather than one getting the other's translation.
           leaves = {}.compare_by_identity
-          leaves_by_key = {}
           pairs = []
           root.key_paths do |path, node|
             key = path.to_s
             leaves[key] = node
-            leaves_by_key[key] = leaves_by_key.key?(key) ? nil : node
             pairs << [key, node.value]
           end
 
           @progress_bar = ProgressBar.create(total: pairs.flatten.size, format: "%a <%B> %e %c/%C (%p%%)")
 
           translated = translate_pairs(pairs, to: root.key, from: from)
+          leaves_by_key = nil # only built if a backend returns a key as another String
           values = translated.each_with_object({}.compare_by_identity) do |(key, value), by_node|
-            node = leaves[key] || leaves_by_key[key]
+            node = leaves[key] || (leaves_by_key ||= leaves_by_dotted_key(leaves))[key]
             by_node[node] = value if node
           end
 
@@ -47,6 +46,12 @@ module I18n::Tasks
       end
 
       protected
+
+      # @param leaves [Hash{String => Data::Tree::Node}] compared by identity
+      # @return [Hash{String => Data::Tree::Node, nil}] by value, `nil` for a key that two leaves have
+      def leaves_by_dotted_key(leaves)
+        leaves.each_with_object({}) { |(key, node), by_key| by_key[key] = by_key.key?(key) ? nil : node }
+      end
 
       # @param nodes [Enumerable<Data::Tree::Node>]
       # @param values [Hash{Data::Tree::Node => Object}] by leaf, compared by identity
