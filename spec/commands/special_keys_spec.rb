@@ -258,11 +258,11 @@ RSpec.describe "Commands with blank and dotted key segments" do
 
     def expect_no_key_on_stored_nodes
       %w[en de].each do |locale|
-        task.data[locale].nodes { |node| expect(node.instance_variable_get(:@full_key)).to be_nil, node.key }
+        task.data[locale].nodes { |node| expect(node).to keep_nothing_derived }
       end
     end
 
-    # A key memoized on every stored node costs too much memory on large apps
+    # A value kept on every stored node costs too much memory on large apps
     it "eq-base and check-consistent-interpolations keep no key on the stored nodes" do
       expect(keys(task.eq_base_locale_forest)).to eq ["de.a.same"]
       expect(keys(task.inconsistent_interpolations_locale_forest)).to eq ["de.a.var"]

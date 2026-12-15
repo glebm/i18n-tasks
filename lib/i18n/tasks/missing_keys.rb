@@ -38,7 +38,8 @@ module I18n::Tasks
     end
 
     # @return [Siblings] a forest whose roots are the locales.
-    #   Adapter for {#eq_base_locale_forest}, which new code should use.
+    #   Adapter for {#eq_base_locale_forest}, which new code should use. Kept, not deprecated, like {#unused_keys}: it
+    #   is part of the API that apps' specs call.
     def eq_base_keys(opts = {})
       eq_base_locale_forest(locales: opts[:locales]).to_siblings
     end
@@ -206,11 +207,6 @@ module I18n::Tasks
       end.tap { |tree| tree.leaves { |node| node.data[:type] = :missing_used } }
     end
 
-    # @return [Siblings] the keys used in the source (strict), as a key tree.
-    def used_key_tree
-      Data::LocaleForest.detach(used_tree(strict: true).get("used")&.children)
-    end
-
     # @deprecated Use `Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to)))
     #   .to_siblings`. {#equal_values_keys} alone is the key tree without the locale root: its keys need `root: true`.
     # @return [Siblings] a forest with a `locale` root. Adapter for {#equal_values_keys}.
@@ -232,7 +228,7 @@ module I18n::Tasks
     # Walks the base tree and the locale's tree side by side, child by child, so that a key with a blank segment
     # (`nested.`) or a dot in a segment (`"a.b"`) is compared with itself, not with its parent or a nested key.
     # Adds the nodes of `nodes` whose value is the same as in the base and their ancestors to `matches`.
-    # @param path [KeyPath] the path of the parent of `nodes`: `full_key` would keep a key on each stored node.
+    # @param path [KeyPath] the path of the parent of `nodes`, built while walking down.
     def collect_equal_values(locale, base_nodes, nodes, path, matches)
       nodes.each do |node|
         base_node = base_nodes.key_to_node[node.key]
@@ -251,7 +247,7 @@ module I18n::Tasks
     end
 
     # Like {#plural_nodes}, for a tree from {#locale_tree_view}: yields each group of plural forms with its path,
-    # built while walking down instead of with `Node#full_key`, which would keep a key on the stored node.
+    # built while walking down.
     # @yieldparam path [KeyPath] the path of the group, without the locale
     # @yieldparam node [Data::Tree::Node] the stored node of the group
     def each_stored_plural_group(nodes, prefix = KeyPath::EMPTY, &)

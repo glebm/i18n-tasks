@@ -8,8 +8,8 @@ module I18n::Tasks
     # A read-only view of the stored locale trees, as {Data#data} holds them: their locale root nodes, not copies.
     #
     # Unlike {LocaleForest}, whose key trees have no parent, the nodes here keep their locale root as an ancestor.
-    # Their `full_key` includes the locale, and calling it memoizes a key on every stored node, so this class builds
-    # the key paths while walking down instead. Methods that return a {LocaleForest} copy only the nodes they select.
+    # Their `full_key` includes the locale, so this class builds the key paths while walking down instead. Methods that
+    # return a {LocaleForest} copy only the nodes they select.
     #
     # The nodes it yields or returns may be the stored nodes: callers must not modify them.
     class LocaleView

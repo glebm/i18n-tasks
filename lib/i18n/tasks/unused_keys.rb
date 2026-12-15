@@ -6,7 +6,8 @@ module I18n
   module Tasks
     module UnusedKeys
       # @return [Data::Tree::Siblings] a forest whose roots are the locales.
-      #   Adapter for {#unused_locale_forest}, which new code should use.
+      #   Adapter for {#unused_locale_forest}, which new code should use. Kept, not deprecated: the generated
+      #   `spec/i18n_spec.rb` (templates/rspec/i18n_spec.rb) calls it.
       def unused_keys(locales: nil, strict: nil)
         unused_locale_forest(locales: locales, strict: strict).to_siblings
       end
@@ -32,7 +33,7 @@ module I18n
       def unused_tree(locale: base_locale, strict: nil, used_key_names: nil)
         strict = strict?(strict)
         forest = if used_key_names.nil?
-          unused_locale_forest_for(locale, strict: strict, used: used_tree(strict: true))
+          unused_locale_forest_for(locale, strict: strict, used_keys: used_key_tree(strict: true))
         else
           used_paths = UsedPaths.new
           used_key_names.each { |key| used_paths << KeyPath.parse(key) }
@@ -44,25 +45,24 @@ module I18n
       private
 
       def unused_forest(locales, strict:)
-        used = used_tree(strict: true)
+        used_keys = used_key_tree(strict: true)
         locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
-          forest.merge! unused_locale_forest_for(locale, strict: strict, used: used)
+          forest.merge! unused_locale_forest_for(locale, strict: strict, used_keys: used_keys)
         end
       end
 
       # @return [Data::LocaleForest] the unused keys of each root in the locale's data: the locale itself, and any
       #   locale that is not configured. Reads the stored trees without copying them: only the selected keys are.
-      # @param used [Data::Tree::Siblings, nil] the forest from {#used_tree}, with the `used` root.
-      # @param used_paths [UsedPaths, nil] the used keys, given instead of `used`.
-      def unused_locale_forest_for(locale, strict:, used: nil, used_paths: nil)
+      # @param used_keys [Data::Tree::Siblings, nil] the key tree from {#used_key_tree}.
+      # @param used_paths [UsedPaths, nil] the used keys, given instead of `used_keys`.
+      def unused_locale_forest_for(locale, strict:, used_keys: nil, used_paths: nil)
         locale_str = locale.to_s
         configured_locales = locales.map(&:to_s)
         roots = data[locale].reject { |root| root.key != locale_str && configured_locales.include?(root.key) }
-        used_keys = used&.key_to_node&.[]("used")&.children
 
         roots.each_with_object(Data::LocaleForest.new) do |root, forest|
           extra_used_paths = used_paths || resolve_candidate_key_paths(
-            used,
+            used_keys,
             root.key,
             root: (root.key == locale_str) ? nil : root
           )
@@ -97,9 +97,10 @@ module I18n
 
       # @return [UsedPaths, nil] the candidate keys of the source that resolve in the locale, and the keys they
       #   reference. nil if there are none.
-      def resolve_candidate_key_paths(used, locale, root: nil)
+      # @param used_keys [Data::Tree::Siblings] the key tree from {#used_key_tree}
+      def resolve_candidate_key_paths(used_keys, locale, root: nil)
         extra = nil
-        used.nodes do |node|
+        used_keys.nodes do |node|
           next unless node.data?
 
           (node.data[:occurrences] || []).each do |occ|

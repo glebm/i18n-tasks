@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- `missing`, `unused`, `find` and `health` no longer warn that a key `'used.…' was a leaf, now has children` when a reference in the locale data resolves to keys under a key used in the source, e.g. `t("group")` and `t("link.a")` with `link: :group`. The warning named an internal `used` root and did not say what to change. Such a key used as a whole (`t("group")`) still does not count as covering the keys under it: `unused` may report them, as it did before. [#856](https://github.com/glebm/i18n-tasks/pull/856)
 - `mv`, `cp` and `rm` copy a locale whose keys are in several files once instead of twice, and use less memory on large data, e.g. a 365 MB peak instead of 425 MB for `mv` on Decidim. [#858](https://github.com/glebm/i18n-tasks/pull/858)
 - `levels` and `breadth_first` on a single tree node, e.g. `node("common").levels` in `i18n-tasks irb`, no longer crash with a `TypeError`. [#858](https://github.com/glebm/i18n-tasks/pull/858)
 - `translate-missing` and `tree-translate` keep a key with a dot in a segment (`"a.b"`) or a blank segment (`nested.`) as it is. They used to write `"a.b"` as the nested key `a: {b: }`, overwriting an existing translation of `a: {b: }`, and the translation of `nested.` as a value of `nested` itself, or leave it out. If your base locale has such keys, check the translations `translate-missing` wrote before. [#855](https://github.com/glebm/i18n-tasks/pull/855)
@@ -68,6 +69,7 @@
 
 ### Performance
 
+- `add-missing` uses less memory on large data, e.g. a 360 MB peak instead of 430 MB on Mastodon: tree nodes no longer keep their full key once it has been built. [#860](https://github.com/glebm/i18n-tasks/pull/860)
 - `rm` and `mv` are faster on large trees, e.g. `rm 'decidim.admin.*'` on Decidim takes 9.7 s instead of 15.8 s. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 
 ## v1.2.1
