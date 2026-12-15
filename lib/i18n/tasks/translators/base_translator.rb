@@ -20,12 +20,16 @@ module I18n::Tasks
       def translate_forest(forest, from)
         forest.inject @i18n_tasks.empty_forest do |result, root|
           # The same dotted keys as before go to the backends (`html_key?` and batching use them), but the translations
-          # come back to the leaves themselves: the String of each pair is passed through as is.
+          # come back to the leaves themselves. `translate_pairs` passes the key String of each pair through, so it
+          # finds its leaf even when two keys have the same dotted form (`"a.b"` and `a: {b: }`). A key that comes
+          # back as another String is matched by value.
           leaves = {}.compare_by_identity
+          leaves_by_key = {}
           pairs = []
           root.key_paths do |path, node|
             key = path.to_s
             leaves[key] = node
+            leaves_by_key[key] ||= node
             pairs << [key, node.value]
           end
 
@@ -33,7 +37,7 @@ module I18n::Tasks
 
           translated = translate_pairs(pairs, to: root.key, from: from)
           values = translated.each_with_object({}.compare_by_identity) do |(key, value), by_node|
-            node = leaves[key]
+            node = leaves[key] || leaves_by_key[key]
             by_node[node] = value if node
           end
 

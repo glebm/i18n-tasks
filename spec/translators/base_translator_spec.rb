@@ -132,6 +132,15 @@ RSpec.describe "Base Translator" do
       expect(result.leaves.map { |leaf| leaf.data[:type] }.uniq).to eq([:missing_diff])
     end
 
+    it "matches a key that comes back as another String by value" do
+      translator = translator_class.new(task)
+      allow(translator).to receive(:translate_pairs) { |list, **| list.map { |key, value| [key.dup, "#{value}-es"] } }
+
+      result = silence_stderr { translator.translate_forest(forest, "en") }
+
+      expect(result.get("es.nested").children.to_hash).to eq("" => "Blank-es")
+    end
+
     it "gives the backend the dotted keys with the locale, and does not change the forest" do
       translator = translator_class.new(task)
       batches = []
