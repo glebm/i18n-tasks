@@ -43,20 +43,17 @@ module I18n::Tasks
           args: %i[locales out_format strict keep_order confirm pattern]
 
         def remove_unused(opt = {}) # rubocop:disable Metrics/AbcSize
-          # Copies of the unused keys, put under locale roots in place
-          unused_keys = i18n.unused_locale_forest(**opt.slice(:locales, :strict)).to_siblings!
-
-          if opt[:pattern]
-            pattern_re = i18n.compile_key_pattern(opt[:pattern])
-            unused_keys = unused_keys.select_keys { |full_key, _node| full_key =~ pattern_re }
-          end
+          unused_keys = i18n.unused_locale_forest(**opt.slice(:locales, :strict))
+          select_key_pattern!(unused_keys, opt[:pattern])
 
           if unused_keys.present?
             terminal_report.unused_keys(unused_keys)
             confirm_remove_unused!(unused_keys, opt)
             i18n.data.config = i18n.data.config.merge(sort: false) if opt[:"keep-order"]
-            removed = i18n.data.remove_by_key!(unused_keys)
-            log_stderr t("i18n_tasks.remove_unused.removed", count: unused_keys.leaves.count)
+            count = unused_keys.key_count
+            # Copies of the unused keys, put under locale roots in place, as custom data adapters expect them
+            removed = i18n.data.remove_by_key!(unused_keys.to_siblings!)
+            log_stderr t("i18n_tasks.remove_unused.removed", count: count)
             print_forest removed, opt
           else
             log_stderr Rainbow(t("i18n_tasks.remove_unused.noop")).green.bright
@@ -65,12 +62,14 @@ module I18n::Tasks
 
         private
 
+        # @param unused_keys [I18n::Tasks::Data::LocaleForest]
         def confirm_remove_unused!(unused_keys, opt)
           return if ENV["CONFIRM"] || opt[:confirm]
 
-          locales = Rainbow(unused_keys.flat_map { |root| root.key.split("+") }.sort.uniq * ", ").bright
+          locales = unused_keys.each_locale.reject { |_locale, tree| tree.empty? }.map(&:first)
+          locales = Rainbow(locales.sort.uniq * ", ").bright
           msg = [
-            Rainbow(t("i18n_tasks.remove_unused.confirm", count: unused_keys.leaves.count, locales: locales)).red,
+            Rainbow(t("i18n_tasks.remove_unused.confirm", count: unused_keys.key_count, locales: locales)).red,
             Rainbow(t("i18n_tasks.common.continue_q")).yellow,
             Rainbow("(yes/no)").yellow
           ].join(" ")
