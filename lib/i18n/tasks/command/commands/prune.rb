@@ -14,7 +14,10 @@ module I18n::Tasks
           prune_locales = i18n.locales - [base_locale]
           diff_forest = i18n.prunable_locale_forest(base_locale: i18n.base_locale, locales: prune_locales)
 
-          print_info t("i18n_tasks.prune.title", locales: prune_locales.join(", "), base_locale: base_locale)
+          # With only the base locale there is nothing to compare, so there is no locale to name
+          if prune_locales.any?
+            print_info t("i18n_tasks.prune.title", locales: prune_locales.join(", "), base_locale: base_locale)
+          end
 
           if diff_forest.empty?
             print_success(t("i18n_tasks.prune.count", count: 0))
