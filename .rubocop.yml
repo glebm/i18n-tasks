@@ -18,4 +18,9 @@ AllCops:
 # spec/ mirrors lib/i18n/tasks/ without the i18n/tasks prefix, e.g. spec/data/tree/traversal_spec.rb for
 # lib/i18n/tasks/data/tree/traversal.rb.
 RSpec/SpecFilePathFormat:
-  Enabled: false
+  CustomTransform:
+    I18n: ""
+    Tasks: ""
+  Exclude:
+    - "spec/i18n_spec.rb"
+    - "templates/rspec/i18n_spec.rb"

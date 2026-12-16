@@ -9,15 +9,15 @@ RSpec.describe I18n::Tasks::Data::Tree::Traversal do
     I18n::Tasks::Data::Tree::Siblings.from_nested_hash("en" => {"a" => {"b" => "B", "c" => "C"}, "d" => "D"})
   end
 
-  before do
-    TestCodebase.setup fixtures_contents
-  end
-
-  after do
-    TestCodebase.teardown
-  end
-
   describe "#grep_keys" do
+    before do
+      TestCodebase.setup fixtures_contents
+    end
+
+    after do
+      TestCodebase.teardown
+    end
+
     it "returns Siblings" do
       expect(i18n_task.data["en"].grep_keys(/key/)).to be_a(I18n::Tasks::Data::Tree::Siblings)
     end
