@@ -13,8 +13,13 @@ RSpec.describe "Task queries with blank and dotted key segments" do
     {"base_locale" => "en", "locales" => locales, "search" => {"paths" => search_paths}}.to_yaml
   end
 
-  # @return [Array] [locale, segments, value] for each key of the forest
+  # @return [Array] [locale, segments, value] for each key of the forest. Also expects no mapping without keys under
+  #   it, which the keys leave out but a report prints (`a: {}`).
   def keys_of(forest)
+    forest.each_locale do |locale, tree|
+      expect(tree.nodes.reject { |node| node.leaf? || node.children? }.map(&:full_key)).to be_empty,
+        "empty mappings in #{locale}"
+    end
     forest.keys.map { |locale, path, node| [locale, path.to_a, node.value] }
   end
 
