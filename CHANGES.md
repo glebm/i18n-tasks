@@ -8,6 +8,7 @@
 
 - Every command warns about locale files whose top-level key is not the locale they were read for, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for that locale, which used to happen silently.
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
+- Prism: Supports `search.strict: false`. Dynamic keys of `t` and `translate` calls are now found as with the legacy scanner, keeping the source of their dynamic parts, e.g. `t("category.#{key}.title")` gives `category.#{key}.title`, and `I18n.t(:subject, scope: ["devise.mailer", action_name])` gives `devise.mailer.#{action_name}.subject`, instead of being skipped and their keys reported as unused. `human_attribute_name` and `model_name.human` still only use static arguments.
 
 ### Changed
 

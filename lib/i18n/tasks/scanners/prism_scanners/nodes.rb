@@ -182,8 +182,12 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     # Joins key parts, which may be nested arrays or nil, e.g. join_key("scope", ["events", "create"], "title").
+    # Dots are only merged where two parts meet, so the source kept in a dynamic part, e.g. `#{rand(1..20)}`,
+    # is left as it is.
     def join_key(*parts)
-      parts.flatten.compact.join(".").gsub("..", ".")
+      parts.flatten.compact.map(&:to_s).reject(&:empty?).reduce do |joined, part|
+        "#{joined.delete_suffix(".")}.#{part.delete_prefix(".")}"
+      end.to_s
     end
 
     def support_relative_keys?
