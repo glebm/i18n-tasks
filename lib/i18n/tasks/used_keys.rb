@@ -170,20 +170,22 @@ module I18n::Tasks
     end
 
     # keys in the source that end with a ., e.g. t("category.#{ cat.i18n_key }") or t("category." + category.key)
+    def expr_key_re
+      @expr_key_re ||= compile_key_pattern "{#{expr_key_patterns.values * ","}}"
+    end
+
+    # @return [Hash{String => String}] dynamic keys used in the source, mapped to key patterns that match them.
     # @param [String] replacement for interpolated values.
-    def expr_key_re(replacement: "*:")
-      @expr_key_re ||= begin
+    def expr_key_patterns(replacement: "*:")
+      @expr_key_patterns ||= begin
         # disallow patterns with no keys
         ignore_pattern_re = /\A[.#{replacement}]*\z/
-        patterns = used_in_source_tree(strict: false).key_names.select do |k|
-          k.end_with?(".") || k =~ /\#{/
-        end.map do |k|
-          pattern = "#{replace_key_exp(k, replacement)}#{replacement if k.end_with?(".")}"
-          next if pattern =~ ignore_pattern_re
+        used_in_source_tree(strict: false).key_names.each_with_object({}) do |k, patterns|
+          next unless k.end_with?(".") || k =~ /\#{/
 
-          pattern
-        end.compact
-        compile_key_pattern "{#{patterns * ","}}"
+          pattern = "#{replace_key_exp(k, replacement)}#{replacement if k.end_with?(".")}"
+          patterns[k] = pattern unless pattern =~ ignore_pattern_re
+        end
       end
     end
 

@@ -17,7 +17,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
-    def initialize(rails: false, file_path: nil, model_hierarchy: nil)
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil, strict: true)
       @calls = []
 
       @current_module = nil
@@ -28,6 +28,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
       @rails = rails
       @model_hierarchy = model_hierarchy
+      @strict = strict
       @lexical_scopes = []
 
       # Needs to have () because the Prism::Visitor has no arguments
@@ -140,14 +141,16 @@ module I18n::Tasks::Scanners::PrismScanners
     private
 
     def add_i18n_translation_call(node)
-      args, kwargs = process_arguments(node)
+      # When not strict, report keys that cannot be read statically as dynamic keys, e.g. `t("items.#{type}")`.
+      args, kwargs, plural = Arguments.read(node, dynamic: !@strict)
       parent.add_translation_call(
         TranslationCall.new(
           node: node,
           key: args[0],
           receiver: node.receiver,
           options: kwargs,
-          parent: parent
+          parent: parent,
+          plural: plural
         )
       )
     end
@@ -198,7 +201,9 @@ module I18n::Tasks::Scanners::PrismScanners
 
         # Process and remap the found translation calls to be for the found comment
         visitor.process.each do |comment_node|
-          parent.add_translation_call(comment_node.with_parent(parent).with_node(commented_node(node, comment)))
+          parent.add_translation_call(
+            comment_node.with_parent(parent).with_node(commented_node(node, comment)).with_plural(nil)
+          )
         end
       end
     end
@@ -350,7 +355,9 @@ module I18n::Tasks::Scanners::PrismScanners
           key: all_keys.first,
           candidate_keys: all_keys[1..],
           parent: parent,
-          options: kwargs
+          options: kwargs,
+          # Rails passes `count:` to look up the model name
+          plural: true
         )
       )
     end
@@ -368,8 +375,9 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def rails_handle_human_attribute_name(node)
       array_args, keywords = process_arguments(node)
-      # Arguments empty or cannot be processed, e.g. if it is a call
-      return unless array_args.size == 1 && keywords.empty?
+      # Arguments empty or cannot be processed, e.g. if it is a call.
+      # Other options, e.g. `default:`, may stop Rails from using the key.
+      return unless array_args.size == 1 && keywords.except("count").empty?
 
       attribute_name = array_args.first
       return unless attribute_name.is_a?(String)
@@ -390,7 +398,9 @@ module I18n::Tasks::Scanners::PrismScanners
           candidate_keys: attribute_keys[1..],
           receiver: nil,
           parent: parent,
-          options: {}
+          options: keywords,
+          # Rails passes `count:` to look up the attribute name
+          plural: true
         )
       )
     end

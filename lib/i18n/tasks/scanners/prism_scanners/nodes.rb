@@ -89,13 +89,15 @@ module I18n::Tasks::Scanners::PrismScanners
     class ScopeError < StandardError; end
     attr_reader(:node, :key, :receiver, :options, :parent)
 
-    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil)
+    # @param plural [Boolean, nil] whether this call passes `count:`, nil if unknown.
+    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, plural: false) # rubocop:disable Metrics/ParameterLists
       @node = node
       @key = key
       @receiver = receiver
       @options = options
       @parent = parent
       @candidate_keys = candidate_keys || []
+      @plural = plural
     end
 
     def relative_key?
@@ -108,6 +110,10 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def with_node(node)
       copy(node:)
+    end
+
+    def with_plural(plural)
+      copy(plural:)
     end
 
     # @return [Array(String, Results::Occurrence), nil] the key and its occurrence, or nil if the key cannot be resolved
@@ -127,7 +133,8 @@ module I18n::Tasks::Scanners::PrismScanners
         line_pos: line.byteslice(0, location.start_column).length,
         line_num: location.start_line,
         raw_key: key,
-        candidate_keys: keys
+        candidate_keys: keys,
+        plural: @plural
       )
 
       [keys.first, occurrence]
@@ -163,6 +170,7 @@ module I18n::Tasks::Scanners::PrismScanners
         options: @options,
         parent: @parent,
         candidate_keys: @candidate_keys,
+        plural: @plural,
         **changes
       )
     end
