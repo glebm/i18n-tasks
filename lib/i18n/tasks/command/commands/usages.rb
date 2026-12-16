@@ -54,7 +54,9 @@ module I18n::Tasks
             # Copies of the unused keys, put under locale roots in place, as custom data adapters expect them
             removed = i18n.data.remove_by_key!(unused_keys.to_siblings!)
             log_stderr t("i18n_tasks.remove_unused.removed", count: count)
-            print_forest removed, opt
+            # The terminal table of the removed keys would repeat the one printed above. Other formats print them
+            # for scripts, e.g. `remove-unused -y -fkeys`.
+            print_forest removed, opt unless opt[:format].to_s == "terminal-table"
           else
             log_stderr Rainbow(t("i18n_tasks.remove_unused.noop")).green.bright
           end
