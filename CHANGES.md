@@ -5,20 +5,20 @@
 - Fixes a v1.2.0 regression that wrote every locale into each file when `data.read` paths lack `%{locale}`. See _Upgrading_. [#813](https://github.com/glebm/i18n-tasks/issues/813)
 - Every command handles keys with a dot in a segment (`"a.b"`) or a blank segment (`nested.`) as themselves, not as a nested key or their parent.
 - Prism: supports `search.strict: false`, and fixes several crashes and wrong keys in controllers.
-- `mv`, `cp`, `rm`, `unused`, `missing` and `add-missing` are much faster and use less memory on large projects.
+- `mv`, `cp`, `rm`, `unused` and `missing` are much faster on large projects, and they and `add-missing` use less memory.
 - `i18n-tasks config` no longer prints API keys.
 
 ### Upgrading
 
 - If your `data.read` paths lack `%{locale}`, check your locale files: v1.2.0 and v1.2.1 could write every locale into each of them. This release stops that, but cannot tell copies already written from real content. Restore those files from version control. [#813](https://github.com/glebm/i18n-tasks/issues/813)
-- If your base locale has keys with a dot in a segment (`"a.b"`) or a blank segment (`nested.`), check what `translate-missing` wrote for them before: it could overwrite the translation of `a: {b: }` or leave the blank key out. [#855](https://github.com/glebm/i18n-tasks/pull/855)
+- If your base locale has keys with a dot in a segment (`"a.b"`) or a blank segment (`nested.`), check what `translate-missing` wrote for them before: it could write `"a.b"` over the translation of `a: {b: }`, write the translation of `nested.` as the value of `nested` itself, or leave it out. [#855](https://github.com/glebm/i18n-tasks/pull/855)
 - If you look keys up with a custom `separator:` or set `I18n.default_separator`, add the keys with a dot in a segment to `ignore_unused`: `unused` now reports them, and `remove-unused` would remove them.
 
 ### Added
 
-- Every command warns about locale files whose top-level key is not the locale they were read for, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for that locale, which used to happen silently.
+- Every command warns about locale files whose top-level key is not the locale they were read for, e.g. a `pt.yml` that starts with `en:`. Their keys are not used for that locale, which used to happen silently. [#835](https://github.com/glebm/i18n-tasks/pull/835)
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
-- Prism: Supports `search.strict: false`. Dynamic keys of `t` and `translate` calls are found as with the legacy scanner instead of being skipped and their keys reported as unused, e.g. `t("category.#{key}.title")` gives `category.#{key}.title`.
+- Prism: Supports `search.strict: false`. Dynamic keys of `t` and `translate` calls are found as with the legacy scanner instead of being skipped and their keys reported as unused, e.g. `t("category.#{key}.title")` gives `category.#{key}.title`, and `I18n.t(:subject, scope: ["devise.mailer", action_name])` gives `devise.mailer.#{action_name}.subject`. [#827](https://github.com/glebm/i18n-tasks/pull/827)
   - `human_attribute_name` and `model_name.human` still only use static arguments.
 
 ### Changed
@@ -26,27 +26,29 @@
 - `i18n-tasks config` and `inspect` on a task print `<redacted>` in place of API keys, e.g. `google_translate_api_key` read from the environment, so that they don't end up in logs or CI output. This covers any config key ending in `api_key`, `auth_key`, `token`, `secret` or `password`. The translators still get the real keys. [#872](https://github.com/glebm/i18n-tasks/pull/872)
 - Some `BaseTask` methods that nothing in i18n-tasks calls any more warn once when called and will be removed in the next major release: `data_forest`, `locale_key_missing?`, `missing_diff_forest`, `missing_used_forest`, `missing_plural_forest`, `prunable_keys`, `missing_diff_tree`, `missing_used_tree` and `equal_values_tree`. [DEPRECATIONS.md](DEPRECATIONS.md) gives the replacement for each. [#849](https://github.com/glebm/i18n-tasks/pull/849) [#857](https://github.com/glebm/i18n-tasks/pull/857) [#859](https://github.com/glebm/i18n-tasks/pull/859)
 - `missing` looks the keys used in the source up in the locale data directly. Custom code that overrides `BaseTask#key_value?`, `#external_key?` or `#locale_key_missing?` no longer changes what `missing` reports. [#857](https://github.com/glebm/i18n-tasks/pull/857)
-- The generated `spec/i18n_spec.rb` and `test/i18n_test.rb` templates call `missing_locale_forest`, `unused_locale_forest` and `inconsistent_interpolations_locale_forest`. Specs copied from the old templates keep working; copy the template again to use the new methods. [#862](https://github.com/glebm/i18n-tasks/pull/862)
+- `mv`, `cp` and `rm` no longer rewrite a file that holds only a locale key without a value (e.g. `am:`), which they used to rewrite with a `---` line. [#845](https://github.com/glebm/i18n-tasks/pull/845)
+- The generated `spec/i18n_spec.rb` and `test/i18n_test.rb` templates call `missing_locale_forest`, `unused_locale_forest` and `inconsistent_interpolations_locale_forest`. Specs copied from the old templates keep working; copy the template again to use the new methods, as the old ones will be deprecated before the next major release ([DEPRECATIONS.md](DEPRECATIONS.md#to-deprecate)). [#862](https://github.com/glebm/i18n-tasks/pull/862)
 
 ### Fixed
 
-- Locale files read through `data.read` paths without `%{locale}`, or holding several locales: [#813](https://github.com/glebm/i18n-tasks/issues/813) [#588](https://github.com/glebm/i18n-tasks/issues/588)
+- Locale files read through `data.read` paths without `%{locale}`, or holding several locales: [#813](https://github.com/glebm/i18n-tasks/issues/813) [#588](https://github.com/glebm/i18n-tasks/issues/588) [#834](https://github.com/glebm/i18n-tasks/pull/834)
   - `normalize` and other commands no longer write every locale into each file, a regression in v1.2.0.
   - Writing a locale keeps the other locales of a file that holds several, such as an `all.yml`, `en-GB` keys in `en.yml`, or files named without a locale. v1.1 could drop them.
   - `rm` and `mv` remove the last key of a locale from its files, and delete a file left empty.
   - `missing`, `add-missing`, `translate-missing`, `prune` and `eq-base` compare each locale with its own keys only, not with the keys of every locale in the same files.
-- Keys with a dot in a segment (`"a.b"`) or a blank segment (`nested.`) are found and changed as themselves, not as the nested key `a: {b: }` or as their parent: [#855](https://github.com/glebm/i18n-tasks/pull/855)
+- Keys with a dot in a segment (`"a.b"`) or a blank segment (`nested.`) are found and changed as themselves, not as the nested key `a: {b: }` or as their parent: [#838](https://github.com/glebm/i18n-tasks/pull/838) [#843](https://github.com/glebm/i18n-tasks/pull/843) [#848](https://github.com/glebm/i18n-tasks/pull/848) [#854](https://github.com/glebm/i18n-tasks/pull/854) [#855](https://github.com/glebm/i18n-tasks/pull/855)
   - `missing` finds such keys and their plural groups in the other locales, and reports them under their own key.
   - `unused` compares used keys segment by segment, as I18n does: `t("a.b")` no longer counts `"a.b": x` as used, and `t("nested")` counts `nested: {"": x}` as used. It also finds the plural forms of such groups.
   - `eq-base` and `check-consistent-interpolations` compare such a key with the same key in the base locale.
   - `prune` removes such a key when the base locale does not have it.
   - `remove-unused` and `data-remove` remove a blank key only, not its parent; a blank top-level key used to take the whole locale with it.
   - `translate-missing` and `tree-translate` write such keys back as they are.
-  - `-f keys` input reads a key that ends in a dot as the blank key under its parent, as `-f keys` prints it, so `unused -f keys | data-remove -f keys` removes only `en.nested.`.
-  - `data-remove` no longer removes a key's parent for an input key that ends in a dot (`{"en": {"common.": 1}}`), and skips a null key (`en: {~: x}`) instead of crashing.
+  - `-f keys` input reads a key that ends in a dot as the blank key under its parent, as `-f keys` prints it, so `unused -f keys | data-remove -f keys` removes `en.nested.` instead of all of `nested`.
+  - `data-remove` no longer removes a key's parent for an input key that ends in a dot (`{"en": {"common.": 1}}` removed all of `common`, and `en.` the whole `en.yml`), and skips a null key (`en: {~: x}`) instead of crashing.
   - A blank top-level key (`en: {"": x}`) no longer crashes `missing`, and is no longer ignored by every check when no `ignore` patterns are configured.
 - Prism: [#819](https://github.com/glebm/i18n-tasks/pull/819) [#809](https://github.com/glebm/i18n-tasks/pull/809) [#740](https://github.com/glebm/i18n-tasks/issues/740) [#739](https://github.com/glebm/i18n-tasks/issues/739)
-  - No longer crashes on a `before_action` whose callback is an object or a class (`before_action AuthFilter.new`), or whose `only:` or `except:` is not a literal (`only: ACTIONS`). Such a `before_action` is skipped, or applies to every action.
+  - No longer crashes on a `before_action` whose callback is an object or a class (`before_action AuthFilter.new`): it is skipped.
+  - No longer crashes on a `before_action` whose `only:` or `except:` is not a literal (`only: ACTIONS`): it applies to every action, as does one whose list holds a method call (`only: [:create, some_call]`).
   - `only:` and `except:` match whole action names (`only: :create` no longer applies to `eat`), `only: []` applies to no action, and `only:` with `except:` applies to the `only:` actions minus the `except:` ones.
   - `private :name` and `private def name` make only that method private. `protected` methods are not actions either, `public` makes the methods after it actions again, and `private` inside a method no longer affects the class.
   - Keys found through a `before_action`, a method called from an action, or an `i18n-tasks-use` comment keep their fallback keys, e.g. `attributes.title` for `Event.human_attribute_name(:title)`. In `prism: "rails"` mode, `i18n-tasks-use` comments understand Rails calls such as `human_attribute_name`.
@@ -54,22 +56,22 @@
   - An argument that cannot be read statically no longer shifts the arguments after it: `t(key_for(record), "text")` no longer reads `"text"` as the key. `model_name.human` with such a count uses the plural `other` key.
   - `human_attribute_name` produces a key only when called on a model constant, as in the legacy scanner: `@cable.class.human_attribute_name(:category)` no longer gives `activerecord.attributes.class.category`.
   - `human_attribute_name` and `model_name.human` follow single-table inheritance chains, stopping before abstract and framework base classes. `unused` treats the keys matched this way as used.
-- `missing`, `unused`, `find` and `health` no longer warn that a key "was a leaf, now has children" about their own reports: when a reference resolves to keys under a key used in the source, or when a key is missing as used and keys under it are missing from the base locale. They still warn about such keys in the locale data. [#852](https://github.com/glebm/i18n-tasks/pull/852) [#856](https://github.com/glebm/i18n-tasks/pull/856)
+- `missing`, `unused`, `find` and `health` no longer warn that a key "was a leaf, now has children" about their own reports: when a reference resolves to keys under a key used in the source, or when a key is missing as used and keys under it are missing from the base locale. They still warn about such keys in the locale data. A key used as a whole (`t("group")`) still does not count as covering the keys under it: `unused` may report them, as before. [#852](https://github.com/glebm/i18n-tasks/pull/852) [#856](https://github.com/glebm/i18n-tasks/pull/856)
 - `mv` and `cp` refuse an empty target key, or one that becomes empty once its `\1` groups are filled in, and change nothing. `mv a ''` used to remove the keys, and `mv a '\1'` crashed. Use `rm` to remove keys. [#852](https://github.com/glebm/i18n-tasks/pull/852)
-- Command output: [#868](https://github.com/glebm/i18n-tasks/pull/868) [#870](https://github.com/glebm/i18n-tasks/pull/870) [#811](https://github.com/glebm/i18n-tasks/issues/811)
-  - `prune` names only the locales it prunes, e.g. "1 key pruned from de" instead of "en, de", and prints that keys were pruned after removing them.
-  - `remove-unused` prints the table of unused keys once instead of twice.
+- Command output and checks: [#868](https://github.com/glebm/i18n-tasks/pull/868) [#870](https://github.com/glebm/i18n-tasks/pull/870) [#811](https://github.com/glebm/i18n-tasks/issues/811) [#837](https://github.com/glebm/i18n-tasks/pull/837) [#834](https://github.com/glebm/i18n-tasks/pull/834)
+  - `prune` names only the locales it prunes, e.g. "1 key pruned from de" instead of "en, de", and prints that keys were pruned after removing them. With only the base locale, it no longer prints `Pruning keys in  that are not present in en`.
+  - `remove-unused` prints the table of unused keys once instead of twice. With `-f` set to another format than the terminal table, it still prints the removed keys in that format.
   - `unused` no longer lists a locale whose file has no keys (e.g. an `am-ET.yml` holding only `am:`) as an unused key named after the locale.
   - `check-reserved-interpolations` only checks the locales given on the command line.
-  - `check-consistent-interpolations` lets a plural form that the base locale lacks, and that is used for at most one count, drop a variable: e.g. an Arabic `two` ("twice") without `%{friendly_count}`, like the English `one`.
-- Tree API, as used from custom code or `i18n-tasks irb`: `to_hash` no longer returns stale content after a value or a nested key changed, and `levels` and `breadth_first` on a single node no longer crash with a `TypeError`. [#858](https://github.com/glebm/i18n-tasks/pull/858)
+  - `check-consistent-interpolations` lets a plural form that the base locale lacks, and that is used for at most one count, drop a variable that not every base form has: e.g. an Arabic `two` ("twice") without `%{friendly_count}`, like the English `one`.
+- Tree API, as used from custom code or `i18n-tasks irb`: `to_hash` no longer returns stale content after a value or a nested key changed, and `levels` and `breadth_first` on a single node no longer crash with a `TypeError`. [#829](https://github.com/glebm/i18n-tasks/pull/829) [#858](https://github.com/glebm/i18n-tasks/pull/858)
 
 ### Performance
 
-- `mv`, `cp` and `rm` are faster on large data, e.g. `rm 'decidim.admin.*'` on Decidim takes about 10 s instead of 230 s, and `mv` peaks at 365 MB instead of 425 MB. They copy a locale whose keys are in several files once, and no longer rewrite a file that holds only a locale key (`am:`). [#852](https://github.com/glebm/i18n-tasks/pull/852) [#858](https://github.com/glebm/i18n-tasks/pull/858)
-- `unused` and `missing` print terminal tables row by row instead of building one string that reached hundreds of megabytes: they are faster, use about half the memory, and no longer fail with `Errno::EINVAL` on a large table. The output is unchanged.
+- `mv`, `cp` and `rm` are faster on large data, e.g. `rm 'decidim.admin.*'` on Decidim went from 230 s to 16 s, then to under 10 s, and `mv` peaks at 365 MB instead of 425 MB. They copy a locale whose keys are in several files once. [#845](https://github.com/glebm/i18n-tasks/pull/845) [#852](https://github.com/glebm/i18n-tasks/pull/852) [#858](https://github.com/glebm/i18n-tasks/pull/858)
+- Terminal tables print row by row instead of building one string that reached hundreds of megabytes: `unused` and `missing` are faster, use about half the memory, and no longer fail with `Errno::EINVAL` on a large table. The output is unchanged. [#841](https://github.com/glebm/i18n-tasks/pull/841)
   - i18n-tasks now depends on `unicode-display_width` instead of `terminal-table`.
-- Locale data is read less often and kept smaller: [#860](https://github.com/glebm/i18n-tasks/pull/860)
+- Locale data is read less often and kept smaller: [#839](https://github.com/glebm/i18n-tasks/pull/839) [#844](https://github.com/glebm/i18n-tasks/pull/844) [#860](https://github.com/glebm/i18n-tasks/pull/860)
   - `add-missing` peaks at 360 MB instead of 430 MB on Mastodon, as tree nodes no longer keep their full key.
   - A file matched by several `data.read` patterns is parsed once instead of once per pattern.
   - `unused` no longer reads the locale files again for each locale that is not configured but has keys in another locale's files, e.g. `en-GB` keys in `en.yml`.

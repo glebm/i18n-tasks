@@ -22,8 +22,8 @@ When a change deprecates something, i.e. adds a `warn_deprecated` or `warn_depre
 
 Use only the sections a release needs, in this order:
 
-1. `### Highlights`: up to five lines on what most users will notice, written when the release is cut. Each points
-   to the full entry below or repeats its link.
+1. `### Highlights`: up to five lines on what most users will notice, kept up to date in `## Unreleased`. Each
+   summarizes entries below; repeat the link when there is a single one.
 2. `### Upgrading`: anything users must act on after upgrading, such as files to restore or config to change.
    Say who is affected, what to do, and how to keep the old behaviour if possible.
 3. `### Added`: new commands, options, translators and scanner support.
