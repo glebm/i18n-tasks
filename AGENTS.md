@@ -14,6 +14,9 @@ agents alike, such as how to write a CHANGES.md entry; this file adds what an ag
 - New specs must fail on `main`; a spec that only pins current behaviour says so in its description or a comment.
   For a spec that guards a safety property (e.g. a write command never drops a key), break the code on purpose and
   check that the spec fails.
+- Spec files mirror `lib/i18n/tasks/` without that prefix: the spec of `lib/i18n/tasks/data/tree/node.rb` is
+  `spec/data/tree/node_spec.rb`. Name a spec after the code it tests, not after the pull request that added it.
+  Command specs go in `spec/commands/`, and specs that cut across several files keep a descriptive name at the top level.
 - A spec group that needs an app on disk declares its files with `in_test_app(...)` (or `in_test_app { ... }` when
   they depend on `let`s), from [spec/support/test_codebase.rb](spec/support/test_codebase.rb).
 - Specs test through the public API. A spec that guards memory or identity (the stored locale trees stay unchanged,
