@@ -3,7 +3,7 @@
 require "spec_helper"
 
 RSpec.describe "Prune commands" do
-  delegate :run_cmd, to: :TestCodebase
+  delegate :run_cmd, :run_cmd_capture_stderr, to: :TestCodebase
 
   let(:locale_data) do
     {
@@ -47,6 +47,28 @@ RSpec.describe "Prune commands" do
     expect(YAML.load_file("config/locales/fr.yml")).to eq("fr" => locale_data["fr"])
     expect(YAML.load_file("config/locales/de.yml")).to eq("de" => locale_data["de"])
     expect(YAML.load_file("config/locales/es.yml")).to eq("es" => locale_data["es"])
+  end
+
+  it "names only the locales that have keys to prune" do
+    stderr = Rainbow.uncolor(run_cmd_capture_stderr("prune", "--confirm"))
+
+    # es has nothing to prune, so only the title names it
+    expect(stderr.lines.map(&:chomp)).to include(
+      "Pruning keys in de, es, fr that are not present in en",
+      "2 keys to prune in de, fr.",
+      "✓ 2 keys pruned from de, fr."
+    )
+  end
+
+  context "with only the base locale" do
+    let(:config) { {base_locale: "en", locales: %w[en]} }
+
+    it "prints no line naming the locales to prune" do
+      stderr = Rainbow.uncolor(run_cmd_capture_stderr("prune", "--confirm"))
+
+      expect(stderr).not_to include "Pruning keys in"
+      expect(stderr).to include "✓ No keys to prune"
+    end
   end
 
   it "prunes keys with --keep-order" do

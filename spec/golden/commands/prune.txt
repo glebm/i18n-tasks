@@ -9,9 +9,9 @@ $ i18n-tasks prune --confirm
 
 --- stderr
 #StandWithUkraine
-Pruning keys in en, de that are not present in en
-1 key to prune in en, de.
-✓ 1 key pruned from en, de.
+Pruning keys in de that are not present in en
+1 key to prune in de.
+✓ 1 key pruned from de.
 
 --- config/locales/de.yml
 ---
