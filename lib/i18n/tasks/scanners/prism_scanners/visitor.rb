@@ -147,7 +147,8 @@ module I18n::Tasks::Scanners::PrismScanners
           key: args[0],
           receiver: node.receiver,
           options: kwargs,
-          parent: parent
+          parent: parent,
+          default_arg: Arguments.default_text(node)
         )
       )
     end

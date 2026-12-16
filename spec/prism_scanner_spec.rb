@@ -1315,8 +1315,46 @@ RSpec.describe "PrismScanner" do
       expect(occurrences.to_h { |key, occurrence| [key, occurrence.default_arg] }).to eq(
         "users.abs" => "Hello there",
         "joined" => "Two parts",
-        "plural" => {"one" => "One", "other" => "Many"},
+        "plural" => {"one" => "One", "other" => "Many", "few" => nil},
         "plain" => nil
+      )
+    end
+
+    it "reads the value of the string, with escapes and heredoc indentation" do
+      source = <<~'RUBY'
+        t("quote", default: "Say \"hi\"")
+        t("lines", default: 'It\'s' "\nhere")
+        t("heredoc", default: <<~TEXT)
+          Line one
+            indented
+        TEXT
+      RUBY
+
+      occurrences = process_string("spec/fixtures/file_without_class.rb", source)
+
+      expect(occurrences.to_h { |key, occurrence| [key, occurrence.default_arg] }).to eq(
+        "quote" => 'Say "hi"',
+        "lines" => "It's\nhere",
+        "heredoc" => "Line one\n  indented\n"
+      )
+    end
+
+    it "does not give a magic comment or another Rails call the default: of the call it is next to" do
+      source = <<~'RUBY'
+        class UserMailer < ApplicationMailer
+          def welcome
+            # i18n-tasks-use t('statuses.active')
+            t("statuses.#{status}", default: "Unknown")
+            mail(to: user.email, default: "Not a subject")
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/mailers/user_mailer.rb", source)
+
+      expect(occurrences.to_h { |key, occurrence| [key, occurrence.default_arg] }).to eq(
+        "statuses.active" => nil,
+        "user_mailer.welcome.subject" => nil
       )
     end
 

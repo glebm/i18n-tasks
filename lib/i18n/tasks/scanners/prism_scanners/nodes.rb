@@ -97,7 +97,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @options = options
       @parent = parent
       @candidate_keys = candidate_keys || []
-      @default_arg = default_arg || (Arguments.default_text(node) if node.is_a?(Prism::CallNode))
+      @default_arg = default_arg
     end
 
     def relative_key?
