@@ -470,6 +470,26 @@ RSpec.describe "i18n-tasks" do
       expected = Secrets.mask(in_test_app_dir { i18n_task.config_for_inspect }.to_yaml)
       expect(YAML.load(printed)).to eq(YAML.load(expected))
     end
+
+    it "redacts API keys and keeps them for the translators" do
+      ENV["GOOGLE_TRANSLATE_API_KEY"] = "fake-google-key-1234"
+      ENV["DEEPL_AUTH_KEY"] = "fake-deepl-key-5678"
+      ENV["DEEPL_HOST"] = "https://api-free.deepl.com"
+      task = in_test_app_dir { i18n_task }
+
+      printed = strip_ansi_escape(run_cmd("config", "translation"))
+      [printed, task.inspect].each do |shown|
+        expect(shown).not_to include("fake-google-key-1234", "fake-deepl-key-5678")
+      end
+      expect(YAML.load(printed)["translation"]).to include(
+        "google_translate_api_key" => "<redacted>",
+        "deepl_api_key" => "<redacted>",
+        "deepl_host" => "https://api-free.deepl.com"
+      )
+      expect(task.translation_config).to include(
+        google_translate_api_key: "fake-google-key-1234", deepl_api_key: "fake-deepl-key-5678"
+      )
+    end
   end
 
   describe "find" do

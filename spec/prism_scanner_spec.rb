@@ -1474,6 +1474,120 @@ RSpec.describe "PrismScanner" do
     end
   end
 
+  describe "dynamic keys" do
+    let(:source) do
+      <<~'RUBY'
+        class UserMailer < ApplicationMailer
+          def welcome
+            t("admin.roles.privileges.#{privilege}_description")
+            I18n.t(:"statuses.#{status}.title")
+            I18n.t(:subject, scope: ['devise.mailer', action_name])
+            t(:title, scope: [:kinds, kind, "list"])
+            t("static.key")
+            t("adjacent." "#{part}")
+            Product.human_attribute_name("status.#{status}")
+            Product.human_attribute_name("status.active")
+            t(:dynamic_scope_variable, scope: kind)
+          end
+        end
+      RUBY
+    end
+
+    it "are skipped in strict mode" do
+      occurrences = process_string("app/mailers/user_mailer.rb", source)
+
+      expect(occurrences.map(&:first).uniq).to match_array(
+        %w[
+          static.key
+          activerecord.attributes.product/status.active
+        ]
+      )
+    end
+
+    it "keep the source of their dynamic parts with strict: false" do
+      occurrences = process_string("app/mailers/user_mailer.rb", source, strict: false)
+
+      expect(occurrences.map(&:first).uniq).to contain_exactly(
+        "admin.roles.privileges.\#{privilege}_description",
+        "statuses.\#{status}.title",
+        "devise.mailer.\#{action_name}.subject",
+        "kinds.\#{kind}.list.title",
+        "static.key",
+        "adjacent.\#{part}",
+        "activerecord.attributes.product/status.active"
+      )
+    end
+
+    it "resolves relative dynamic keys with strict: false" do
+      view_occurrences = process_string(
+        "app/views/events/show.html.erb",
+        "t('.\#{kind}')",
+        strict: false
+      )
+      expect(view_occurrences.map(&:first)).to eq(["events.show.\#{kind}"])
+
+      controller_source = <<~'RUBY'
+        class EventsController < ApplicationController
+          def create
+            t(".#{kind}")
+          end
+        end
+      RUBY
+      controller_occurrences = process_string(
+        "app/controllers/events_controller.rb",
+        controller_source,
+        strict: false
+      )
+      expect(controller_occurrences.map(&:first)).to eq(["events.create.\#{kind}"])
+      expect(controller_occurrences.first.last.candidate_keys).to eq(
+        ["events.create.\#{kind}", "events.\#{kind}"]
+      )
+    end
+
+    it "keeps dots inside the source of dynamic parts with strict: false" do
+      controller_source = <<~'RUBY'
+        class EventsController < ApplicationController
+          def create
+            I18n.t("answers.#{rand(1..20)}")
+            t(".#{rand(1...3)}")
+          end
+        end
+      RUBY
+      occurrences = process_string(
+        "app/controllers/events_controller.rb",
+        controller_source,
+        strict: false
+      )
+      expect(occurrences.map(&:first)).to eq(["answers.\#{rand(1..20)}", "events.create.\#{rand(1...3)}"])
+    end
+
+    it "does not read dynamic only: or except: of a before_action with strict: false" do
+      controller_source = <<~RUBY
+        class EventsController < ApplicationController
+          before_action(:set_title, only: [:create, some_call])
+
+          def create
+          end
+
+          def show
+          end
+
+          private
+
+          def set_title
+            t(".title")
+          end
+        end
+      RUBY
+      occurrences = process_string(
+        "app/controllers/events_controller.rb",
+        controller_source,
+        strict: false
+      )
+      expect(occurrences.map(&:first)).to match_array(%w[events.create.title events.show.title])
+    end
+  end
+
   describe "ruby visitor" do
     it "ignores controller behaviour" do
       source = <<~RUBY
@@ -1537,9 +1651,9 @@ RSpec.describe "PrismScanner" do
     end
   end
 
-  def process_string(path, string, visitor: "rails")
+  def process_string(path, string, visitor: "rails", strict: true)
     results = Prism.parse(string, **I18n::Tasks::Scanners::RubyScanner::PRISM_PARSE_OPTIONS)
-    I18n::Tasks::Scanners::RubyScanner.new(config: {prism: visitor}).send(
+    I18n::Tasks::Scanners::RubyScanner.new(config: {prism: visitor, strict: strict}).send(
       :process_prism_results,
       path,
       results
