@@ -459,6 +459,7 @@ It handles the following cases:
 - Translations called in nested methods
 - `Model.human_attribute_name` calls
 - `Model.model_name.human` calls
+- Symbol error messages in models: `validates :email, uniqueness: {message: :already_taken}`, `validates_*_of ..., message: :custom` and `errors.add(:base, :custom)`. Any key in Rails' lookup chain counts, from `activerecord.errors.models.<model>.attributes.<attribute>.<message>` to `errors.messages.<message>`. Rails' own messages such as `:blank` and `:taken` are skipped.
 
 Enable it by adding the following to your `config/i18n-tasks.yml`:
 

@@ -81,6 +81,27 @@ module I18n::Tasks::Scanners::PrismScanners
       constant_key
     end
 
+    ACTIVE_RECORD_BASE_KEYS = %w[active_record/base application_record].to_set.freeze
+
+    # Whether `class_key` inherits from ApplicationRecord or ActiveRecord::Base.
+    # A class whose chain leaves the scanned code before reaching either is not.
+    def active_record?(class_key)
+      visited = Set.new([class_key])
+      current = class_key
+
+      loop do
+        entry = @superclasses[current]
+        return false unless entry
+
+        superclass_key, scopes, anchored = entry
+        resolved = resolve_constant(superclass_key, scopes: scopes, anchored: anchored)
+        return true if ACTIVE_RECORD_BASE_KEYS.include?(resolved)
+        return false unless visited.add?(resolved)
+
+        current = resolved
+      end
+    end
+
     # Returns ancestor model i18n keys (excluding `model_key` itself) in Rails
     # lookup order, stopping before abstract or framework base classes.
     def ancestors_for(model_key)
