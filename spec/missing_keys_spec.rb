@@ -352,4 +352,32 @@ RSpec.describe "MissingKeys" do
       expect(task.missing_locale_forest(types: %i[plural]).key_count).to eq 0
     end
   end
+
+  describe "add-missing with the Prism scanner" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        "base_locale" => "en",
+        "locales" => ["en"],
+        "search" => {"paths" => ["app/"], "prism" => "rails"}
+      }.to_yaml,
+      "config/locales/en.yml" => {"en" => {"present" => "Present"}}.to_yaml,
+      "app/models/user.rb" => <<~RUBY,
+        class User
+          def greeting
+            t("present") + t("users.abs", default: "Hello there") + t("users.plain")
+          end
+        end
+      RUBY
+      "app/views/users/show.html.erb" => %(<h1><%= t(".title", default: "Profile") %></h1>\n)
+    )
+
+    it "writes the default: text as the value" do
+      TestCodebase.run_cmd "add-missing"
+      TestCodebase.in_test_app_dir do
+        expect(YAML.load_file("config/locales/en.yml")["en"]["users"]).to eq(
+          "abs" => "Hello there", "plain" => "Plain", "show" => {"title" => "Profile"}
+        )
+      end
+    end
+  end
 end
