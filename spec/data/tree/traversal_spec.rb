@@ -5,15 +5,19 @@ require "spec_helper"
 RSpec.describe I18n::Tasks::Data::Tree::Traversal do
   delegate :i18n_task, to: :TestCodebase
 
-  before do
-    TestCodebase.setup fixtures_contents
-  end
-
-  after do
-    TestCodebase.teardown
+  let(:forest) do
+    I18n::Tasks::Data::Tree::Siblings.from_nested_hash("en" => {"a" => {"b" => "B", "c" => "C"}, "d" => "D"})
   end
 
   describe "#grep_keys" do
+    before do
+      TestCodebase.setup fixtures_contents
+    end
+
+    after do
+      TestCodebase.teardown
+    end
+
     it "returns Siblings" do
       expect(i18n_task.data["en"].grep_keys(/key/)).to be_a(I18n::Tasks::Data::Tree::Siblings)
     end
@@ -47,6 +51,25 @@ RSpec.describe I18n::Tasks::Data::Tree::Traversal do
       tree.set_each_value!("TRME %{value}")
 
       expect(tree.to_hash).to eq("es" => {"steps" => 'TRME ["One", "Two"]'})
+    end
+  end
+
+  it "walks a single node by levels" do
+    expect(forest.first.levels.map { |level| level.map(&:key) }).to eq([%w[en], %w[a d], %w[b c]])
+    expect(forest.first.to_nodes.map(&:key)).to eq(%w[en])
+  end
+
+  describe "#select_with_ancestors" do
+    it "copies the nodes and their ancestors only" do
+      leaf = forest.get("en.a.c")
+      selected = forest.select_with_ancestors([leaf])
+      expect(selected.to_hash).to eq("en" => {"a" => {"c" => "C"}})
+      expect(selected.get("en.a.c")).not_to equal(leaf)
+      expect(forest.to_hash).to eq("en" => {"a" => {"b" => "B", "c" => "C"}, "d" => "D"})
+    end
+
+    it "copies nothing for no nodes" do
+      expect(forest.select_with_ancestors([])).to be_empty
     end
   end
 end
