@@ -6,13 +6,13 @@
 - Every command handles keys with a dot in a segment (`"a.b"`) or a blank segment (`nested.`) as themselves, not as a nested key or their parent.
 - Prism: supports `search.strict: false`, and fixes several crashes and wrong keys in controllers.
 - `mv`, `cp`, `rm`, `unused` and `missing` are much faster on large projects, and they and `add-missing` use less memory.
-- `i18n-tasks config` no longer prints API keys.
+- `i18n-tasks config` no longer prints API keys. [#872](https://github.com/glebm/i18n-tasks/pull/872)
 
 ### Upgrading
 
 - If your `data.read` paths lack `%{locale}`, check your locale files: v1.2.0 and v1.2.1 could write every locale into each of them. This release stops that, but cannot tell copies already written from real content. Restore those files from version control. [#813](https://github.com/glebm/i18n-tasks/issues/813)
 - If your base locale has keys with a dot in a segment (`"a.b"`) or a blank segment (`nested.`), check what `translate-missing` wrote for them before: it could write `"a.b"` over the translation of `a: {b: }`, write the translation of `nested.` as the value of `nested` itself, or leave it out. [#855](https://github.com/glebm/i18n-tasks/pull/855)
-- If you look keys up with a custom `separator:` or set `I18n.default_separator`, add the keys with a dot in a segment to `ignore_unused`: `unused` now reports them, and `remove-unused` would remove them.
+- If you look keys up with a custom `separator:` or set `I18n.default_separator`, add the keys with a dot in a segment to `ignore_unused`: `unused` now reports them, and `remove-unused` would remove them. [#848](https://github.com/glebm/i18n-tasks/pull/848)
 
 ### Added
 
