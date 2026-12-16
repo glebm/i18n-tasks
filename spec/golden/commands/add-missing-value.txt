@@ -7,11 +7,11 @@ $ i18n-tasks add-missing -v TODO %{value}
 |   de   | a                  | TODO A with %{x} |
 |   de   | ignored.key        | TODO Ignored     |
 |   de   | link               | ⮕ target         |
-|   de   | missing.in_all     | TODO TODO        |
+|   de   | missing.in_all     | TODO             |
 |   de   | unused.nested.deep | TODO Deep        |
-|   de   | users.flash.done   | TODO TODO        |
+|   de   | users.flash.done   | TODO             |
 |   de   | users.index.empty  | TODO No users    |
-|   de   | with_default       | TODO TODO        |
+|   de   | with_default       | TODO             |
 |   en   | missing.in_all     | TODO             |
 |   en   | only_de            | TODO Nur Deutsch |
 |   en   | users.flash.done   | TODO             |
@@ -34,7 +34,7 @@ de:
     other: "%{count} Elemente"
   link: :target
   missing:
-    in_all: 'TODO TODO '
+    in_all: 'TODO '
   only_de: Nur Deutsch
   reserved: Nutzt %{scope}
   same: Same
@@ -46,11 +46,11 @@ de:
       deep: TODO Deep
   users:
     flash:
-      done: 'TODO TODO '
+      done: 'TODO '
     index:
       empty: TODO No users
       title: Benutzer
-  with_default: 'TODO TODO '
+  with_default: 'TODO '
 
 --- config/locales/en.yml
 ---

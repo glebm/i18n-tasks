@@ -24,6 +24,12 @@ RSpec.describe "Missing commands" do
         expect(YAML.load_file("config/locales/en.yml")).to eq("en" => created_keys)
         expect(YAML.load_file("config/locales/fr.yml")).to eq("fr" => created_keys)
       end
+
+      it "applies a -v pattern with %{value} once in the other locales" do
+        run_cmd "add-missing", "-v", "TRME %{value}"
+        expect(YAML.load_file("config/locales/en.yml")["en"]).to include("a" => "TRME A")
+        expect(YAML.load_file("config/locales/fr.yml")["fr"]).to include("a" => "TRME A")
+      end
     end
 
     context "when values are not strings" do
