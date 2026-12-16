@@ -11,6 +11,7 @@
 
 ### Changed
 
+- `i18n-tasks config` and `inspect` on a task print `<redacted>` in place of API keys, e.g. `google_translate_api_key` or `deepl_api_key` read from the environment, so that they don't end up in logs or CI output. This covers any config key ending in `api_key`, `auth_key`, `token`, `secret` or `password`. The translators still get the real keys.
 - `BaseTask#data_forest`, which nothing in i18n-tasks calls any more, warns once when called and will be removed in the next major release. Use `locale_forest_copy(locales).to_siblings(keep_empty: true)` for the same copy, or `data_view(locales).to_siblings` to read the stored trees without copying them (do not change those). [DEPRECATIONS.md](DEPRECATIONS.md) lists it. [#859](https://github.com/glebm/i18n-tasks/pull/859)
 - These `BaseTask` methods, which nothing in i18n-tasks calls any more, warn once when called and will be removed in the next major release. [DEPRECATIONS.md](DEPRECATIONS.md) lists them. [#849](https://github.com/glebm/i18n-tasks/pull/849)
   - `missing_diff_forest`, `missing_used_forest`, `missing_plural_forest` and `prunable_keys`: use `missing_diff_locale_forest`, `missing_used_locale_forest`, `missing_plural_locale_forest` and `prunable_locale_forest`, with `to_siblings` for a forest whose roots are the locales.
