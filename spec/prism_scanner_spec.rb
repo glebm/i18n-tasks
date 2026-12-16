@@ -1301,6 +1301,62 @@ RSpec.describe "PrismScanner" do
     expect(occurrences.map(&:first)).to match_array(%w[inner.key scope.key])
   end
 
+  describe "default: values" do
+    it "keeps a literal default: string or hash of strings for add-missing" do
+      source = <<~RUBY
+        t("users.abs", default: "Hello there")
+        I18n.t("joined", :default => "Two " "parts")
+        t("plural", default: {one: "One", "other" => "Many", few: few_text})
+        t("plain")
+      RUBY
+
+      occurrences = process_string("spec/fixtures/file_without_class.rb", source)
+
+      expect(occurrences.to_h { |key, occurrence| [key, occurrence.default_arg] }).to eq(
+        "users.abs" => "Hello there",
+        "joined" => "Two parts",
+        "plural" => {"one" => "One", "other" => "Many"},
+        "plain" => nil
+      )
+    end
+
+    # Rails looks a Symbol or an Array default up as keys, so it is not text to write.
+    it "does not read a Symbol, an Array or a dynamic default: as text" do
+      source = <<~RUBY
+        t("sym", default: :other_key)
+        t("array", default: [:other_key, "Text"])
+        t("dynamic", default: "Hello \#{name}")
+      RUBY
+
+      occurrences = process_string("spec/fixtures/file_without_class.rb", source)
+
+      expect(occurrences.map { |_key, occurrence| occurrence.default_arg }).to eq([nil, nil, nil])
+    end
+
+    it "keeps the default: of a call reached through a before_action" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          before_action :set_title
+
+          def show
+          end
+
+          private
+
+          def set_title
+            @title = t(".title", default: "Event")
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/controllers/events_controller.rb", source)
+
+      expect(occurrences.to_h { |key, occurrence| [key, occurrence.default_arg] }).to eq(
+        "events.show.title" => "Event"
+      )
+    end
+  end
+
   describe "arguments that cannot be read statically" do
     it "does not read a later argument as the key" do
       source = <<~RUBY

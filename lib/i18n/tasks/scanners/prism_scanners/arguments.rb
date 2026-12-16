@@ -20,6 +20,41 @@ module I18n::Tasks::Scanners::PrismScanners
       [positional.map { |argument| value(argument) }, keywords.first ? keywords(keywords.first) : {}]
     end
 
+    # The text of a literal `default:` keyword argument, which `add-missing` writes as the value.
+    # A Symbol or an Array is a list of keys to look up, not text, so it is not read.
+    # @return [String, Hash{String => String}, nil] a String, a Hash of the String values (e.g. plural forms), or nil
+    def default_text(call_node)
+      keywords = call_node.arguments&.arguments&.find { |argument| argument.is_a?(Prism::KeywordHashNode) }
+      default = keywords&.elements&.find do |element|
+        element.is_a?(Prism::AssocNode) && key_name(element.key) == "default"
+      end&.value
+      return literal_text(default) unless default.is_a?(Prism::HashNode)
+
+      default.elements.each_with_object({}) do |element, hash|
+        next unless element.is_a?(Prism::AssocNode)
+
+        name = key_name(element.key)
+        text = literal_text(element.value)
+        hash[name] = text if name && text
+      end.presence
+    end
+
+    # @return [String, nil] the name of a Symbol or String hash key
+    def key_name(node)
+      case node
+      when Prism::SymbolNode then node.value
+      when Prism::StringNode then node.content
+      end
+    end
+
+    # @return [String, nil] the content of a String literal, including adjacent literals, or nil
+    def literal_text(node)
+      case node
+      when Prism::StringNode then node.content
+      when Prism::InterpolatedStringNode then node.parts.map(&:content).join if node.parts.all?(Prism::StringNode)
+      end
+    end
+
     def dynamic?(value)
       DYNAMIC.equal?(value)
     end
