@@ -4,6 +4,8 @@
 
 - Install dependencies with `bundle install`.
 - Run the tests with `bundle exec rspec`.
+- CI fails when line or branch coverage drops below the minimum in `spec/spec_helper.rb`. Check it with
+  `COVERAGE=1 CI=1 bundle exec rspec`, without translation API keys set.
 - Optionally, install the [Overcommit](https://github.com/sds/overcommit) hooks with `bundle exec overcommit --install`.
   To skip them for one commit, run `SKIP=RuboCop git commit` to skip a single hook, or `OVERCOMMIT_DISABLE=1 git commit` to skip all of them.
 
