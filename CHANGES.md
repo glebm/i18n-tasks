@@ -25,6 +25,8 @@
 
 ### Fixed
 
+- Prism: `add-missing` writes the text of a literal `default:` as the value, as with the parser scanner: `t("users.abs", default: "Hello there")` adds `Hello there` instead of `Abs`, and a hash of plural forms, e.g. `default: {one: "One", other: "Many"}`, adds those forms. This works in Ruby and ERB files. [#874](https://github.com/glebm/i18n-tasks/pull/874)
+  - A Symbol or Array `default:` is not written: Rails looks those up as keys, so they are not text. The parser scanner writes a Symbol's name, e.g. `other_key`. An interpolated string, e.g. `"Hello #{name}"`, is not written by either scanner.
 - `remove-unused` prints the table of unused keys once. It printed the same table again after removing them; with `-f` set to another format than the terminal table, it still prints the removed keys in that format. [#870](https://github.com/glebm/i18n-tasks/pull/870)
 - `prune` names only the locales it prunes in its messages: "Pruning keys in de that are not present in en" and "1 key pruned from de" instead of "en, de", as the base locale is never pruned. It prints that keys were pruned after removing them, not before. With only the base locale, it no longer prints `Pruning keys in  that are not present in en`. [#868](https://github.com/glebm/i18n-tasks/pull/868)
 - `data-remove -f keys` and the other commands that read `-f keys` input take a key that ends in a dot as the blank key under its parent, as `-f keys` prints it. So `unused -f keys | data-remove -f keys` removes `en.nested.` (`nested: {"": x}`) instead of all of `nested`, and `en.` instead of every key of `en`.

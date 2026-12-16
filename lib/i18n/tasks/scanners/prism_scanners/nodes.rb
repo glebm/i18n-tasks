@@ -87,15 +87,17 @@ module I18n::Tasks::Scanners::PrismScanners
 
   class TranslationCall
     class ScopeError < StandardError; end
-    attr_reader(:node, :key, :receiver, :options, :parent)
+    attr_reader(:node, :key, :receiver, :options, :parent, :default_arg)
 
-    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil)
+    # @param default_arg [String, Hash, nil] the literal `default:` text, from {Arguments.default_text}.
+    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, default_arg: nil)
       @node = node
       @key = key
       @receiver = receiver
       @options = options
       @parent = parent
       @candidate_keys = candidate_keys || []
+      @default_arg = default_arg
     end
 
     def relative_key?
@@ -127,6 +129,7 @@ module I18n::Tasks::Scanners::PrismScanners
         line_pos: line.byteslice(0, location.start_column).length,
         line_num: location.start_line,
         raw_key: key,
+        default_arg: @default_arg,
         candidate_keys: keys
       )
 
@@ -163,6 +166,7 @@ module I18n::Tasks::Scanners::PrismScanners
         options: @options,
         parent: @parent,
         candidate_keys: @candidate_keys,
+        default_arg: @default_arg,
         **changes
       )
     end
