@@ -9,6 +9,8 @@ require "spec_helper"
 # The golden files record the current output, not the intended one. Fixing one of these changes its file on purpose:
 # - remove-unused: with the default format, prints the same table twice: the keys it is about to remove (before the
 #   confirmation, skipped by -y), then the keys it removed (in the -f format).
+# - add-missing -v with %{value}: a key used with a hash `default:` (`t("x", default: {one: "One", other: "Other"})`)
+#   gets the pattern twice in the other locales, e.g. `TODO TODO `. Not recorded; the app has no hash default.
 # - tree-mv: `-a en fr` matches the locale root itself and moves `en` under `en.fr`. Not recorded; the cases use
 #   `en.b en.z` and `-a b z`.
 #
