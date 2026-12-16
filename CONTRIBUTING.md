@@ -22,12 +22,14 @@ When a change deprecates something, i.e. adds a `warn_deprecated` or `warn_depre
 
 Use only the sections a release needs, in this order:
 
-1. `### Upgrading`: anything users must act on after upgrading, such as files to restore or config to change.
+1. `### Highlights`: up to five lines on what most users will notice, kept up to date in `## Unreleased`. Each
+   summarizes entries below; repeat the link when there is a single one.
+2. `### Upgrading`: anything users must act on after upgrading, such as files to restore or config to change.
    Say who is affected, what to do, and how to keep the old behaviour if possible.
-2. `### Added`: new commands, options, translators and scanner support.
-3. `### Changed`: intended changes in output or defaults on a project that did not change.
-4. `### Fixed`: bug fixes and crash fixes.
-5. `### Performance`
+3. `### Added`: new commands, options, translators and scanner support.
+4. `### Changed`: intended changes in output or defaults on a project that did not change.
+5. `### Fixed`: bug fixes and crash fixes.
+6. `### Performance`
 
 A change that both fixes a bug and needs action from users goes under _Fixed_, with a line under _Upgrading_ that links to it.
 
@@ -39,6 +41,8 @@ A change that both fixes a bug and needs action from users goes under _Fixed_, w
 - Start Prism-only entries with `Prism:`, and ERB-only entries with `ERB:`.
 - End the entry with its links: `[#123](https://github.com/glebm/i18n-tasks/pull/123)`.
   Link the issue when there is one, and the pull request otherwise.
+- Before adding an entry, look for one on the same feature or theme, such as keys with a dot in a segment or the
+  Prism scanner. Add a sub-bullet to it, and its link to the end of its first line, instead of a new entry.
 - Put any further detail in sub-bullets, one fact each. Add them only when users need them to understand or upgrade;
   the linked issue holds the rest.
 - Do not edit the entries of released versions, except to fix typos and broken links.
