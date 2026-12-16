@@ -222,7 +222,7 @@ RSpec.describe "UsedKeysRubyPrism" do
       used_keys = task.used_tree
       expect(used_keys.size).to eq(1)
       leaves = leaves_to_hash(used_keys.leaves.to_a)
-      expect(leaves.size).to(eq(8))
+      expect(leaves.size).to(eq(9))
 
       expect(leaves.keys.sort).to(
         match_array(
@@ -235,9 +235,14 @@ RSpec.describe "UsedKeysRubyPrism" do
             activerecord.models.a.other
             activerecord.models.user.other
             service.what
-          ]
+          ] + ["ignore.\#{SCOPE_CONSTANT}.ignore_array"]
         )
       )
+    end
+
+    it "does not produce a key for human_attribute_name with interpolated string argument" do
+      leaves = leaves_to_hash(task.used_tree.leaves.to_a)
+      expect(leaves.keys.count { |k| k.include?("product/status") }).to eq(1)
     end
   end
 
