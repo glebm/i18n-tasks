@@ -462,10 +462,13 @@ RSpec.describe "i18n-tasks" do
   end
 
   describe "config" do
+    around { |example| Secrets.without_translation_env { example.call } }
+
     it "prints config" do
-      expect(YAML.load(strip_ansi_escape(run_cmd("config")))).to(
-        eq(in_test_app_dir { i18n_task.config_for_inspect })
-      )
+      # masked, so that a failure message cannot hold a key from the environment
+      printed = Secrets.mask(strip_ansi_escape(run_cmd("config")))
+      expected = Secrets.mask(in_test_app_dir { i18n_task.config_for_inspect }.to_yaml)
+      expect(YAML.load(printed)).to eq(YAML.load(expected))
     end
   end
 

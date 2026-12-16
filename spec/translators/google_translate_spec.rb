@@ -45,7 +45,7 @@ RSpec.describe "Google Translation" do
     context "with default" do
       let(:task) { i18n_task }
 
-      it "translate-missing" do
+      it "translate-missing", :real_api do
         skip "GOOGLE_TRANSLATE_API_KEY env var not set" unless ENV["GOOGLE_TRANSLATE_API_KEY"]
         skip "GOOGLE_TRANSLATE_API_KEY env var is empty" if ENV["GOOGLE_TRANSLATE_API_KEY"].empty?
         in_test_app_dir do
@@ -116,7 +116,7 @@ RSpec.describe "Google Translation" do
     context "when translate-missing" do
       let(:task) { i18n_task }
 
-      it "allows google to decide proper language from locale" do
+      it "allows google to decide proper language from locale", :real_api do
         skip "GOOGLE_TRANSLATE_API_KEY env var not set" unless ENV["GOOGLE_TRANSLATE_API_KEY"]
         skip "GOOGLE_TRANSLATE_API_KEY env var is empty" if ENV["GOOGLE_TRANSLATE_API_KEY"].empty?
         in_test_app_dir do
