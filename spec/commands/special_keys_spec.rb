@@ -2,54 +2,10 @@
 
 require "spec_helper"
 
-# Keys whose segments are blank or contain a dot are found as themselves, not as their parent or as nested keys.
+# Commands print, remove and prune keys whose segments are blank or contain a dot as themselves, not as their parent or
+# as nested keys. Which keys the queries find is specified in spec/key_segments_spec.rb, without the CLI.
 RSpec.describe "Commands with blank and dotted key segments" do
   delegate :run_cmd, to: :TestCodebase
-  let(:task) { I18n::Tasks::BaseTask.new }
-
-  describe "with blank, dotted and same-value keys in two locales" do
-    in_test_app(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-      "config/locales/en.yml" => {"en" => {
-        "blank" => {"" => "hello %{object}", "safe" => "OK %{name}"},
-        "same" => {"" => "Same"},
-        "a.b" => "dotted %{x}",
-        "a" => {"b" => "nested %{y}"}
-      }}.to_yaml,
-      "config/locales/de.yml" => {"de" => {
-        "blank" => {"" => "hallo %{objekt}", "safe" => "OK %{name}"},
-        "same" => {"" => "Same"},
-        "a.b" => "punktiert",
-        "a" => {"b" => "verschachtelt %{y}"}
-      }}.to_yaml
-    )
-
-    it "check-consistent-interpolations reports exactly the inconsistent keys" do
-      expect(YAML.load(run_cmd("check-consistent-interpolations", "-fyaml")))
-        .to eq("de" => {"blank" => {"" => "hallo %{objekt}"}, "a.b" => "punktiert"})
-    end
-
-    it "eq-base reports exactly the keys with the same value" do
-      expect(YAML.load(run_cmd("eq-base", "-fyaml")))
-        .to eq("de" => {"blank" => {"safe" => "OK %{name}"}, "same" => {"" => "Same"}})
-    end
-
-    it "missing reports no keys" do
-      expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq({})
-    end
-  end
-
-  describe "a dotted key without a nested key of the same name" do
-    in_test_app(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-      "config/locales/en.yml" => {"en" => {"a.b" => "dotted", "a" => {"c" => "nested"}}}.to_yaml,
-      "config/locales/de.yml" => {"de" => {"a.b" => "punktiert", "a" => {"c" => "verschachtelt"}}}.to_yaml
-    )
-
-    it "missing finds it in the other locale" do
-      expect(YAML.load(run_cmd("missing", "-fyaml"))).to eq({})
-    end
-  end
 
   describe "a blank top-level key" do
     in_test_app(
@@ -69,11 +25,6 @@ RSpec.describe "Commands with blank and dotted key segments" do
       run_cmd("remove-unused", "-y")
       expect(YAML.load_file("config/locales/en.yml")).to eq("en" => {"title" => "Title"})
       expect(YAML.load_file("config/locales/de.yml")).to eq("de" => {"title" => "Titel"})
-    end
-
-    it "eq-base does not ignore it" do
-      File.write("config/locales/de.yml", {"de" => {"" => "Blank", "title" => "Titel"}}.to_yaml)
-      expect(YAML.load(run_cmd("eq-base", "-fyaml"))).to eq("de" => {"" => "Blank"})
     end
   end
 
@@ -158,18 +109,6 @@ RSpec.describe "Commands with blank and dotted key segments" do
     end
   end
 
-  describe "explicit 0 and 1 plural forms" do
-    in_test_app(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-      "config/locales/en.yml" => {"en" => {"x" => {"0" => "none", "one" => "one", "other" => "many"}}}.to_yaml,
-      "config/locales/de.yml" => {"de" => {"x" => {"one" => "eins", "other" => "viele"}}}.to_yaml
-    )
-
-    it "missing reports a missing explicit form" do
-      expect(task.missing_keys(types: %w[diff]).key_names(root: true)).to eq ["de.x.0"]
-    end
-  end
-
   describe "plural groups under blank and dotted keys" do
     in_test_app do
       plural = {"one" => "%{count} thing", "other" => "%{count} things"}
@@ -187,26 +126,6 @@ RSpec.describe "Commands with blank and dotted key segments" do
         "de" => {"" => {"one" => "eins"}, "nested" => {"" => {"one" => "eins"}}, "a.b" => {"one" => "eins"}}
       )
     end
-
-    it "missing finds the plural forms the group has" do
-      expect(task.missing_keys(types: %w[diff]).key_names(root: true)).to be_empty
-    end
-  end
-
-  describe "with empty mappings" do
-    in_test_app(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-      "config/locales/en.yml" => {"en" => {"section" => {"title" => "Hello %{name}"}, "empty" => {}}}.to_yaml,
-      "config/locales/de.yml" => {"de" => {"section" => {}, "empty" => {}}}.to_yaml
-    )
-
-    it "eq-base does not report them as equal values" do
-      expect(YAML.load(run_cmd("eq-base", "-fyaml"))).to eq({})
-    end
-
-    it "check-consistent-interpolations does not report them" do
-      expect(YAML.load(run_cmd("check-consistent-interpolations", "-fyaml"))).to eq({})
-    end
   end
 
   describe "unused with blank and dotted keys" do
@@ -219,11 +138,6 @@ RSpec.describe "Commands with blank and dotted key segments" do
       }}.to_yaml,
       "app/a.rb" => 't("a.b")' + "\n" + 't("nested")'
     )
-
-    # I18n looks `t("a.b")` up as `a: {b: }`: it never finds the dotted key.
-    it "reports a dotted key that is used only as a nested key" do
-      expect(YAML.load(run_cmd("unused", "-fyaml"))).to eq("en" => {"a.b" => "dotted"})
-    end
 
     it "remove-unused removes only the dotted key" do
       run_cmd("remove-unused", "-y")
