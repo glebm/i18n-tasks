@@ -89,7 +89,7 @@ module I18n::Tasks::Scanners::PrismScanners
     class ScopeError < StandardError; end
     attr_reader(:node, :key, :receiver, :options, :parent, :default_arg)
 
-    # @param default_arg [String, Hash, nil] the literal `default:` text; read from `node` when not given.
+    # @param default_arg [String, Hash, nil] the literal `default:` text, from {Arguments.default_text}.
     def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, default_arg: nil)
       @node = node
       @key = key
