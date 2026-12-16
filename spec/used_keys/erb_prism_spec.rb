@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
-# This spec is a duplicate of `spec/used_keys_erb_spec.rb` but what we expect for the Prism-based ERB-parser.
+# This spec is a duplicate of `spec/used_keys/erb_spec.rb` but what we expect for the Prism-based ERB-parser.
 RSpec.describe "UsedKeysErbPrism" do
   let!(:task) { I18n::Tasks::BaseTask.new }
   let(:paths) do
