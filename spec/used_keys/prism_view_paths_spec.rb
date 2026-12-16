@@ -9,18 +9,23 @@ RSpec.describe "Prism relative keys in views of an engine" do
     "config/i18n-tasks.yml" => {
       "base_locale" => "en",
       "locales" => ["en"],
-      "search" => {"paths" => %w[app/ engines/], "prism" => "rails"}
+      "search" => {"paths" => %w[app/ engines/ webapp/], "prism" => "rails"}
     }.to_yaml,
     "app/views/users/show.html.erb" => %(<%= t(".title") %>\n),
     "engines/blog/app/views/blog/posts/show.html.erb" => %(<%= t(".title") %>\n),
     "engines/blog/app/views/blog/posts/_form.html.erb" => %(<%= t(".submit") %>\n),
     "engines/blog/app/components/blog/card_component.html.erb" => %(<%= t(".heading") %>\n),
-    "engines/my_app/app/views/admin/index.html.erb" => %(<%= t(".heading") %>\n)
+    "engines/my_app/app/views/admin/index.html.erb" => %(<%= t(".heading") %>\n),
+    # A ViewComponent sidecar template uses the scope of its component.
+    "app/components/blog/card_component/card_component.html.erb" => %(<%= t(".footer") %>\n),
+    # Not a Rails view folder: `webapp/views/` is not `app/views/`.
+    "webapp/views/users/show.html.erb" => %(<%= t(".not_a_view") %>\n)
   )
 
   it "uses the path under the engine's app/views or app/components" do
     expect(I18n::Tasks::BaseTask.new.used_tree.key_names.map(&:to_s)).to match_array(
-      %w[users.show.title blog.posts.show.title blog.posts.form.submit blog.card_component.heading admin.index.heading]
+      %w[users.show.title blog.posts.show.title blog.posts.form.submit blog.card_component.heading admin.index.heading
+        blog.card_component.footer]
     )
   end
 end

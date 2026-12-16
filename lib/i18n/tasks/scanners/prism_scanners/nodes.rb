@@ -36,9 +36,9 @@ module I18n::Tasks::Scanners::PrismScanners
     def rails_view?
       return false unless rails && file_path.present?
 
-      if file_path.include?("app/views/")
+      if VIEWS_ROOT.match?(file_path)
         true
-      elsif file_path.include?("app/components/")
+      elsif COMPONENTS_ROOT.match?(file_path)
         !file_path.end_with?(".rb")
       else
         false
@@ -60,7 +60,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def path
       if rails_view?
-        folder_path = if file_path.include?("app/views/")
+        folder_path = if VIEWS_ROOT.match?(file_path)
           file_path.sub(VIEWS_ROOT, "").split("/")
         else
           file_path.sub(COMPONENTS_ROOT, "").split("/")
@@ -69,6 +69,9 @@ module I18n::Tasks::Scanners::PrismScanners
         name = folder_path.pop.split(".").first
         # Remove leading underscores from partials
         name = name[1..] if name.start_with?("_")
+        # A ViewComponent sidecar template, app/components/blog/card_component/card_component.html.erb, uses the
+        # scope of its component, blog.card_component.
+        folder_path.pop if folder_path.last == name && !VIEWS_ROOT.match?(file_path)
 
         [*folder_path, name]
       else
@@ -342,7 +345,7 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def view_component?
-      @rails && file_path.present? && file_path.include?("app/components/")
+      @rails && file_path.present? && COMPONENTS_ROOT.match?(file_path)
     end
 
     def path_name
