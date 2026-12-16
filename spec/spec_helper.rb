@@ -4,6 +4,10 @@ if ENV["COVERAGE"] && !%w[rbx jruby].include?(RUBY_ENGINE)
   require "simplecov"
 
   SimpleCov.start do
+    enable_coverage :branch
+    # Just below the figures without the real translation API specs, which run only where their keys are set.
+    # Raise them when coverage goes up. Checked in CI only, as a run of some spec files falls below them.
+    minimum_coverage line: 90, branch: 75 if ENV["CI"]
     add_filter "/spec/"
     formatter SimpleCov::Formatter::HTMLFormatter unless ENV["CI"]
   end
