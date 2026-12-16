@@ -9,8 +9,6 @@ require "spec_helper"
 # The golden files record the current output, not the intended one. Fixing one of these changes its file on purpose:
 # - add-missing-value: `-v "TODO %{value}"` gives a key missing in every locale `TODO ` in the base locale, and then
 #   `TODO TODO ` in de, which takes the pattern applied to the base value it was just given.
-# - remove-unused: with the default format, prints the same table twice: the keys it is about to remove (before the
-#   confirmation, skipped by -y), then the keys it removed (in the -f format).
 # - tree-mv: `-a en fr` matches the locale root itself and moves `en` under `en.fr`. Not recorded; the cases use
 #   `en.b en.z` and `-a b z`.
 #
@@ -81,6 +79,7 @@ RSpec.describe "Command output" do
     "add-missing" => %w[add-missing],
     "add-missing-value" => ["add-missing", "-v", "TODO %{value}"],
     "remove-unused" => %w[remove-unused -y],
+    "remove-unused-keys" => %w[remove-unused -y -fkeys],
     "prune" => %w[prune --confirm],
     "normalize" => %w[normalize],
     "mv" => %w[mv users.index users.list],

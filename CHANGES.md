@@ -24,6 +24,7 @@
 
 ### Fixed
 
+- `remove-unused` prints the table of unused keys once. It printed the same table again after removing them; with `-f` set to another format than the terminal table, it still prints the removed keys in that format. [#870](https://github.com/glebm/i18n-tasks/pull/870)
 - `prune` names only the locales it prunes in its messages: "Pruning keys in de that are not present in en" and "1 key pruned from de" instead of "en, de", as the base locale is never pruned. It prints that keys were pruned after removing them, not before. With only the base locale, it no longer prints `Pruning keys in  that are not present in en`. [#868](https://github.com/glebm/i18n-tasks/pull/868)
 - `data-remove -f keys` and the other commands that read `-f keys` input take a key that ends in a dot as the blank key under its parent, as `-f keys` prints it. So `unused -f keys | data-remove -f keys` removes `en.nested.` (`nested: {"": x}`) instead of all of `nested`, and `en.` instead of every key of `en`.
 - `missing`, `unused`, `find` and `health` no longer warn that a key `'used.…' was a leaf, now has children` when a reference in the locale data resolves to keys under a key used in the source, e.g. `t("group")` and `t("link.a")` with `link: :group`. The warning named an internal `used` root and did not say what to change. Such a key used as a whole (`t("group")`) still does not count as covering the keys under it: `unused` may report them, as it did before. [#856](https://github.com/glebm/i18n-tasks/pull/856)
