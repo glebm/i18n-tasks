@@ -53,12 +53,17 @@ module I18n::Tasks::Scanners::PrismScanners
       false
     end
 
+    # Everything up to and including the last `app/views/`, e.g. the folder of an engine: as in Rails, where each
+    # engine adds its own `app/views` to the view paths, the key comes from the path under it.
+    VIEWS_ROOT = %r{\A(?:.*/)?app/views/}
+    COMPONENTS_ROOT = %r{\A(?:.*/)?app/components/}
+
     def path
       if rails_view?
         folder_path = if file_path.include?("app/views/")
-          file_path.sub(%r{app/views/}, "").split("/")
+          file_path.sub(VIEWS_ROOT, "").split("/")
         else
-          file_path.sub(%r{app/components/}, "").split("/")
+          file_path.sub(COMPONENTS_ROOT, "").split("/")
         end
 
         name = folder_path.pop.split(".").first

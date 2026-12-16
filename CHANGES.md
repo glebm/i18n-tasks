@@ -31,6 +31,7 @@
 
 ### Fixed
 
+- Prism: Relative keys in the views and component templates of a Rails engine resolve from the path under its `app/views/` or `app/components/`, as in Rails: `t(".title")` in `decidim-admin/app/views/decidim/admin/users/index.html.erb` uses `decidim.admin.users.index.title` instead of `decidim-admin.decidim.admin.users.index.title`. Everything up to and including the last `app/views/` (or `app/components/`) in the path is left out. On Decidim this resolves about 1,340 keys that were reported missing, and the same keys as unused. [#PR](https://github.com/glebm/i18n-tasks/pull/PR)
 - Locale files read through `data.read` paths without `%{locale}`, or holding several locales: [#813](https://github.com/glebm/i18n-tasks/issues/813) [#588](https://github.com/glebm/i18n-tasks/issues/588) [#834](https://github.com/glebm/i18n-tasks/pull/834)
   - `normalize` and other commands no longer write every locale into each file, a regression in v1.2.0.
   - Writing a locale keeps the other locales of a file that holds several, such as an `all.yml`, `en-GB` keys in `en.yml`, or files named without a locale. v1.1 could drop them.
