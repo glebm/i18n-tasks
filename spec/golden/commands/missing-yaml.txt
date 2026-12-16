@@ -1,0 +1,31 @@
+$ i18n-tasks missing -fyaml
+--- exit 1
+--- stdout
+---
+de:
+  a: A with %{x}
+  ignored:
+    key: Ignored
+  link: :target
+  missing:
+    in_all:
+  unused:
+    nested:
+      deep: Deep
+  users:
+    flash:
+      done:
+    index:
+      empty: No users
+  with_default:
+en:
+  missing:
+    in_all:
+  only_de: Nur Deutsch
+  users:
+    flash:
+      done:
+  with_default:
+
+--- stderr
+#StandWithUkraine

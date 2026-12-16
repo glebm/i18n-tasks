@@ -1,0 +1,10 @@
+$ i18n-tasks tree-convert -f yaml -t keys <8 lines>
+--- exit 0
+--- stdout
+en.a
+en.b.c
+de.a
+de.b.c
+
+--- stderr
+#StandWithUkraine

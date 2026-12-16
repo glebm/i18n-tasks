@@ -22,6 +22,10 @@ agents alike, such as how to write a CHANGES.md entry; this file adds what an ag
   refactor changes what these specs read, update that helper rather than the specs.
 - Any change to command output, including a removed or reworded warning, goes to the maintainer before it is
   pushed, and gets a CHANGES.md entry.
+- [spec/commands/golden_spec.rb](spec/commands/golden_spec.rb) runs every command on the app in
+  [spec/golden/app/](spec/golden/app) and compares its output and written files with `spec/golden/commands/`. Run
+  `UPDATE_GOLDEN=1 bundle exec rspec spec/commands/golden_spec.rb` only for a change meant to alter output, and
+  explain every changed line of the golden files in the pull request.
 - Every user-visible change adds an entry under `## Unreleased` in [CHANGES.md](CHANGES.md), following
   [CONTRIBUTING.md](CONTRIBUTING.md#release-notes).
 - Open pull requests as drafts. Push new commits instead of force-pushing, unless asked to rewrite history.
