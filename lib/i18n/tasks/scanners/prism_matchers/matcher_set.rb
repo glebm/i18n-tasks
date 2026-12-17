@@ -60,6 +60,9 @@ module I18n::Tasks::Scanners::PrismMatchers
     end
 
     def check_result(matcher, result)
+      # The common case: one Match, as from TranslateMatcher.
+      return [result] if result.is_a?(Match) && result.key.is_a?(String)
+
       # nil and false are no match, e.g. from `condition && translation(key)`.
       # Not Array(result): a Match is a Struct, which Array() turns into its values.
       matches = (result.is_a?(Array) ? result : [result]).select(&:itself)

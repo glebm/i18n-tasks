@@ -29,20 +29,25 @@ module I18n::Tasks::Scanners::PrismMatchers
       return unless receiver?(node.receiver)
 
       # With `search.strict: false`, dynamic keys are kept with the source of their dynamic parts.
-      args, keywords = arguments(node, strict: strict?)
+      # Read without #arguments and #translation, which copy the arguments, as this runs for every translation call.
+      # A value that cannot be read stays Arguments::DYNAMIC, which the scope check rejects like nil.
+      args, keywords = I18n::Tasks::Scanners::PrismScanners::Arguments.read(node, strict: strict?)
       key = args.first
       return unless key.is_a?(String)
 
-      # Only calls without a receiver have relative keys: `I18n.t(".key")` is the key "key".
-      match = if node.receiver && key.start_with?(".")
-        translation(key.delete_prefix("."), options: keywords).tap { |relative| relative.raw_key = key }
-      else
-        translation(key, options: keywords)
-      end
-      # The literal `default:` text, which `add-missing` writes as the value.
-      match.default_arg = I18n::Tasks::Scanners::PrismScanners::Arguments.default_text(node)
-      match
+      Match.new(
+        # Only calls without a receiver have relative keys: `I18n.t(".key")` is the key "key".
+        key: node.receiver ? key.delete_prefix(".") : key,
+        raw_key: key,
+        options: keywords,
+        candidate_keys: NO_CANDIDATE_KEYS,
+        # The literal `default:` text, which `add-missing` writes as the value.
+        default_arg: I18n::Tasks::Scanners::PrismScanners::Arguments.default_text(node)
+      )
     end
+
+    NO_CANDIDATE_KEYS = [].freeze
+    private_constant :NO_CANDIDATE_KEYS
 
     private
 
