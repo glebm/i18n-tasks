@@ -28,9 +28,10 @@ module I18n::Tasks::Scanners::PrismMatchers
     # that look at every call, each in the order given.
     #
     # @param node [Prism::CallNode]
+    # @param context [Context]
     # @return [Array<Match>, nil] the matches of the first matcher that returned any, or nil.
     # @raise [ArgumentError] if a matcher returns something other than nil, false, a Match or an Array of them.
-    def match(node)
+    def match(node, context)
       named = @by_message[node.name]
       matchers = if named.nil? then @any_call
       elsif @any_call.empty? then named
@@ -38,7 +39,7 @@ module I18n::Tasks::Scanners::PrismMatchers
       end
 
       matchers.each do |matcher|
-        matches = check_result(matcher, matcher.match(node))
+        matches = check_result(matcher, matcher.match(node, context))
         return matches unless matches.empty?
       end
       nil

@@ -2,11 +2,17 @@
 
 # These classes are used in the PrismScanners::Visitor class to store the translations found in the parsed code
 # Used in the PrismScanners::Visitor class.
+require "i18n/tasks/scanners/prism_matchers/context"
+
 module I18n::Tasks::Scanners::PrismScanners
   class Root
-    attr_reader(:calls, :translation_calls, :children, :node, :parent, :rails)
+    attr_reader(:calls, :translation_calls, :children, :node, :parent)
 
-    def initialize(node: nil, parent: nil, file_path: nil, rails: false)
+    NO_KEY_SCOPES = [].freeze
+
+    # @param key_scopes [Array<PrismMatchers::KeyScope>] resolve relative keys, set on the root only.
+    def initialize(node: nil, parent: nil, file_path: nil, rails: false, key_scopes: nil)
+      @key_scopes = key_scopes
       @calls = []
       @translation_calls = []
       @children = []
@@ -18,6 +24,10 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def file_path
       @file_path || @parent&.file_path
+    end
+
+    def rails
+      @rails || @parent&.rails || false
     end
 
     def add_child(node)
@@ -33,50 +43,27 @@ module I18n::Tasks::Scanners::PrismScanners
       @translation_calls += Array(translation_call)
     end
 
-    def rails_view?
-      return false unless rails && file_path.present?
+    # The node that a relative key used here is resolved for: the file, or the class or method around the call.
+    # @return [Array<Array<String>>, nil] the scopes from the first key scope that applies, or nil.
+    #   Read once per node, after the file is scanned.
+    def relative_scopes
+      return @relative_scopes if defined?(@relative_scopes)
 
-      if VIEWS_ROOT.match?(file_path)
-        true
-      elsif COMPONENTS_ROOT.match?(file_path)
-        !file_path.end_with?(".rb")
-      else
-        false
-      end
+      @relative_scopes = find_relative_scopes
     end
 
-    def support_relative_keys?
-      rails_view?
+    # @return [Array<PrismMatchers::KeyScope>]
+    def key_scopes
+      @key_scopes || @parent&.key_scopes || NO_KEY_SCOPES
     end
 
-    def support_candidate_keys?
-      false
-    end
-
-    # Everything up to and including the last `app/views/`, e.g. the folder of an engine: as in Rails, where each
-    # engine adds its own `app/views` to the view paths, the key comes from the path under it.
-    VIEWS_ROOT = %r{\A(?:.*/)?app/views/}
-    COMPONENTS_ROOT = %r{\A(?:.*/)?app/components/}
-
+    # The parts of the names of the classes and modules this node is in, for model keys.
     def path
-      if rails_view?
-        folder_path = if VIEWS_ROOT.match?(file_path)
-          file_path.sub(VIEWS_ROOT, "").split("/")
-        else
-          file_path.sub(COMPONENTS_ROOT, "").split("/")
-        end
+      []
+    end
 
-        name = folder_path.pop.split(".").first
-        # Remove leading underscores from partials
-        name = name[1..] if name.start_with?("_")
-        # A ViewComponent sidecar template, app/components/blog/card_component/card_component.html.erb, uses the
-        # scope of its component, blog.card_component.
-        folder_path.pop if folder_path.last == name && !VIEWS_ROOT.match?(file_path)
-
-        [*folder_path, name]
-      else
-        []
-      end
+    def constant_name
+      nil
     end
 
     def process
@@ -90,6 +77,30 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def method_private?(_name, defined_private)
       defined_private
+    end
+
+    private
+
+    def find_relative_scopes
+      scopes = key_scopes
+      return nil if scopes.empty?
+
+      context = I18n::Tasks::Scanners::PrismMatchers::Context.new(node: self)
+      scopes.each do |key_scope|
+        result = key_scope.scopes(context)
+        return check_scopes(key_scope, result) unless result.nil?
+      end
+      nil
+    end
+
+    def check_scopes(key_scope, result)
+      valid = result.is_a?(Array) && result.all? do |scope|
+        scope.is_a?(Array) && scope.all? { |part| part.is_a?(String) || part.is_a?(Symbol) }
+      end
+      return result if valid
+
+      fail ArgumentError, "#{key_scope.class.name}#scopes must return nil or an Array of key parts lists, " \
+                          "e.g. [[\"users\", \"show\"]], got #{result.inspect}"
     end
   end
 
@@ -151,16 +162,12 @@ module I18n::Tasks::Scanners::PrismScanners
     # The keys this call may use, most specific first. Empty if the key cannot be resolved.
     def full_keys
       return [] unless key.is_a?(String)
-      return [] if relative_key? && !support_relative_keys?
 
-      if relative_key? && support_candidate_keys?
-        # For relative keys in controllers and their methods, strip trailing path segments one by one.
-        # Example: parent.path = ["events", "create"], key = ".success"
-        # yields: ["events.create.success", "events.success"], never the bare "success".
-        parent_path = parent.path
-        parent_path.length.downto(1).map { |keep_count| join_key(scope, parent_path.first(keep_count), key[1..]) }
-      elsif relative_key?
-        [join_key(scope, parent.path, key[1..])]
+      if relative_key?
+        # The key scopes give the scopes, most specific first, e.g. [["events", "create"], ["events"]] for
+        # `t(".success")` in EventsController#create.
+        scopes = parent.relative_scopes || []
+        scopes.map { |relative_scope| join_key(scope, relative_scope, key[1..]) }
       else
         [key.delete_prefix("."), *@candidate_keys].map { |candidate| join_key(scope, candidate) }
       end
@@ -204,28 +211,28 @@ module I18n::Tasks::Scanners::PrismScanners
         "#{joined.delete_suffix(".")}.#{part.delete_prefix(".")}"
       end.to_s
     end
-
-    def support_relative_keys?
-      parent.support_relative_keys?
-    end
-
-    # Not supported for Rails views
-    def support_candidate_keys?
-      support_relative_keys? && parent.support_candidate_keys?
-    end
   end
 
   class ParsedModule < Root
-    def support_relative_keys?
-      false
-    end
-
     def path
       (@parent&.path || []) + [path_name]
     end
 
     def path_name
       @node.name.to_s.underscore
+    end
+
+    # e.g. "Admin::Users" for `module Users` in `module Admin`.
+    def constant_name
+      [@parent&.constant_name, constant_path_name(@node.constant_path)].compact.join("::")
+    end
+
+    private
+
+    def constant_path_name(constant_path)
+      constant_path.full_name.delete_prefix("::")
+    rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
+      @node.name.to_s
     end
   end
 
@@ -327,14 +334,6 @@ module I18n::Tasks::Scanners::PrismScanners
       @translation_calls + @children.flat_map(&:process) + new_translation_calls
     end
 
-    def support_relative_keys?
-      controller? || mailer? || view_component?
-    end
-
-    def support_candidate_keys?
-      controller?
-    end
-
     def path
       (@parent&.path || []) + [path_name]
     end
@@ -347,15 +346,25 @@ module I18n::Tasks::Scanners::PrismScanners
       @rails && @node.name.to_s.end_with?("Mailer")
     end
 
-    def view_component?
-      @rails && file_path.present? && COMPONENTS_ROOT.match?(file_path)
-    end
-
     def path_name
       path = @node.constant_path.full_name_parts.map { |s| s.to_s.underscore }
       path.last.delete_suffix!("_controller") if controller?
 
       path
+    end
+
+    # e.g. "Admin::UsersController" for `class UsersController` in `module Admin`.
+    def constant_name
+      [@parent&.constant_name, @node.constant_path.full_name.delete_prefix("::")].compact.join("::")
+    end
+
+    # e.g. ["admin", "users_controller"]: like #path, without dropping "_controller".
+    def constant_path_parts
+      (@parent&.path || []) + @node.constant_path.full_name_parts.map { |s| s.to_s.underscore }
+    end
+
+    def superclass_name
+      @node.superclass&.slice
     end
   end
 
@@ -370,18 +379,8 @@ module I18n::Tasks::Scanners::PrismScanners
       @parent.method_private?(name, @private_method)
     end
 
-    def support_relative_keys?
-      !private? && @parent&.support_relative_keys?
-    end
-
-    delegate(:support_candidate_keys?, to: :parent)
-
     def path
-      if @parent.respond_to?(:view_component?) && @parent.view_component?
-        @parent.path
-      else
-        (@parent&.path || []) + [@node.name]
-      end
+      (@parent&.path || []) + [@node.name]
     end
 
     def name
@@ -413,8 +412,9 @@ module I18n::Tasks::Scanners::PrismScanners
       @except = action_names(actions)
     end
 
-    def support_relative_keys?
-      false
+    # Relative keys are resolved in the actions that the before_action applies to.
+    def relative_scopes
+      nil
     end
 
     def applies_to?(method_name)

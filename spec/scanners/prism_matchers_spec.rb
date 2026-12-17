@@ -47,7 +47,7 @@ module PrismExtensionsSpec
       %i[page_title]
     end
 
-    def match(node)
+    def match(node, _context)
       return unless node.receiver.nil?
 
       args, keywords = arguments(node)
@@ -259,6 +259,129 @@ RSpec.describe "Prism scanner extensions" do
       .to eq([%w[activerecord.attributes.event.title attributes.title]])
   end
 
+  describe "context" do
+    it "gives matchers the file, class, superclass and method around the call" do
+      seen = []
+      matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::BaseMatcher) do
+        define_method(:messages) { %i[record] }
+        define_method(:match) do |_node, context|
+          seen << [context.file_path, context.template?, context.rails?, context.class_name, context.class_path,
+            context.superclass_name, context.method_name, context.private_method?]
+          nil
+        end
+      end
+      stub_const("PrismExtensionsSpec::ContextMatcher", matcher)
+      source = <<~RUBY
+        record
+        module Admin
+          class EventsController < Admin::BaseController
+            record
+
+            def show = record
+
+            private
+
+            def load = record
+          end
+        end
+      RUBY
+      scan(source, path: "app/controllers/admin/events_controller.rb",
+        ast_matchers: %w[PrismExtensionsSpec::ContextMatcher])
+      path = "app/controllers/admin/events_controller.rb"
+      class_path = %w[admin events_controller]
+      expect(seen).to eq(
+        [
+          [path, false, true, nil, [], nil, nil, false],
+          [path, false, true, "Admin::EventsController", class_path, "Admin::BaseController", nil, false],
+          [path, false, true, "Admin::EventsController", class_path, "Admin::BaseController", "show", false],
+          [path, false, true, "Admin::EventsController", class_path, "Admin::BaseController", "load", true]
+        ]
+      )
+    end
+
+    it "resolves models for matchers like the Rails rules do" do
+      seen = []
+      matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::BaseMatcher) do
+        define_method(:messages) { %i[record] }
+        define_method(:match) do |node, context|
+          model = context.model_key(node.receiver)
+          seen << [model, context.model_ancestors(model), context.model_includes(model)]
+          nil
+        end
+      end
+      stub_const("PrismExtensionsSpec::ModelMatcher", matcher)
+      source = <<~RUBY
+        module Shop
+          class Product < ApplicationRecord
+            include ::Searchable
+          end
+
+          class Book < Product
+            include Shop::Priced
+            record
+          end
+
+          Book.record
+        end
+      RUBY
+      scan(source, path: "app/models/shop/book.rb", ast_matchers: %w[PrismExtensionsSpec::ModelMatcher])
+      book = ["shop/book", ["shop/product"], %w[Shop::Priced Searchable]]
+      expect(seen).to eq([book, book])
+    end
+  end
+
+  describe "key scopes" do
+    let(:source) do
+      <<~RUBY
+        t(".top")
+        class EventCell
+          def show = t(".in_cell")
+        end
+      RUBY
+    end
+
+    before do
+      key_scope = Class.new(I18n::Tasks::Scanners::PrismMatchers::KeyScope) do
+        def scopes(context)
+          return unless context.class_name == "EventCell"
+
+          [["cells", *class_path(context, suffix: "_cell")]]
+        end
+      end
+      stub_const("PrismExtensionsSpec::EventCellKeyScope", key_scope)
+    end
+
+    it "resolve relative keys before the built-in ones, in both modes" do
+      config = {key_scopes: %w[PrismExtensionsSpec::EventCellKeyScope]}
+      expect(keys(source, path: "app/views/events/show.rb", **config)).to eq(%w[events.show.top cells.event.in_cell])
+      expect(keys(source, path: "app/views/events/show.rb", prism: "ruby", **config)).to eq(%w[cells.event.in_cell])
+    end
+
+    it "look up controller keys in the action, then the controller, as Rails does" do
+      source = <<~RUBY
+        module Admin
+          class EventsController < ApplicationController
+            def create = t(".created")
+          end
+        end
+      RUBY
+      results = scan(source, path: "app/controllers/admin/events_controller.rb")
+      # Not admin.created: Rails never looks above the controller.
+      expect(results.map { |_key, occurrence| occurrence.candidate_keys })
+        .to eq([%w[admin.events.create.created admin.events.created]])
+    end
+
+    it "fail loudly for a class that is not a key scope or a result that is not scopes" do
+      expect { keys(source, key_scopes: %w[PrismExtensionsSpec::PageTitleMatcher]) }
+        .to raise_error(ArgumentError, /must be a subclass of I18n::Tasks::Scanners::PrismMatchers::KeyScope/)
+
+      bad = Class.new(I18n::Tasks::Scanners::PrismMatchers::KeyScope) { def scopes(_context) = "cells" }
+      stub_const("PrismExtensionsSpec::BadKeyScope", bad)
+      expect { keys(source, key_scopes: %w[PrismExtensionsSpec::BadKeyScope]) }
+        .to raise_error(ArgumentError, /BadKeyScope#scopes must return nil or an Array/)
+    end
+  end
+
   describe "Prism matchers" do
     let(:matchers) { {ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher]} }
 
@@ -282,16 +405,16 @@ RSpec.describe "Prism scanner extensions" do
       )
     end
 
-    it "are not consulted for calls the built-in rules handle" do
+    it "run after the translation calls and before the Rails rules" do
       matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::BaseMatcher) do
-        def match(node)
+        def match(node, _context)
           translation("matched.#{node.name}")
         end
       end
       stub_const("PrismExtensionsSpec::AnyCallMatcher", matcher)
       source = "t('a')\nUser.human_attribute_name(:name)\nfoo\n"
       expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::AnyCallMatcher])).to eq(
-        %w[a activerecord.attributes.user.name matched.foo]
+        %w[a matched.human_attribute_name matched.foo]
       )
     end
 
@@ -316,7 +439,7 @@ RSpec.describe "Prism scanner extensions" do
       notify_matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::BaseMatcher) do
         def messages = %i[notify]
 
-        def match(_node) = translation(".notified")
+        def match(_node, _context) = translation(".notified")
       end
       stub_const("PrismExtensionsSpec::NotifyMatcher", notify_matcher)
       expect(keys(source, path: "app/controllers/events_controller.rb",
@@ -328,7 +451,7 @@ RSpec.describe "Prism scanner extensions" do
       matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::BaseMatcher) do
         def messages = %i[page_title]
 
-        def match(node) = node.receiver.nil? && translation("events.title")
+        def match(node, _context) = node.receiver.nil? && translation("events.title")
       end
       stub_const("PrismExtensionsSpec::FalseMatcher", matcher)
       expect(keys("page_title\nFoo.page_title\n", ast_matchers: %w[PrismExtensionsSpec::FalseMatcher]))
@@ -339,7 +462,7 @@ RSpec.describe "Prism scanner extensions" do
       matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::BaseMatcher) do
         def messages = %w[page_title]
 
-        def match(_node) = translation(:"events.title")
+        def match(_node, _context) = translation(:"events.title")
       end
       stub_const("PrismExtensionsSpec::SymbolMatcher", matcher)
       expect(keys("page_title\n", ast_matchers: %w[PrismExtensionsSpec::SymbolMatcher])).to eq(%w[events.title])
@@ -351,7 +474,7 @@ RSpec.describe "Prism scanner extensions" do
 
         def messages = %i[page_title]
 
-        def match(_node) = "events.title"
+        def match(_node, _context) = "events.title"
       end
       stub_const("PrismExtensionsSpec::BadMatcher", matcher)
       expect { keys("page_title\n", ast_matchers: %w[PrismExtensionsSpec::BadMatcher]) }
@@ -364,7 +487,7 @@ RSpec.describe "Prism scanner extensions" do
 
         def messages = :page_title
 
-        def match(_node) = nil
+        def match(_node, _context) = nil
       end
       stub_const("PrismExtensionsSpec::BadMessagesMatcher", matcher)
       expect { keys("page_title\n", ast_matchers: %w[PrismExtensionsSpec::BadMessagesMatcher]) }

@@ -1,6 +1,6 @@
 ---
 name: i18n-tasks-prism-matcher
-description: Write, port or debug an i18n-tasks Prism matcher, so that i18n-tasks finds the translation keys used by a project's own helpers (e.g. `page_title(".title")`, `It.it("key")`, `I18nUtils.optional_t(key)`). Use when keys used through custom methods show up as unused or missing, when porting `ast_matchers` or `receiver_messages` from the whitequark/parser scanner, or when i18n-tasks warns that a matcher or `receiver_messages` is ignored by the Prism scanner.
+description: Write, port or debug an i18n-tasks Prism matcher or key scope, so that i18n-tasks finds the translation keys used by a project's own helpers (e.g. `page_title(".title")`, `It.it("key")`, `I18nUtils.optional_t(key)`) or the relative keys of cells and components. Use when keys used through custom methods show up as unused or missing, when porting `ast_matchers` or `receiver_messages` from the whitequark/parser scanner, or when i18n-tasks warns that a matcher or `receiver_messages` is ignored by the Prism scanner.
 ---
 
 # Writing an i18n-tasks Prism matcher
@@ -44,7 +44,8 @@ Also read the helper's definition, so the matcher returns the keys it really loo
     def messages = %i[page_title]
 
     # @param node [Prism::CallNode]
-    def match(node)
+    # @param context [I18n::Tasks::Scanners::PrismMatchers::Context] the file, class and method around the call
+    def match(node, context)
       return unless node.receiver.nil?
 
       args, keywords = arguments(node)   # literals as Ruby values, unreadable values as nil
@@ -61,7 +62,13 @@ Also read the helper's definition, so the matcher returns the keys it really loo
 - Return one `Match` or an Array of them, always built with `translation(key, options:, candidate_keys:)`.
   Anything else raises an `ArgumentError` that names the matcher and stops the scan.
 - `key` is a String or Symbol. A key starting with `.` is relative and is resolved like `t(".key")` where the call
-  is (view, partial, controller action, mailer). Do not resolve it yourself.
+  is (view, partial, controller action, mailer, or a key scope of the project). Do not resolve it yourself. If
+  relative keys in some folder (e.g. `app/cells`) are not resolved at all, write a key scope instead of a matcher:
+  see "Key scopes" in the reference.
+- `context` gives `file_path`, `class_name`, `superclass_name`, `method_name`, `private_method?`, and model lookups:
+  `model_key(node.receiver)`, `model_ancestors(model_key)` and `model_includes(model_key)`. Use them to decide
+  whether the call is yours, e.g. only for models that `include AttrJson::Model`. Do not keep `context`: it is
+  reused for the next call.
 - Pass `options: {"scope" => …}` to apply a scope; the key is dropped if the scope cannot be read statically.
 - `candidate_keys` are other keys the call may fall back to, e.g. a generic `attributes.name`. Only for absolute
   keys: a relative key with candidate keys raises.
@@ -71,10 +78,11 @@ Also read the helper's definition, so the matcher returns the keys it really loo
   can know.
 - No state between calls, and no file or network access: `match` runs for every matching call in every file.
 
-The scanner asks, for each call: the built-in `TranslateMatcher`, then (Rails mode) the built-in Rails rules, then
-the `ast_matchers`: first those whose `messages` include the method name, then those with `messages` `nil`, each in
-the order listed. So listing a catch-all matcher first does not make it run before a named one. The first that
-returns a match claims the call. The call's arguments are still scanned, so `page_title(t(".a"))` finds both keys.
+The scanner asks, for each call: the built-in `TranslateMatcher`, then the `ast_matchers` (first those whose
+`messages` include the method name, then those with `messages` `nil`, each in the order listed), then (Rails mode)
+the built-in Rails rules. So listing a catch-all matcher first does not make it run before a named one, and a
+matcher for `human_attribute_name` replaces the Rails rule for the calls it claims; return `nil` for the rest. The
+first that returns a match claims the call. The call's arguments are still scanned, so `page_title(t(".a"))` finds both keys.
 
 ## 4. Register it
 

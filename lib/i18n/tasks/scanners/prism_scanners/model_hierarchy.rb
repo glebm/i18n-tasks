@@ -54,6 +54,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @defined_classes = Set.new
       @superclasses = {}
       @abstract_classes = Set.new
+      @includes = {}
     end
 
     def add_ast(node)
@@ -68,6 +69,27 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def mark_abstract(class_key)
       @abstract_classes << class_key
+    end
+
+    # @param module_name [String] as written, e.g. "AttrJson::Model".
+    def add_include(class_key, module_name)
+      (@includes[class_key] ||= []) << module_name
+    end
+
+    # @return [Array<String>] the modules that the class and its superclasses defined in the scanned files include,
+    #   as written, the class's own first.
+    def includes_for(model_key)
+      keys = [model_key]
+      visited = Set.new(keys)
+      current = model_key
+      while (entry = @superclasses[current])
+        superclass_key, scopes, anchored = entry
+        current = resolve_constant(superclass_key, scopes: scopes, anchored: anchored)
+        break unless visited.add?(current)
+
+        keys << current
+      end
+      keys.flat_map { |key| @includes[key] || [] }
     end
 
     def resolve_constant(constant_key, scopes: [], anchored: false)
@@ -157,11 +179,26 @@ module I18n::Tasks::Scanners::PrismScanners
           @hierarchy.mark_abstract(@current_class_key)
           return
         end
+        if @current_class_key && node.name == :include && node.receiver.nil?
+          node.arguments&.arguments&.each do |argument|
+            name = constant_name(argument)
+            @hierarchy.add_include(@current_class_key, name) if name
+          end
+          return
+        end
 
         visit(node.block) if node.block
       end
 
       private
+
+      def constant_name(node)
+        return unless node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
+
+        node.full_name.delete_prefix("::")
+      rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
+        nil
+      end
 
       def abstract_class_declaration?(node)
         case node.name

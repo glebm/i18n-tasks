@@ -2,6 +2,7 @@
 
 require "prism"
 require "i18n/tasks/scanners/prism_scanners/arguments"
+require "i18n/tasks/scanners/prism_matchers/context"
 
 module I18n::Tasks::Scanners
   # Matchers that extend the Prism scanner. See doc/prism-extensions.md.
@@ -20,7 +21,9 @@ module I18n::Tasks::Scanners
     # Base class for Prism matchers, listed in `search.ast_matchers`.
     #
     # For each method call, the scanner asks the matchers whose {#messages} include the method name. The first one
-    # whose {#match} returns a {Match} claims the call. See doc/prism-extensions.md for the order.
+    # whose {#match} returns a {Match} claims the call. Matchers from the config run after the built-in translation
+    # calls (`t`) and before the Rails rules (`human_attribute_name`, `model_name.human`, `before_action`, `mail`),
+    # so they can replace a Rails rule. See doc/prism-extensions.md.
     class BaseMatcher
       attr_reader :scanner
 
@@ -36,8 +39,10 @@ module I18n::Tasks::Scanners
       end
 
       # @param node [Prism::CallNode]
+      # @param context [Context] the file, class and method around the call, and model lookups. Do not keep it:
+      #   the scanner reuses it for the next call.
       # @return [nil, false, Match, Array<Match>] nil or false when the matcher does not handle the call.
-      def match(node)
+      def match(node, context)
         fail NotImplementedError, "#{self.class.name}#match"
       end
 

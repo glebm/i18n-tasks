@@ -25,7 +25,7 @@ module I18n::Tasks::Scanners::PrismMatchers
       [nil, "I18n"]
     end
 
-    def match(node)
+    def match(node, _context = nil)
       return unless receiver?(node.receiver)
 
       # With `search.strict: false`, dynamic keys are kept with the source of their dynamic parts.

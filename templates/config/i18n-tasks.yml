@@ -107,6 +107,12 @@ search:
   #   - 'I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher'
   #   - 'I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher'
 
+  ## With `prism:`, relative keys (t(".title")) are resolved by key scopes instead of `relative_roots`. The Rails mode
+  ## has key scopes for views, ViewComponent, controllers and mailers. For others, e.g. cells, subclass
+  ## `I18n::Tasks::Scanners::PrismMatchers::KeyScope`. See the same document.
+  # key_scopes:
+  #   - 'CellKeyScope'
+
   ## Multiple scanners can be used. Their results are merged.
   ## The options specified above are passed down to each scanner. Per-scanner options can be specified as well.
   ## See this example of a custom scanner: https://github.com/glebm/i18n-tasks/wiki/A-custom-scanner-example

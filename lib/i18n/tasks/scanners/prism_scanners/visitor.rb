@@ -30,16 +30,22 @@ module I18n::Tasks::Scanners::PrismScanners
     # @param matchers [PrismMatchers::MatcherSet] the matchers from `search.ast_matchers`.
     # @param builtin_matchers [PrismMatchers::MatcherSet] the translation calls, read with the scanner's
     #   `search.strict`. Without a scanner, e.g. for magic comments, keys are read strictly.
+    # @param key_scopes [Array<PrismMatchers::KeyScope>] resolve relative keys, in order.
+    # @param context [PrismMatchers::Context, nil] reused for the calls of this visitor, e.g. one per scanner, as
+    #   ERB files are scanned with a visitor for each piece of code.
     def initialize(rails: false, file_path: nil, model_hierarchy: nil, matchers: NO_MATCHERS,
-      builtin_matchers: BUILT_IN_MATCHERS)
+      builtin_matchers: BUILT_IN_MATCHERS, key_scopes: nil, context: nil)
       @calls = []
       @matchers = matchers
       @builtin_matchers = builtin_matchers
+      @key_scopes = key_scopes
 
       @current_module = nil
       @current_class = nil
       @current_method = nil
-      @root = Root.new(file_path:, rails: rails)
+      @root = Root.new(file_path:, rails: rails, key_scopes:)
+      # One context for every call, pointed at this visitor and the current node before the matchers run.
+      @context = context || I18n::Tasks::Scanners::PrismMatchers::Context.new(node: @root)
       @processed_magic_comment_ids = []
 
       @rails = rails
@@ -110,17 +116,17 @@ module I18n::Tasks::Scanners::PrismScanners
     def visit_call_node(node)
       handle_comments(node)
 
-      # Order: translation calls, then the Rails rules, then the matchers from the config.
+      # Order: translation calls, then the matchers from the config, then the Rails rules.
       if VISIBILITY_CALLS.include?(node.name)
         handle_visibility_call(node)
       elsif !add_matches(node, @builtin_matchers)
-        handled_call = handle_rails_call_node(node) { super } if @rails
-
-        return if handled_call
+        unless add_matches(node, @matchers)
+          handled_call = handle_rails_call_node(node) { super } if @rails
+          return if handled_call
+        end
 
         # Recorded even when a matcher claims it, so that controller actions still get the translation calls of
         # the methods they call.
-        add_matches(node, @matchers)
         parent.add_call(node)
       end
 
@@ -151,6 +157,29 @@ module I18n::Tasks::Scanners::PrismScanners
       @root.process
     end
 
+    # For {PrismMatchers::Context#model_key}.
+    def model_key(node)
+      if node.nil? || node.is_a?(Prism::SelfNode)
+        current_class&.path&.flatten&.map!(&:underscore)&.join("/")
+      else
+        resolve_receiver_model_key(node)
+      end
+    end
+
+    # For {PrismMatchers::Context#model_ancestors}.
+    def model_ancestors(model_key)
+      model_lookup_keys(model_key).drop(1)
+    end
+
+    # For {PrismMatchers::Context#model_includes}.
+    def model_includes(model_key)
+      resolved_model_hierarchy&.includes_for(model_key) || []
+    end
+
+    def rails?
+      @rails
+    end
+
     private
 
     # Only calls directly in a class body, e.g. not in a method or a nested module.
@@ -179,7 +208,9 @@ module I18n::Tasks::Scanners::PrismScanners
     # Records the matches of the first matcher in the set that matches the call.
     # @return [Boolean] whether a matcher matched the call
     def add_matches(node, matchers)
-      matches = matchers.match(node)
+      @context.visitor = self
+      @context.node = parent
+      matches = matchers.match(node, @context)
       return false unless matches
 
       matches.each do |match|

@@ -10,6 +10,7 @@ require "i18n/tasks/scanners/ast_matchers/message_receivers_matcher"
 require "i18n/tasks/scanners/ast_matchers/rails_model_matcher"
 require "i18n/tasks/scanners/prism_matchers/matcher_set"
 require "i18n/tasks/scanners/prism_matchers/translate_matcher"
+require "i18n/tasks/scanners/prism_matchers/rails_key_scopes"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "i18n/tasks/scanners/prism_scanners/visitor"
 require "prism"
@@ -215,7 +216,9 @@ module I18n::Tasks::Scanners
         file_path: path,
         model_hierarchy: -> { prism_model_hierarchy(parsed) },
         matchers: prism_matchers,
-        builtin_matchers: prism_builtin_matchers
+        builtin_matchers: prism_builtin_matchers,
+        key_scopes: prism_key_scopes,
+        context: (@prism_match_context ||= PrismMatchers::Context.new(node: nil))
       )
       parsed.accept(visitor)
 
@@ -271,6 +274,24 @@ module I18n::Tasks::Scanners
     # The translation calls, read with this scanner's `search.strict`.
     def prism_builtin_matchers
       @prism_builtin_matchers ||= PrismMatchers::MatcherSet.new([PrismMatchers::TranslateMatcher.new(scanner: self)])
+    end
+
+    # The key scopes in `search.key_scopes`, then, with `prism: "rails"`, the built-in ones.
+    #
+    # @return [Array<PrismMatchers::KeyScope>]
+    def prism_key_scopes
+      @prism_key_scopes ||= begin
+        configured = Array(config[:key_scopes]).map do |class_name|
+          key_scope_class = ActiveSupport::Inflector.constantize(class_name)
+          unless key_scope_class <= PrismMatchers::KeyScope
+            fail ArgumentError, "search.key_scopes: #{class_name} must be a subclass of " \
+                                "I18n::Tasks::Scanners::PrismMatchers::KeyScope. See #{PRISM_EXTENSIONS_DOC}"
+          end
+          key_scope_class.new(scanner: self)
+        end
+        built_in = prism_rails? ? PrismMatchers::RailsKeyScopes::ALL.map { |klass| klass.new(scanner: self) } : []
+        (configured + built_in).freeze
+      end
     end
 
     def prism_matchers

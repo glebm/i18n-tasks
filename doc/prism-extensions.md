@@ -14,10 +14,18 @@ scanner has three extension points, all built on Parser AST nodes:
 
 Before this change, all of (1) and (2) were silently ignored with `prism:` set.
 
-The Prism scanner has one extension point for (1) and (2): **matchers**. A matcher gets a `Prism::CallNode` and
-returns the keys the call uses. Translation calls themselves (`t`, `I18n.t`, …) are found by a built-in matcher,
-`TranslateMatcher`, and a project's own translation methods are subclasses of it. There is no separate
-`receiver_messages` setting for Prism. The aim is a small, stable API rather than a framework.
+The Prism scanner has two extension points:
+
+- **Matchers**, for (1) and (2). A matcher gets a `Prism::CallNode` and a context (the file, class and method around
+  the call) and returns the keys the call uses. Translation calls themselves (`t`, `I18n.t`, …) are found by a
+  built-in matcher, `TranslateMatcher`, and a project's own translation methods are subclasses of it. There is no
+  separate `receiver_messages` setting for Prism.
+- **Key scopes** say what a relative key (`t(".title")`) is relative to in a file, class or method. The Rails mode's
+  rules for views, ViewComponent, controllers and mailers are built-in key scopes, written with the same API. Cells,
+  or components in another folder, are a key scope in the project. They replace `search.relative_roots`, which the
+  Prism scanner does not read.
+
+The aim is a small, stable API rather than a framework.
 
 [skills/i18n-tasks-prism-matcher/SKILL.md](../skills/i18n-tasks-prism-matcher/SKILL.md) is an agent skill for
 writing a matcher, with the steps and checks below.
@@ -60,7 +68,7 @@ Both are matchers in the Prism scanner: (a) are built in, and (b) is a three-lin
 | Matcher                     | `prism: "rails"`                                                  | `prism: "ruby"`                                  |
 |-----------------------------|-------------------------------------------------------------------|--------------------------------------------------|
 | `PrismMatchers::TranslateMatcher` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
-| `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI | Warns: model translations need the Rails mode |
+| `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. A matcher can replace it for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Warns: model translations need the Rails mode |
 | `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Warns: relative keys in mailers need the Rails mode |
 
 No warning is logged for the no-ops. Any other parser matcher, including `MessageReceiversMatcher` subclasses, is
@@ -113,8 +121,9 @@ class PageTitleMatcher < I18n::Tasks::Scanners::PrismMatchers::BaseMatcher
   end
 
   # @param node [Prism::CallNode]
+  # @param context [I18n::Tasks::Scanners::PrismMatchers::Context]
   # @return [nil, Match, Array<Match>]
-  def match(node)
+  def match(node, context)
     return unless node.receiver.nil?
 
     args, keywords = arguments(node)          # literals as Ruby values, keyword names as Strings
@@ -134,18 +143,25 @@ search:
 - `BaseMatcher.new(scanner:)`, as for parser matchers; `scanner.config` gives the search config (e.g. `strict`).
 - `messages` returns method names as Symbols or Strings, or `nil` for every call. It is read once, when the scanner
   is set up; anything else raises an `ArgumentError` naming the matcher.
-- `match(node)` receives a `Prism::CallNode` and returns `nil` (or `false`), one `Match`, or an Array of them.
-  Anything else raises an `ArgumentError` naming the matcher, so a mistake fails the scan instead of losing keys
-  silently.
+- `match(node, context)` receives a `Prism::CallNode` and a `Context`, and returns `nil` (or `false`), one `Match`,
+  or an Array of them. Anything else raises an `ArgumentError` naming the matcher, so a mistake fails the scan
+  instead of losing keys silently.
+- The `Context` (`PrismMatchers::Context`) tells where the call is: `file_path`, `template?` (not a `.rb` file),
+  `rails?`, `class_name` (e.g. `"Admin::UsersController"`, with the modules around it), `class_path`
+  (`["admin", "users_controller"]`), `superclass_name` (as written), `method_name` and `private_method?`. For model
+  rules it resolves models as the Rails rules do: `model_key(node)` (`"admin/user"` for `User` inside
+  `module Admin`, or the current class for `nil` and `self`), `model_ancestors(model_key)` (superclasses in the
+  scanned files, for STI) and `model_includes(model_key)` (the modules the model and its superclasses `include`).
+  The scanner reuses one context for every call, so read what you need and do not keep it.
 - Helpers: `arguments(node)` (the same argument reading as `t` calls: literals as values, values that cannot be
   read statically as nil, in their place), `literal_string(value)`, `constant_name(node)` (`"Foo::Bar"`, `"::I18n"`,
   or nil), and `translation(key, options: {}, candidate_keys: [])`, which builds a `Match`.
 - `translation` takes a String or Symbol key, and raises for anything else, and for candidate keys of a relative
   key (which the visitor could not resolve).
 - The visitor turns each `Match` into the same `TranslationCall` a `t` call produces at that node, so:
-  - a key starting with `.` is relative and resolved like `t(".key")` at the same place: views, partials, view
-    components, controller actions (with candidate keys for parent paths), mailers, and actions using a
-    `before_action` method;
+  - a key starting with `.` is relative and resolved like `t(".key")` at the same place, by the
+    [key scopes](#key-scopes): views, partials, view components, controller actions (and the controller), mailers,
+    actions using a `before_action` method, and the project's own key scopes;
   - the `"scope"` option is applied, and the key is dropped if the scope cannot be read;
   - `candidate_keys` are reported like those of `human_attribute_name`.
 - Matchers also run on the code in `i18n-tasks-use` magic comments.
@@ -158,23 +174,112 @@ search:
 For each method call, the Prism scanner asks, in this order:
 
 1. The built-in `TranslateMatcher`.
-2. In Rails mode, the built-in Rails rules (`before_action`, `human_attribute_name`, `model_name.human`, `mail`,
-   `default_i18n_subject`).
-3. The matchers in `ast_matchers`: first those whose `messages` include the method name, then those with `messages`
+2. The matchers in `ast_matchers`: first those whose `messages` include the method name, then those with `messages`
    `nil`, each in the order listed.
+3. In Rails mode, the built-in Rails rules (`before_action`, `human_attribute_name`, `model_name.human`, `mail`,
+   `default_i18n_subject`).
 
 The first that matches claims the call, and later ones are not asked. This prevents duplicate occurrences, and lets
-ports of built-in matchers be listed in either mode. The arguments and block of a call claimed by a matcher are
+a matcher replace a Rails rule for the calls it claims, e.g. `human_attribute_name` of ActiveModel classes. A matcher
+that returns `nil` leaves the call to the Rails rules. The arguments and block of a call claimed by a matcher are
 still visited, so `page_title(t(".a"))` finds both keys, and in a controller an action that calls a method of the
 controller still gets that method's keys. Calls the built-in Rails rules handle are an exception: their arguments
 and block are not visited (except for `before_action`).
 
 Deliberately not in the API:
 
-- No access to the visitor's context (current class, method, path). Matchers return relative keys and the visitor
-  resolves them; this keeps the visitor's internals (`Root`, `ParsedClass`, …) private and free to change.
+- No access to the visitor's tree (`Root`, `ParsedClass`, …): the `Context` gives what matchers and key scopes need,
+  so the tree stays private and free to change.
 - No occurrence or location building: the visitor uses the call node's location.
 - No hook for non-call nodes. All matchers seen so far match calls.
+
+### ActiveModel attributes (AttrJson)
+
+`human_attribute_name` of an ActiveModel class, such as an AttrJson model, uses `activemodel.attributes`, and the
+Rails rule reports `activerecord.attributes` ([#738](https://github.com/glebm/i18n-tasks/issues/738)). A matcher
+claims those calls and leaves the others to the Rails rule:
+
+```ruby
+class AttrJsonMatcher < I18n::Tasks::Scanners::PrismMatchers::BaseMatcher
+  def messages = %i[human_attribute_name]
+
+  def match(node, context)
+    model = context.model_key(node.receiver)
+    return unless model && context.model_includes(model).include?("AttrJson::Model")
+
+    args, = arguments(node)
+    attribute = literal_string(args.first)
+    return unless attribute
+
+    keys = [model, *context.model_ancestors(model)].map { |key| "activemodel.attributes.#{key}.#{attribute}" }
+    translation(keys.first, candidate_keys: [*keys.drop(1), "attributes.#{attribute}"])
+  end
+end
+```
+
+`AttrJsonModels::Foo::Bar.human_attribute_name(:attribute)` then uses
+`activemodel.attributes.attr_json_models/foo/bar.attribute`, and `User.human_attribute_name(:name)` still uses
+`activerecord.attributes.user.name`.
+
+## Key scopes
+
+A key scope says what a relative key is relative to. It gets the same `Context` as a matcher, for the place where
+the key is used, and returns the scopes, most specific first, each a list of key parts; or `nil` when it does not
+apply, to let the next key scope decide. An empty list means the key is not used.
+
+```ruby
+# Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to
+# "decidim.hero.title", as Cell::Translation does.
+class CellKeyScope < I18n::Tasks::Scanners::PrismMatchers::KeyScope
+  ROOT = %r{\A(?:.*/)?app/cells/}
+
+  def scopes(context)
+    return unless context.file_path&.match?(ROOT)
+
+    if context.template?
+      [template_path(context.file_path, ROOT)[0...-1]]
+    elsif context.class_name&.end_with?("Cell")
+      [class_path(context, suffix: "_cell")]
+    else
+      []
+    end
+  end
+end
+```
+
+```yaml
+search:
+  prism: "rails"
+  key_scopes:
+    - CellKeyScope
+```
+
+- `KeyScope.new(scanner:)`, as for matchers.
+- Helpers: `template_path(file_path, root)` (the folders and the file name without extensions or the `_` of a
+  partial, under `root`) and `class_path(context, suffix:)` (the class path without a suffix such as `"_cell"`).
+- The key scopes in `search.key_scopes` are asked first, in the order listed. With `prism: "rails"`, the built-in
+  ones follow, in `PrismMatchers::RailsKeyScopes`: `Views` (files under the last `app/views/`, outside classes),
+  `ViewComponent` (classes under `app/components/` and their templates, including sidecar templates), `Controller`
+  (`*Controller` classes: the action, then the controller, as Rails looks them up) and `Mailer` (`*Mailer`
+  classes). With `prism: "ruby"`, only the configured ones are used.
+- For ViewComponent in another folder, subclass `RailsKeyScopes::ViewComponent` and override `root`:
+
+  ```ruby
+  class FrontendComponentKeyScope < I18n::Tasks::Scanners::PrismMatchers::RailsKeyScopes::ViewComponent
+    def root = %r{\A(?:.*/)?app/frontend/components/}
+  end
+  ```
+
+- Relative keys in private methods of controllers, mailers and components are not resolved by the built-in key
+  scopes: the actions that call those methods get their keys. A key scope of your own decides for itself.
+- A class that is not a `KeyScope` in `key_scopes`, or a result that is not `nil` or a list of key part lists,
+  raises an `ArgumentError`. The parser scanner does not read `key_scopes`.
+
+On Decidim, `CellKeyScope` finds 21 keys in cells and their templates, such as
+`decidim.newsletter_templates.image_text_cta_settings_form.cta_url`, that the Prism scanner otherwise drops. Where
+`relative_roots` read a cell method's key from the file and method name, e.g.
+`decidim.conferences.conference_speaker_cell.personal_url.personal_website`, the key scope gives the key that
+`Cell::Translation` looks up, `decidim.conferences.conference_speaker.personal_website`.
 
 ## Custom scanners
 
@@ -192,7 +297,8 @@ Prism matcher. `RelativeKeys#absolute_key` and `OccurrenceFromPosition` stay as 
 - Prism matchers in `ast_matchers`, and `TranslateMatcher` for translation methods. Legacy built-in matchers are
   mapped as above.
 - With `prism:` set, a warning (once per process) for each extension the Prism scanner ignores: `receiver_messages`,
-  parser matchers (including `MessageReceiversMatcher` subclasses), and `DefaultI18nSubjectMatcher` in Ruby mode.
+  parser matchers (including `MessageReceiversMatcher` subclasses), and `RailsModelMatcher` and
+  `DefaultI18nSubjectMatcher` in Ruby mode.
   Without `prism:`, and on files read with `i18n-tasks-skip-prism`, a warning for Prism matchers, which the parser
   scanner cannot run.
 
@@ -218,9 +324,8 @@ Prism matcher. `RelativeKeys#absolute_key` and `OccurrenceFromPosition` stay as 
 
 1. **Registration key.** Reuse `ast_matchers` for Prism matchers (proposed), or add `prism_matchers` /
    `I18n::Tasks.add_prism_matcher` and deprecate `ast_matchers` with the parser?
-2. **Context for matchers.** Is resolving relative keys from the visitor enough, or do matchers need the current
-   class/method (e.g. for `self.class.human_attribute_name`-style rules)? Exposing it fixes the visitor's internal
-   structure as API.
+2. **Registration of key scopes.** A separate `key_scopes` list (as implemented), or key scopes in `ast_matchers`
+   next to the matchers, told apart by their base class?
 3. **`DefaultI18nSubjectMatcher` in Ruby mode / outside `*Mailer` classes.** Accept the narrower Prism behaviour, or
    make the Prism mailer rules detect mailers by superclass or path (`app/mailers/`)?
 4. **Warning level.** Warnings are `[WARN]` once per process. Should they be `[DEPRECATED]` already, or silenceable?
