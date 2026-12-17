@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "strscan"
-
 module I18n::Tasks::KeyPatternMatching
   extend self # rubocop:disable Style/ModuleFunction
 
