@@ -479,4 +479,27 @@ RSpec.describe "Unused keys" do
       expect(task.unused_keys.key_names(root: true)).to be_empty
     end
   end
+
+  describe "dynamic keys with multibyte characters before the interpolation" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        "base_locale" => "en",
+        "locales" => ["en"],
+        "search" => {"paths" => ["app/"], "strict" => false}
+      }.to_yaml,
+      "config/locales/en.yml" => {
+        "en" => {
+          "категория" => {
+            "books" => {"title" => "Books"},
+            "misc" => "Misc"
+          }
+        }
+      }.to_yaml,
+      "app/models/example.rb" => %(I18n.t("категория.\#{key}.title")\n)
+    )
+
+    it "keeps the part of the key after the interpolation" do
+      expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.категория.misc")
+    end
+  end
 end
