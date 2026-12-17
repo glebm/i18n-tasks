@@ -1,70 +1,21 @@
 # Extending the Prism scanner
 
-Status: implemented for the next minor release, except the later deprecations (see
-[Deprecation path](#deprecation-path)).
+The Prism scanner is extended with classes listed in `search.extensions` (or added from code with
+`I18n::Tasks.add_extension`). Each one subclasses `I18n::Tasks::Scanners::PrismMatchers::Extension` and is:
 
-The plan is to make Prism the default Ruby scanner and later drop the whitequark/parser gem. The parser-based
-scanner has three extension points, all built on Parser AST nodes:
+- a **matcher**, if it implements `match`: it gets a `Prism::CallNode` and a context (the file, class and method
+  around the call) and returns the keys the call uses. Translation calls (`t`, `I18n.t`, …) are found by a built-in
+  matcher, `TranslateMatcher`, and a project's own translation methods are subclasses of it;
+- a **key scope**, if it implements `scopes`: it says what a relative key (`t(".title")`) is relative to in a file,
+  class or method. The Rails mode's rules for views, ViewComponent, controllers and mailers are built-in key scopes.
+  Key scopes replace `search.relative_roots`, which the Prism scanner does not read;
+- or both, e.g. for cells: a matcher for a cell helper and a key scope for the cell's relative keys.
 
-1. `search.ast_matchers`: classes subclassing `I18n::Tasks::Scanners::AstMatchers::BaseMatcher` and implementing
-   `convert_to_key_occurrences(send_node, method_name, location:)` on Parser `send` nodes. Also added with
-   `I18n::Tasks.add_ast_matcher`.
-2. `search.receiver_messages`: `[receiver, message]` pairs, where the receiver is a Parser `AST::Node`.
-3. Custom scanners (`search.scanners`, `I18n::Tasks.add_scanner`).
-
-Before this change, all of (1) and (2) were silently ignored with `prism:` set.
-
-The Prism scanner has one extension point, `search.extensions`: a list of classes, each a matcher, a key scope, or
-both.
-
-- **Matchers**, for (1) and (2). A matcher gets a `Prism::CallNode` and a context (the file, class and method around
-  the call) and returns the keys the call uses. Translation calls themselves (`t`, `I18n.t`, …) are found by a
-  built-in matcher, `TranslateMatcher`, and a project's own translation methods are subclasses of it. There is no
-  separate `receiver_messages` setting for Prism.
-- **Key scopes** say what a relative key (`t(".title")`) is relative to in a file, class or method. The Rails mode's
-  rules for views, ViewComponent, controllers and mailers are built-in key scopes, written with the same API. Cells,
-  or components in another folder, are a key scope in the project. They replace `search.relative_roots`, which the
-  Prism scanner does not read.
-
-A class can be both, e.g. for cells: a matcher for a cell helper and a key scope for the cell's relative keys.
-
-The aim is a small, stable API rather than a framework.
+The Prism scanner does not read `search.ast_matchers` or `search.receiver_messages`, which are for the
+whitequark/parser scanner.
 
 [skills/i18n-tasks-prism-matcher/SKILL.md](../skills/i18n-tasks-prism-matcher/SKILL.md) is an agent skill for
 writing a matcher, with the steps and checks below.
-
-## How the extension points are used
-
-From a sample of the public `config/i18n-tasks.yml` files GitHub code search returns for `ast_matchers` (100 of
-~170 results), and Ruby code search for `BaseMatcher`, `MessageReceiversMatcher`, `convert_to_key_occurrences`,
-`receiver_messages`, `RubyScanner` and `FileScanner` outside of i18n-tasks and its forks:
-
-- **`ast_matchers` lists only the built-in matchers.** `DefaultI18nSubjectMatcher` (Mastodon and its forks,
-  gather-community, …) and `RailsModelMatcher` (otwarchive, puzzle/skills, betagouv/acces-cible, …), often both, as
-  in the config template. Most configs that mention them, e.g. openstreetmap-website, avo, lago-api,
-  govuk-forms and Energy-Sparks, have the template's commented-out `add_ast_matcher` line.
-- **One custom matcher found:** thewca/worldcubeassociation.org subclasses `MessageReceiversMatcher` to treat
-  `I18nUtils.optional_t(key)` as a translation call, registered with `I18n::Tasks.add_ast_matcher 'OptionalTMatcher'`:
-
-  ```ruby
-  class OptionalTMatcher < I18n::Tasks::Scanners::AstMatchers::MessageReceiversMatcher
-    def initialize(scanner:)
-      super(scanner: scanner, receivers: [::AST::Node.new(:const, [nil, :I18nUtils])], message: :optional_t)
-    end
-  end
-  ```
-
-  This is a `receiver_messages` entry in disguise; there are no direct subclasses of `BaseMatcher` in the results.
-- **`receiver_messages` has no users in the code search results** outside of i18n-tasks: it can only be written in
-  Ruby (Parser nodes cannot be written in YAML), and it replaces the default `t`/`I18n.t` calls and all of
-  `ast_matchers`, which makes it awkward to use.
-- **Custom scanners don't use Parser.** The ones found (worldcubeassociation.org, decko, codeocean, codeharbor,
-  search-gov, inertia_i18n, marriage-booklet, e2e-tester, …) subclass `FileScanner` and use regular expressions,
-  `OccurrenceFromPosition` and `RelativeKeys`. One project (e2e-tester) prepends a module overriding `absolute_key`
-  on `RubyAstScanner`. None subclass `RubyScanner` to reach the Parser AST.
-
-So almost all real-world use is (a) the two built-in matchers, and (b) "also treat `X.foo(key)` as `t(key)`".
-Both are matchers in the Prism scanner: (a) are built in, and (b) is a three-line subclass of `TranslateMatcher`.
 
 ## Built-in matchers
 
@@ -89,7 +40,7 @@ Differences from the parser scanner, kept as they are:
 `::I18n`. For a project's own translation methods, subclass it and set `messages` and `receivers`:
 
 ```ruby
-# The parser scanner's OptionalTMatcher above, ported:
+# `I18nUtils.optional_t(key)`, e.g. ported from a parser-scanner MessageReceiversMatcher subclass:
 class OptionalTMatcher < I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher
   def messages = %i[optional_t]
   def receivers = ["I18nUtils"]
@@ -113,9 +64,9 @@ search:
   translation calls in its arguments are found.
 
 `search.receiver_messages` stays as it is for the parser scanner. The Prism scanner does not read it, and logs a
-warning pointing to `TranslateMatcher` when it is set. It had no users in the code search above.
+warning pointing to `TranslateMatcher` when it is set.
 
-## Prism matcher API
+## Matchers
 
 ```ruby
 class PageTitleMatcher < I18n::Tasks::Scanners::PrismMatchers::Extension
@@ -186,13 +137,6 @@ that returns `nil` leaves the call to the Rails rules. The arguments and block o
 still visited, so `page_title(t(".a"))` finds both keys, and in a controller an action that calls a method of the
 controller still gets that method's keys. Calls the built-in Rails rules handle are an exception: their arguments
 and block are not visited (except for `before_action`).
-
-Deliberately not in the API:
-
-- No access to the visitor's tree (`Root`, `ParsedClass`, …): the `Context` gives what matchers and key scopes need,
-  so the tree stays private and free to change.
-- No occurrence or location building: the visitor uses the call node's location.
-- No hook for non-call nodes. All matchers seen so far match calls.
 
 ### ActiveModel attributes (AttrJson)
 
@@ -278,12 +222,6 @@ search:
   class SpeakerCell` gives `["decidim", "conferences", "speaker_cell"]`.
 - A result that is not `nil` or a list of key part lists raises an `ArgumentError`.
 
-On Decidim, `CellKeyScope` finds 21 keys in cells and their templates, such as
-`decidim.newsletter_templates.image_text_cta_settings_form.cta_url`, that the Prism scanner otherwise drops. Where
-`relative_roots` read a cell method's key from the file and method name, e.g.
-`decidim.conferences.conference_speaker_cell.personal_url.personal_website`, the key scope gives the key that
-`Cell::Translation` looks up, `decidim.conferences.conference_speaker.personal_website`.
-
 ## Matchers and key scopes in one class
 
 Matchers and key scopes are both subclasses of `PrismMatchers::Extension`, which has the helpers of both. To write a
@@ -311,50 +249,3 @@ class CellExtension < I18n::Tasks::Scanners::PrismMatchers::Extension
   end
 end
 ```
-
-## Custom scanners
-
-`FileScanner` subclasses with their own `scan_file` (the common case) are unaffected.
-
-Subclasses of `RubyScanner` or `ErbAstScanner` that override Parser-specific methods
-(`ast_to_occurences`, `path_to_ast_and_comments`, `setup_ast_matchers`, …) stop working when the parser gem is
-removed. None were found in public code; the README and wiki should point such scanners to `FileScanner`, or to a
-Prism matcher. `RelativeKeys#absolute_key` and `OccurrenceFromPosition` stay as public helpers for custom scanners.
-
-## Deprecation path
-
-**Next minor (this change):**
-
-- `search.extensions` and `I18n::Tasks.add_extension` for Prism matchers and key scopes, and `TranslateMatcher` for
-  translation methods. The Prism scanner does not read `ast_matchers`.
-- With `prism:` set, a warning (once per process) for `receiver_messages`, and one for `ast_matchers` naming the
-  entries it ignores: all of them in Ruby mode, all but `RailsModelMatcher` and `DefaultI18nSubjectMatcher` in Rails
-  mode.
-  Without `prism:`, and on files read with `i18n-tasks-skip-prism`, a warning for `extensions`, which the parser
-  scanner cannot run.
-
-**When Prism becomes the default (a later minor):**
-
-- `[DEPRECATED]` warnings for `receiver_messages` and `AstMatchers::BaseMatcher` subclasses, including
-  `MessageReceiversMatcher` subclasses, each naming the Prism replacement; and for the `prism:` value `false`/unset
-  as an explicit opt-out of Prism, if there is one.
-- Built-in `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` names keep working without warning in
-  the Rails mode, which handles both: they are in many configs. There is no Prism matcher for them; the Ruby mode
-  warns and points to the Rails mode.
-- The config template lists `PrismMatchers` only.
-
-**Major (parser removed):**
-
-- Remove `receiver_messages`, `AstMatchers::BaseMatcher`, `MessageReceiversMatcher`, `RubyAstCallFinder`, the parser
-  code paths in `RubyScanner`/`ErbAstScanner`, and the `i18n-tasks-skip-prism` magic comment.
-- `receiver_messages` and parser matchers become a configuration error naming the replacement.
-- Accept the names `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` in config, as no-ops in the
-  Rails mode.
-
-## Open questions
-
-1. **`DefaultI18nSubjectMatcher` in Ruby mode / outside `*Mailer` classes.** Accept the narrower Prism behaviour, or
-   make the Prism mailer rules detect mailers by superclass or path (`app/mailers/`)?
-2. **Warning level.** Warnings are `[WARN]` once per process. Should they be `[DEPRECATED]` already, or silenceable?
-3. **Nested calls of the Rails rules.** Should the arguments and block of calls the Rails rules handle be visited,
-   e.g. `t(".body")` inside `mail(to: …) { … }`? That would find more keys in existing projects.
