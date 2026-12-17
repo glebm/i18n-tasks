@@ -499,7 +499,7 @@ search:
 
 For other calls, subclass `I18n::Tasks::Scanners::PrismMatchers::Extension` and implement `match(node, context)`, which gets the call and where it is: the file, class and method. Matchers from the config run before the Rails rules, so a matcher can take over `human_attribute_name` for some models.
 
-The Prism scanner does not read `receiver_messages`, and ignores matchers written for the whitequark/parser scanner with a warning. Prism matchers listed in `ast_matchers` still run, with a deprecation warning: move them to `extensions`. The built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` are handled by the Rails mode, and ignored with a warning with `prism: "ruby"`.
+The Prism scanner does not read `ast_matchers` or `receiver_messages`, which are for the whitequark/parser scanner, and logs a warning when they are set. The Rails mode handles the built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` itself, so those two need no warning or change with `prism: "rails"`.
 
 The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by key scopes: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. For cells, or components in another folder, implement `scopes(context)` in an `Extension` subclass. One class can implement both `match` and `scopes`.
 

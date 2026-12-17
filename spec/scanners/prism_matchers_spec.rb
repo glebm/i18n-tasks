@@ -192,11 +192,14 @@ RSpec.describe "Prism scanner extensions" do
       expect(warnings).to contain_exactly(a_string_including("DefaultI18nSubjectMatcher", 'prism: "rails"'))
     end
 
-    it "warns about MessageReceiversMatcher subclasses and suggests TranslateMatcher" do
+    it "is not read, with one warning naming the ignored entries and pointing to search.extensions" do
       source = "I18nUtils.optional_t('optional')\nI18n.t('regular')\n"
-      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::OptionalTMatcher])).to eq(%w[regular])
+      config = {ast_matchers: %w[PrismExtensionsSpec::OptionalTMatcher PrismExtensionsSpec::LegacyMatcher
+        I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher]}
+      expect(keys(source, **config)).to eq(%w[regular])
       expect(warnings).to contain_exactly(
-        a_string_including("PrismExtensionsSpec::OptionalTMatcher", "PrismMatchers::TranslateMatcher")
+        a_string_including("not used by the Prism scanner",
+          "ignores PrismExtensionsSpec::OptionalTMatcher, PrismExtensionsSpec::LegacyMatcher.", "`search.extensions`")
       )
     end
 
@@ -205,11 +208,9 @@ RSpec.describe "Prism scanner extensions" do
       expect(keys(source, extensions: %w[PrismExtensionsSpec::PrismOptionalTMatcher])).to eq(%w[optional regular])
     end
 
-    it "warns about and ignores Parser matchers" do
-      expect(keys("I18n.t('a')", ast_matchers: %w[PrismExtensionsSpec::LegacyMatcher])).to eq(%w[a])
-      expect(warnings).to contain_exactly(
-        a_string_including("PrismExtensionsSpec::LegacyMatcher", "ignored by the Prism scanner")
-      )
+    it "does not run Prism extensions listed in it" do
+      expect(keys("page_title('a')\n", ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher])).to eq([])
+      expect(warnings).to contain_exactly(a_string_including("ignores PrismExtensionsSpec::PageTitleMatcher"))
     end
 
     it "warns once per message" do
@@ -237,19 +238,6 @@ RSpec.describe "Prism scanner extensions" do
         expect(scanner.send(:scan_file, file.path).map(&:first)).to eq(%w[b])
       end
       expect(warnings).to contain_exactly(a_string_including("not run on files scanned with the whitequark/parser"))
-    end
-
-    it "still runs Prism extensions, with a deprecation warning pointing to search.extensions" do
-      expect(keys("page_title('a')\n", ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher])).to eq(%w[a])
-      expect(warnings).to contain_exactly(
-        a_string_including("PrismExtensionsSpec::PageTitleMatcher", "deprecated", "`search.extensions`")
-      )
-    end
-
-    it "runs a matcher listed in both search.extensions and ast_matchers once, without a warning" do
-      config = {extensions: %w[PrismExtensionsSpec::PageTitleMatcher], ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher]}
-      expect(keys("page_title('a')\n", **config)).to eq(%w[a])
-      expect(warnings).to be_empty
     end
   end
 

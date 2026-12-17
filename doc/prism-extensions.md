@@ -71,11 +71,12 @@ Both are matchers in the Prism scanner: (a) are built in, and (b) is a three-lin
 | Matcher                     | `prism: "rails"`                                                  | `prism: "ruby"`                                  |
 |-----------------------------|-------------------------------------------------------------------|--------------------------------------------------|
 | `PrismMatchers::TranslateMatcher` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
-| `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. A matcher can replace it for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Warns: model translations need the Rails mode |
-| `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Warns: relative keys in mailers need the Rails mode |
+| `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. A matcher can replace it for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Ignored, with the `ast_matchers` warning: model translations need the Rails mode |
+| `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Ignored, with the `ast_matchers` warning: relative keys in mailers need the Rails mode |
 
-No warning is logged for the no-ops. Any other parser matcher, including `MessageReceiversMatcher` subclasses, is
-ignored by the Prism scanner with a warning that names the Prism base class to port it to.
+The Prism scanner does not read `ast_matchers`. When it lists anything other than these two in the Rails mode, one
+warning names the ignored entries and points to `extensions`. Port a parser matcher to a subclass of
+`TranslateMatcher` (for `MessageReceiversMatcher` subclasses) or `Extension`.
 
 Differences from the parser scanner, kept as they are:
 
@@ -325,14 +326,12 @@ Prism matcher. `RelativeKeys#absolute_key` and `OccurrenceFromPosition` stay as 
 **Next minor (this change):**
 
 - `search.extensions` and `I18n::Tasks.add_extension` for Prism matchers and key scopes, and `TranslateMatcher` for
-  translation methods. Prism extensions listed in `ast_matchers` (or added with `add_ast_matcher`) still run, with a
-  `[DEPRECATED]` warning pointing to `extensions`. Legacy built-in matchers are
-  mapped as above.
-- With `prism:` set, a warning (once per process) for each extension the Prism scanner ignores: `receiver_messages`,
-  parser matchers (including `MessageReceiversMatcher` subclasses), and `RailsModelMatcher` and
-  `DefaultI18nSubjectMatcher` in Ruby mode.
-  Without `prism:`, and on files read with `i18n-tasks-skip-prism`, a warning for `extensions` and for Prism
-  extensions in `ast_matchers`, which the parser scanner cannot run.
+  translation methods. The Prism scanner does not read `ast_matchers`.
+- With `prism:` set, a warning (once per process) for `receiver_messages`, and one for `ast_matchers` naming the
+  entries it ignores: all of them in Ruby mode, all but `RailsModelMatcher` and `DefaultI18nSubjectMatcher` in Rails
+  mode.
+  Without `prism:`, and on files read with `i18n-tasks-skip-prism`, a warning for `extensions`, which the parser
+  scanner cannot run.
 
 **When Prism becomes the default (a later minor):**
 
@@ -349,7 +348,6 @@ Prism matcher. `RelativeKeys#absolute_key` and `OccurrenceFromPosition` stay as 
 - Remove `receiver_messages`, `AstMatchers::BaseMatcher`, `MessageReceiversMatcher`, `RubyAstCallFinder`, the parser
   code paths in `RubyScanner`/`ErbAstScanner`, and the `i18n-tasks-skip-prism` magic comment.
 - `receiver_messages` and parser matchers become a configuration error naming the replacement.
-- Prism extensions in `ast_matchers` stop running: `ast_matchers` only accepts the built-in names below.
 - Accept the names `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` in config, as no-ops in the
   Rails mode.
 

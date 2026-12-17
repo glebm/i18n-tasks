@@ -99,10 +99,9 @@ search:
     - PageTitleMatcher
 ```
 
-Matchers written for the parser scanner (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and
-`receiver_messages` are ignored by the Prism scanner with a warning: replace them with the classes above and remove
-the old entries. Move Prism matchers listed in `ast_matchers` to `extensions`: they still run there, with a
-deprecation warning. Keep `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` as they are: the Rails mode
+The Prism scanner does not read `ast_matchers` or `receiver_messages`, and warns when they list something it
+ignores. Port parser matchers (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and `receiver_messages` to the
+classes above, list those in `extensions`, and remove the old entries if the parser scanner is no longer used. Keep `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` as they are: the Rails mode
 handles both. With `prism: "ruby"`, both are ignored with a warning: use `prism: "rails"` for Rails code.
 
 ## 5. Check it
@@ -110,7 +109,7 @@ handles both. With `prism: "ruby"`, both are ignored with a warning: use `prism:
 1. Run `bundle exec i18n-tasks find <key>` for a key used only through the helper: it must list the call.
 2. Run `bundle exec i18n-tasks unused` and `missing` before and after adding the matcher. Keys used through the
    helper should leave `unused`, and no unrelated keys should change. Explain every difference.
-3. Check the log for `[WARN]` and `[DEPRECATED]` lines about `extensions`, `ast_matchers` or `receiver_messages`.
+3. Check the log for `[WARN]` lines about `extensions`, `ast_matchers` or `receiver_messages`.
 4. If the project has specs for its tooling, add one that scans a small source string:
 
    ```ruby
