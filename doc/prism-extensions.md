@@ -15,7 +15,7 @@ The Prism scanner does not read `search.ast_matchers` or `search.receiver_messag
 whitequark/parser scanner.
 
 [skills/i18n-tasks-prism-matcher/SKILL.md](../skills/i18n-tasks-prism-matcher/SKILL.md) is an agent skill for
-writing a matcher, with the steps and checks below.
+writing, registering and checking a matcher.
 
 ## Built-in matchers
 
@@ -225,8 +225,9 @@ search:
 ## Matchers and key scopes in one class
 
 Matchers and key scopes are both subclasses of `PrismMatchers::Extension`, which has the helpers of both. To write a
-matcher and a key scope in one class, implement `match` (with `messages`) and `scopes`. The scanner makes one instance per class and uses it as a matcher if the class implements `match`, and as
-a key scope if it implements `scopes`. A class in `extensions` that is not an `Extension`, or implements neither,
+matcher and a key scope in one class, implement `match` (with `messages`) and `scopes`. The scanner makes one
+instance per class and uses it as a matcher if the class implements `match`, and as a key scope if it implements
+`scopes`. A class in `extensions` that is not an `Extension`, or implements neither,
 raises an `ArgumentError`.
 
 ```ruby
@@ -245,7 +246,13 @@ class CellExtension < I18n::Tasks::Scanners::PrismMatchers::Extension
   def scopes(context)
     return unless context.file_path&.match?(ROOT)
 
-    context.class_name&.end_with?("Cell") ? [class_path(context, suffix: "_cell")] : []
+    if context.template?
+      [template_path(context.file_path, ROOT)[0...-1]]
+    elsif context.class_name&.end_with?("Cell")
+      [class_path(context, suffix: "_cell")]
+    else
+      []
+    end
   end
 end
 ```

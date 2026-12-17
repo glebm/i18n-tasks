@@ -218,17 +218,19 @@ RSpec.describe "Prism scanner extensions" do
       expect(warnings.size).to eq(1)
     end
 
-    it "warns about and skips Prism matchers when Prism is not used" do
+    it "warns about and skips Prism extensions when Prism is not used" do
       Tempfile.create(["matchers", ".rb"]) do |file|
         file.write("page_title('a')\nt('b')\n")
         file.flush
         scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher]})
         expect(scanner.send(:scan_file, file.path).map(&:first)).to eq(%w[b])
       end
-      expect(warnings).to contain_exactly(a_string_including("only used with `prism:` set"))
+      expect(warnings).to contain_exactly(
+        a_string_including("PageTitleMatcher is a Prism extension", "List it in `search.extensions`")
+      )
     end
 
-    it "warns that Prism matchers are not run on files the Parser scanner reads in Prism mode" do
+    it "warns that Prism extensions are not run on files the Parser scanner reads in Prism mode" do
       Tempfile.create(["matchers", ".rb"]) do |file|
         file.write("# i18n-tasks-skip-prism\npage_title('a')\nt('b')\n")
         file.flush
@@ -237,7 +239,7 @@ RSpec.describe "Prism scanner extensions" do
         )
         expect(scanner.send(:scan_file, file.path).map(&:first)).to eq(%w[b])
       end
-      expect(warnings).to contain_exactly(a_string_including("not run on files scanned with the whitequark/parser"))
+      expect(warnings).to contain_exactly(a_string_including("PageTitleMatcher is a Prism extension"))
     end
   end
 

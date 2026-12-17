@@ -180,7 +180,8 @@ module I18n::Tasks::Scanners
         Array(config[:ast_matchers]).each do |class_name|
           matcher_class = ActiveSupport::Inflector.constantize(class_name)
           if matcher_class <= PrismMatchers::Extension
-            warn_once(prism_matcher_skipped_warning("search.ast_matchers: #{class_name} is a Prism extension"))
+            warn_once("search.ast_matchers: #{class_name} is a Prism extension, which `ast_matchers` does not " \
+                      "run. List it in `search.extensions`. See #{PRISM_EXTENSIONS_DOC}")
             next
           end
           @matchers << matcher_class.new(scanner: self)
@@ -340,7 +341,7 @@ module I18n::Tasks::Scanners
                 "DefaultI18nSubjectMatcher are built in. See #{PRISM_EXTENSIONS_DOC}")
     end
 
-    # @param subject [String] what is skipped, e.g. "search.ast_matchers: Foo is a Prism matcher".
+    # @param subject [String] what is skipped, e.g. "search.extensions is for the Prism scanner".
     def prism_matcher_skipped_warning(subject)
       if config[:prism]
         "#{subject} and is not run on files scanned with the whitequark/parser scanner (`i18n-tasks-skip-prism`). " \
