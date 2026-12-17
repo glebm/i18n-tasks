@@ -4,8 +4,8 @@ module I18n::Tasks::Scanners
   module PrismMatchers
     # Where in the code a call is: the file, the class and the method around it.
     #
-    # Matchers get one as the second argument of {BaseMatcher#match}, and key scopes as the argument of
-    # {KeyScope#scopes}. The scanner reuses the object a matcher gets for the next calls, so read what you need in
+    # Matchers get one as the second argument of {Extension#match}, and key scopes as the argument of
+    # {Extension#scopes}. The scanner reuses the object a matcher gets for the next calls, so read what you need in
     # #match and do not keep the object.
     class Context
       # @param node [PrismScanners::Root] the place in the scanner's tree: the file, a module, a class, a method or

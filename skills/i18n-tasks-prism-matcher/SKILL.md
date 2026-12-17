@@ -7,7 +7,7 @@ description: Write, port or debug an i18n-tasks Prism matcher or key scope, so t
 
 i18n-tasks finds used keys by scanning Ruby with Prism (`search.prism: "rails"` or `"ruby"`). It knows `t`,
 `I18n.t` and, in Rails mode, Rails helpers such as `human_attribute_name`. Calls to a project's own helpers need a
-**matcher**: a Ruby class listed in `search.ast_matchers`. The reference is `doc/prism-extensions.md` in the
+**matcher**: a Ruby class listed in `search.extensions`. The reference is `doc/prism-extensions.md` in the
 i18n-tasks repository (https://github.com/glebm/i18n-tasks/blob/main/doc/prism-extensions.md).
 
 ## 1. Find the calls
@@ -64,7 +64,8 @@ Also read the helper's definition, so the matcher returns the keys it really loo
 - `key` is a String or Symbol. A key starting with `.` is relative and is resolved like `t(".key")` where the call
   is (view, partial, controller action, mailer, or a key scope of the project). Do not resolve it yourself. If
   relative keys in some folder (e.g. `app/cells`) are not resolved at all, write a key scope instead of a matcher:
-  see "Key scopes" in the reference.
+  see "Key scopes" in the reference. One class can be both: subclass `PrismMatchers::Extension` and implement `match`
+  and `scopes`.
 - `context` gives `file_path`, `class_name`, `superclass_name`, `method_name`, `private_method?`, and model lookups:
   `model_key(node.receiver)`, `model_ancestors(model_key)` and `model_includes(model_key)`. Use them to decide
   whether the call is yours, e.g. only for models that `include AttrJson::Model`. Do not keep `context`: it is
@@ -78,7 +79,7 @@ Also read the helper's definition, so the matcher returns the keys it really loo
   can know.
 - No state between calls, and no file or network access: `match` runs for every matching call in every file.
 
-The scanner asks, for each call: the built-in `TranslateMatcher`, then the `ast_matchers` (first those whose
+The scanner asks, for each call: the built-in `TranslateMatcher`, then the matchers in `extensions` (first those whose
 `messages` include the method name, then those with `messages` `nil`, each in the order listed), then (Rails mode)
 the built-in Rails rules. So listing a catch-all matcher first does not make it run before a named one, and a
 matcher for `human_attribute_name` replaces the Rails rule for the calls it claims; return `nil` for the rest. The
@@ -94,13 +95,14 @@ ERB:
 <% require "./lib/i18n_tasks/page_title_matcher" %>
 search:
   prism: "rails"
-  ast_matchers:
+  extensions:
     - PageTitleMatcher
 ```
 
 Matchers written for the parser scanner (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and
 `receiver_messages` are ignored by the Prism scanner with a warning: replace them with the classes above and remove
-the old entries. Keep `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` as they are: the Rails mode
+the old entries. Move Prism matchers listed in `ast_matchers` to `extensions`: they still run there, with a
+deprecation warning. Keep `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` as they are: the Rails mode
 handles both. With `prism: "ruby"`, both are ignored with a warning: use `prism: "rails"` for Rails code.
 
 ## 5. Check it
@@ -108,11 +110,11 @@ handles both. With `prism: "ruby"`, both are ignored with a warning: use `prism:
 1. Run `bundle exec i18n-tasks find <key>` for a key used only through the helper: it must list the call.
 2. Run `bundle exec i18n-tasks unused` and `missing` before and after adding the matcher. Keys used through the
    helper should leave `unused`, and no unrelated keys should change. Explain every difference.
-3. Check the log for `[WARN]` lines about `ast_matchers` or `receiver_messages`.
+3. Check the log for `[WARN]` and `[DEPRECATED]` lines about `extensions`, `ast_matchers` or `receiver_messages`.
 4. If the project has specs for its tooling, add one that scans a small source string:
 
    ```ruby
-   scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails", ast_matchers: %w[PageTitleMatcher]})
+   scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails", extensions: %w[PageTitleMatcher]})
    source = "page_title('.title')"
    results = scanner.send(:process_prism_results, "app/views/events/show.html.erb",
                           Prism.parse(source, **I18n::Tasks::Scanners::RubyScanner::PRISM_PARSE_OPTIONS))

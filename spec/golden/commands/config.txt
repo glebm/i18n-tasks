@@ -34,6 +34,7 @@ search:
     - exclude:
       - "*.erb"
       - "*.rb"
+  extensions: []
   ast_matchers: []
   strict: true
 translation:

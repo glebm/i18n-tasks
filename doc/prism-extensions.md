@@ -14,7 +14,8 @@ scanner has three extension points, all built on Parser AST nodes:
 
 Before this change, all of (1) and (2) were silently ignored with `prism:` set.
 
-The Prism scanner has two extension points:
+The Prism scanner has one extension point, `search.extensions`: a list of classes, each a matcher, a key scope, or
+both.
 
 - **Matchers**, for (1) and (2). A matcher gets a `Prism::CallNode` and a context (the file, class and method around
   the call) and returns the keys the call uses. Translation calls themselves (`t`, `I18n.t`, …) are found by a
@@ -24,6 +25,8 @@ The Prism scanner has two extension points:
   rules for views, ViewComponent, controllers and mailers are built-in key scopes, written with the same API. Cells,
   or components in another folder, are a key scope in the project. They replace `search.relative_roots`, which the
   Prism scanner does not read.
+
+A class can be both, e.g. for cells: a matcher for a cell helper and a key scope for the cell's relative keys.
 
 The aim is a small, stable API rather than a framework.
 
@@ -95,7 +98,7 @@ end
 ```yaml
 search:
   prism: "rails"
-  ast_matchers:
+  extensions:
     - OptionalTMatcher
 ```
 
@@ -136,7 +139,7 @@ end
 ```yaml
 search:
   prism: "rails"
-  ast_matchers:
+  extensions:
     - PageTitleMatcher
 ```
 
@@ -165,16 +168,13 @@ search:
   - the `"scope"` option is applied, and the key is dropped if the scope cannot be read;
   - `candidate_keys` are reported like those of `human_attribute_name`.
 - Matchers also run on the code in `i18n-tasks-use` magic comments.
-- Registration reuses `ast_matchers` (and `I18n::Tasks.add_ast_matcher`): the scanner tells the two kinds apart by
-  their base class. The parser scanner skips Prism matchers with a warning, and the Prism scanner skips parser matchers
-  with a warning, so one list works in both modes during the transition, and nothing needs renaming at removal.
 
 ### Order
 
 For each method call, the Prism scanner asks, in this order:
 
 1. The built-in `TranslateMatcher`.
-2. The matchers in `ast_matchers`: first those whose `messages` include the method name, then those with `messages`
+2. The matchers in `extensions`: first those whose `messages` include the method name, then those with `messages`
    `nil`, each in the order listed.
 3. In Rails mode, the built-in Rails rules (`before_action`, `human_attribute_name`, `model_name.human`, `mail`,
    `default_i18n_subject`).
@@ -250,14 +250,14 @@ end
 ```yaml
 search:
   prism: "rails"
-  key_scopes:
+  extensions:
     - CellKeyScope
 ```
 
 - `KeyScope.new(scanner:)`, as for matchers.
 - Helpers: `template_path(file_path, root)` (the folders and the file name without extensions or the `_` of a
   partial, under `root`) and `class_path(context, suffix:)` (the class path without a suffix such as `"_cell"`).
-- The key scopes in `search.key_scopes` are asked first, in the order listed. With `prism: "rails"`, the built-in
+- The key scopes in `search.extensions` are asked first, in the order listed. With `prism: "rails"`, the built-in
   ones follow, in `PrismMatchers::RailsKeyScopes`: `Views` (files under the last `app/views/`, outside classes),
   `ViewComponent` (classes under `app/components/` and their templates, including sidecar templates), `Controller`
   (`*Controller` classes: the action, then the controller, as Rails looks them up) and `Mailer` (`*Mailer`
@@ -275,14 +275,42 @@ search:
   method. A key scope of your own decides for itself.
 - `context.class_path` follows `context.class_name`, so compact names count in full: `module Decidim::Conferences;
   class SpeakerCell` gives `["decidim", "conferences", "speaker_cell"]`.
-- A class that is not a `KeyScope` in `key_scopes`, or a result that is not `nil` or a list of key part lists,
-  raises an `ArgumentError`. The parser scanner does not read `key_scopes`.
+- A result that is not `nil` or a list of key part lists raises an `ArgumentError`.
 
 On Decidim, `CellKeyScope` finds 21 keys in cells and their templates, such as
 `decidim.newsletter_templates.image_text_cta_settings_form.cta_url`, that the Prism scanner otherwise drops. Where
 `relative_roots` read a cell method's key from the file and method name, e.g.
 `decidim.conferences.conference_speaker_cell.personal_url.personal_website`, the key scope gives the key that
 `Cell::Translation` looks up, `decidim.conferences.conference_speaker.personal_website`.
+
+## Matchers and key scopes in one class
+
+`BaseMatcher` and `KeyScope` are both subclasses of `PrismMatchers::Extension`, which has the helpers of both. To
+write a matcher and a key scope in one class, subclass `Extension` and implement `match` (with `messages`) and
+`scopes`. The scanner makes one instance per class and uses it as a matcher if the class implements `match`, and as
+a key scope if it implements `scopes`. A class in `extensions` that is not an `Extension`, or implements neither,
+raises an `ArgumentError`.
+
+```ruby
+# Cells: `cell_title(".title")` in a cell, and the relative keys of cells.
+class CellExtension < I18n::Tasks::Scanners::PrismMatchers::Extension
+  ROOT = %r{\A(?:.*/)?app/cells/}
+
+  def messages = %i[cell_title]
+
+  def match(node, _context)
+    args, = arguments(node)
+    key = literal_string(args.first)
+    translation(key) if key
+  end
+
+  def scopes(context)
+    return unless context.file_path&.match?(ROOT)
+
+    context.class_name&.end_with?("Cell") ? [class_path(context, suffix: "_cell")] : []
+  end
+end
+```
 
 ## Custom scanners
 
@@ -297,13 +325,15 @@ Prism matcher. `RelativeKeys#absolute_key` and `OccurrenceFromPosition` stay as 
 
 **Next minor (this change):**
 
-- Prism matchers in `ast_matchers`, and `TranslateMatcher` for translation methods. Legacy built-in matchers are
+- `search.extensions` and `I18n::Tasks.add_extension` for Prism matchers and key scopes, and `TranslateMatcher` for
+  translation methods. Prism extensions listed in `ast_matchers` (or added with `add_ast_matcher`) still run, with a
+  `[DEPRECATED]` warning pointing to `extensions`. Legacy built-in matchers are
   mapped as above.
 - With `prism:` set, a warning (once per process) for each extension the Prism scanner ignores: `receiver_messages`,
   parser matchers (including `MessageReceiversMatcher` subclasses), and `RailsModelMatcher` and
   `DefaultI18nSubjectMatcher` in Ruby mode.
-  Without `prism:`, and on files read with `i18n-tasks-skip-prism`, a warning for Prism matchers, which the parser
-  scanner cannot run.
+  Without `prism:`, and on files read with `i18n-tasks-skip-prism`, a warning for `extensions` and for Prism
+  extensions in `ast_matchers`, which the parser scanner cannot run.
 
 **When Prism becomes the default (a later minor):**
 
@@ -320,17 +350,14 @@ Prism matcher. `RelativeKeys#absolute_key` and `OccurrenceFromPosition` stay as 
 - Remove `receiver_messages`, `AstMatchers::BaseMatcher`, `MessageReceiversMatcher`, `RubyAstCallFinder`, the parser
   code paths in `RubyScanner`/`ErbAstScanner`, and the `i18n-tasks-skip-prism` magic comment.
 - `receiver_messages` and parser matchers become a configuration error naming the replacement.
+- Prism extensions in `ast_matchers` stop running: `ast_matchers` only accepts the built-in names below.
 - Accept the names `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` in config, as no-ops in the
   Rails mode.
 
 ## Open questions
 
-1. **Registration key.** Reuse `ast_matchers` for Prism matchers (proposed), or add `prism_matchers` /
-   `I18n::Tasks.add_prism_matcher` and deprecate `ast_matchers` with the parser?
-2. **Registration of key scopes.** A separate `key_scopes` list (as implemented), or key scopes in `ast_matchers`
-   next to the matchers, told apart by their base class?
-3. **`DefaultI18nSubjectMatcher` in Ruby mode / outside `*Mailer` classes.** Accept the narrower Prism behaviour, or
+1. **`DefaultI18nSubjectMatcher` in Ruby mode / outside `*Mailer` classes.** Accept the narrower Prism behaviour, or
    make the Prism mailer rules detect mailers by superclass or path (`app/mailers/`)?
-4. **Warning level.** Warnings are `[WARN]` once per process. Should they be `[DEPRECATED]` already, or silenceable?
-5. **Nested calls of the Rails rules.** Should the arguments and block of calls the Rails rules handle be visited,
+2. **Warning level.** Warnings are `[WARN]` once per process. Should they be `[DEPRECATED]` already, or silenceable?
+3. **Nested calls of the Rails rules.** Should the arguments and block of calls the Rails rules handle be visited,
    e.g. `t(".body")` inside `mail(to: …) { … }`? That would find more keys in existing projects.

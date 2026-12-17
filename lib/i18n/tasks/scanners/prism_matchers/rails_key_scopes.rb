@@ -3,7 +3,7 @@
 require "i18n/tasks/scanners/prism_matchers/key_scope"
 
 module I18n::Tasks::Scanners::PrismMatchers
-  # The key scopes that `prism: "rails"` uses after those in `search.key_scopes`. They are written with the same API
+  # The key scopes that `prism: "rails"` uses after those in `search.extensions`. They are written with the same API
   # as your own; see {KeyScope}.
   module RailsKeyScopes
     # Everything up to and including the last `app/views/`, e.g. the folder of an engine: as in Rails, where each

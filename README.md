@@ -478,7 +478,7 @@ search:
 
 ##### Custom translation methods and matchers
 
-The Prism scanner is extended with matchers, listed in `ast_matchers`. For your own translation methods, subclass `TranslateMatcher`, which finds `t` and `I18n.t`:
+The Prism scanner is extended with classes listed in `search.extensions`. Each one is a matcher, which finds the keys used by method calls, a key scope, which says what relative keys are relative to, or both. For your own translation methods, subclass `TranslateMatcher`, which finds `t` and `I18n.t`:
 
 ```ruby
 # lib/i18n_tasks/it_matcher.rb
@@ -493,15 +493,15 @@ end
 <% require "./lib/i18n_tasks/it_matcher" %>
 search:
   prism: "rails"
-  ast_matchers:
+  extensions:
     - ItMatcher
 ```
 
 For other calls, subclass `I18n::Tasks::Scanners::PrismMatchers::BaseMatcher`. Its `match(node, context)` gets the call and where it is: the file, class and method. Matchers from the config run before the Rails rules, so a matcher can take over `human_attribute_name` for some models.
 
-The Prism scanner does not read `receiver_messages`, and ignores matchers written for the whitequark/parser scanner with a warning. The built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` are handled by the Rails mode, and ignored with a warning with `prism: "ruby"`.
+The Prism scanner does not read `receiver_messages`, and ignores matchers written for the whitequark/parser scanner with a warning. Prism matchers listed in `ast_matchers` still run, with a deprecation warning: move them to `extensions`. The built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` are handled by the Rails mode, and ignored with a warning with `prism: "ruby"`.
 
-The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by key scopes: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. For cells, or components in another folder, subclass `I18n::Tasks::Scanners::PrismMatchers::KeyScope` and list it in `search.key_scopes`.
+The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by key scopes: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. For cells, or components in another folder, subclass `I18n::Tasks::Scanners::PrismMatchers::KeyScope` and list it in `search.extensions`. A class that is both a matcher and a key scope subclasses `I18n::Tasks::Scanners::PrismMatchers::Extension` and implements `match` and `scopes`.
 
 See [doc/prism-extensions.md](doc/prism-extensions.md), and the agent skill in [skills/i18n-tasks-prism-matcher](skills/i18n-tasks-prism-matcher/SKILL.md) for writing a matcher.
 

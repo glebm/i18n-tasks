@@ -93,7 +93,7 @@ RSpec.describe "Prism scanner extensions" do
     end
 
     it "finds the calls of TranslateMatcher subclasses" do
-      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::ItMatcher]))
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::ItMatcher]))
         .to eq(%w[no_receiver on_it on_top_level_it i18n_t top_level_i18n])
     end
 
@@ -103,8 +103,8 @@ RSpec.describe "Prism scanner extensions" do
         t("status.#{state}")
       RUBY
 
-      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::ItMatcher])).to eq([])
-      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::ItMatcher], strict: false))
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::ItMatcher])).to eq([])
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::ItMatcher], strict: false))
         .to eq(["category.\#{kind}.title", "status.\#{state}"])
     end
 
@@ -114,14 +114,14 @@ RSpec.describe "Prism scanner extensions" do
         t("farewell", default: "Bye")
       RUBY
 
-      occurrences = scan(source, ast_matchers: %w[PrismExtensionsSpec::ItMatcher])
+      occurrences = scan(source, extensions: %w[PrismExtensionsSpec::ItMatcher])
       expect(occurrences.to_h { |key, occurrence| [key, occurrence.default_arg] })
         .to eq("greeting" => "Hello", "farewell" => "Bye")
     end
 
     it "resolves relative keys of calls without a receiver only" do
       source = "it('.title')\nIt.it('.not_relative')\nI18n.t('.not_relative_either')\n"
-      expect(keys(source, path: "app/views/events/show.html.erb.rb", ast_matchers: %w[PrismExtensionsSpec::ItMatcher]))
+      expect(keys(source, path: "app/views/events/show.html.erb.rb", extensions: %w[PrismExtensionsSpec::ItMatcher]))
         .to eq(%w[events.show.title not_relative not_relative_either])
     end
 
@@ -130,7 +130,7 @@ RSpec.describe "Prism scanner extensions" do
         # i18n-tasks-use it("from_comment")
         foo
       RUBY
-      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::ItMatcher])).to eq(%w[from_comment])
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::ItMatcher])).to eq(%w[from_comment])
     end
 
     it "keeps the key as written for highlighting" do
@@ -147,7 +147,7 @@ RSpec.describe "Prism scanner extensions" do
         def receivers = "It"
       end
       stub_const("PrismExtensionsSpec::BadReceiversMatcher", matcher)
-      expect { keys("it('a')\n", ast_matchers: %w[PrismExtensionsSpec::BadReceiversMatcher]) }
+      expect { keys("it('a')\n", extensions: %w[PrismExtensionsSpec::BadReceiversMatcher]) }
         .to raise_error(ArgumentError, /BadReceiversMatcher#receivers must return an Array/)
     end
 
@@ -202,7 +202,7 @@ RSpec.describe "Prism scanner extensions" do
 
     it "runs the Prism port of a MessageReceiversMatcher subclass" do
       source = "I18nUtils.optional_t('optional')\noptional_t('no_receiver')\nI18n.t('regular')\n"
-      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::PrismOptionalTMatcher])).to eq(%w[optional regular])
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::PrismOptionalTMatcher])).to eq(%w[optional regular])
     end
 
     it "warns about and ignores Parser matchers" do
@@ -237,6 +237,84 @@ RSpec.describe "Prism scanner extensions" do
         expect(scanner.send(:scan_file, file.path).map(&:first)).to eq(%w[b])
       end
       expect(warnings).to contain_exactly(a_string_including("not run on files scanned with the whitequark/parser"))
+    end
+
+    it "still runs Prism extensions, with a deprecation warning pointing to search.extensions" do
+      expect(keys("page_title('a')\n", ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher])).to eq(%w[a])
+      expect(warnings).to contain_exactly(
+        a_string_including("PrismExtensionsSpec::PageTitleMatcher", "deprecated", "`search.extensions`")
+      )
+    end
+
+    it "runs a matcher listed in both search.extensions and ast_matchers once, without a warning" do
+      config = {extensions: %w[PrismExtensionsSpec::PageTitleMatcher], ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher]}
+      expect(keys("page_title('a')\n", **config)).to eq(%w[a])
+      expect(warnings).to be_empty
+    end
+  end
+
+  describe "search.extensions" do
+    it "runs the Prism matchers listed" do
+      expect(keys("page_title('a')\n", extensions: %w[PrismExtensionsSpec::PageTitleMatcher])).to eq(%w[a])
+      expect(warnings).to be_empty
+    end
+
+    it "uses a class that is both a matcher and a key scope as both, with one instance" do
+      both = Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension) do
+        def messages = %i[cell_t]
+
+        def match(node, _context)
+          args, = arguments(node)
+          translation(args.first) if args.first
+        end
+
+        def scopes(context)
+          [["cells", *class_path(context, suffix: "_cell")]] if context.class_name&.end_with?("Cell")
+        end
+      end
+      stub_const("PrismExtensionsSpec::CellExtension", both)
+      source = <<~RUBY
+        class EventCell
+          def show
+            cell_t(".title")
+            t(".body")
+          end
+        end
+      RUBY
+      expect(keys(source, path: "app/cells/event_cell.rb", extensions: %w[PrismExtensionsSpec::CellExtension]))
+        .to eq(%w[cells.event.title cells.event.body])
+      scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails", extensions: %w[PrismExtensionsSpec::CellExtension]})
+      expect(scanner.send(:prism_key_scopes).first).to be(scanner.send(:prism_extensions).first)
+    end
+
+    it "rejects a whitequark/parser matcher" do
+      expect { keys("1", extensions: %w[PrismExtensionsSpec::LegacyMatcher]) }
+        .to raise_error(ArgumentError, /search.extensions: PrismExtensionsSpec::LegacyMatcher must be a subclass of .*Extension/)
+    end
+
+    it "rejects an extension that implements neither match nor scopes" do
+      stub_const("PrismExtensionsSpec::EmptyExtension", Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension))
+      expect { keys("1", extensions: %w[PrismExtensionsSpec::EmptyExtension]) }
+        .to raise_error(ArgumentError, /must implement #match, #scopes or both/)
+    end
+
+    it "warns that the extensions are not used when Prism is not used" do
+      Tempfile.create(["extensions", ".rb"]) do |file|
+        file.write("page_title('a')\nt('b')\n")
+        file.flush
+        scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {extensions: %w[PrismExtensionsSpec::PageTitleMatcher]})
+        expect(scanner.send(:scan_file, file.path).map(&:first)).to eq(%w[b])
+      end
+      expect(warnings).to contain_exactly(a_string_including("search.extensions", "only used with `prism:` set"))
+    end
+
+    it "can be added to with I18n::Tasks.add_extension" do
+      extensions = I18n::Tasks::Configuration::DEFAULTS[:search][:extensions]
+      I18n::Tasks.add_extension("PrismExtensionsSpec::PageTitleMatcher")
+      I18n::Tasks.add_extension("PrismExtensionsSpec::PageTitleMatcher")
+      expect(extensions).to eq(%w[PrismExtensionsSpec::PageTitleMatcher])
+    ensure
+      extensions.clear
     end
   end
 
@@ -286,7 +364,7 @@ RSpec.describe "Prism scanner extensions" do
         end
       RUBY
       scan(source, path: "app/controllers/admin/events_controller.rb",
-        ast_matchers: %w[PrismExtensionsSpec::ContextMatcher])
+        extensions: %w[PrismExtensionsSpec::ContextMatcher])
       path = "app/controllers/admin/events_controller.rb"
       class_path = %w[admin events_controller]
       expect(seen).to eq(
@@ -324,7 +402,7 @@ RSpec.describe "Prism scanner extensions" do
           Book.record
         end
       RUBY
-      scan(source, path: "app/models/shop/book.rb", ast_matchers: %w[PrismExtensionsSpec::ModelMatcher])
+      scan(source, path: "app/models/shop/book.rb", extensions: %w[PrismExtensionsSpec::ModelMatcher])
       book = ["shop/book", ["shop/product"], %w[Shop::Priced Searchable]]
       expect(seen).to eq([book, book])
     end
@@ -352,7 +430,7 @@ RSpec.describe "Prism scanner extensions" do
     end
 
     it "resolve relative keys before the built-in ones, in both modes" do
-      config = {key_scopes: %w[PrismExtensionsSpec::EventCellKeyScope]}
+      config = {extensions: %w[PrismExtensionsSpec::EventCellKeyScope]}
       expect(keys(source, path: "app/views/events/show.rb", **config)).to eq(%w[events.show.top cells.event.in_cell])
       expect(keys(source, path: "app/views/events/show.rb", prism: "ruby", **config)).to eq(%w[cells.event.in_cell])
     end
@@ -406,19 +484,16 @@ RSpec.describe "Prism scanner extensions" do
       expect(keys(source, path: "app/components/blog/card_component.rb")).to eq(%w[blog.card_component.label])
     end
 
-    it "fail loudly for a class that is not a key scope or a result that is not scopes" do
-      expect { keys(source, key_scopes: %w[PrismExtensionsSpec::PageTitleMatcher]) }
-        .to raise_error(ArgumentError, /must be a subclass of I18n::Tasks::Scanners::PrismMatchers::KeyScope/)
-
+    it "fail loudly for a result that is not scopes" do
       bad = Class.new(I18n::Tasks::Scanners::PrismMatchers::KeyScope) { def scopes(_context) = "cells" }
       stub_const("PrismExtensionsSpec::BadKeyScope", bad)
-      expect { keys(source, key_scopes: %w[PrismExtensionsSpec::BadKeyScope]) }
+      expect { keys(source, extensions: %w[PrismExtensionsSpec::BadKeyScope]) }
         .to raise_error(ArgumentError, /BadKeyScope#scopes must return nil or an Array/)
     end
   end
 
   describe "Prism matchers" do
-    let(:matchers) { {ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher]} }
+    let(:matchers) { {extensions: %w[PrismExtensionsSpec::PageTitleMatcher]} }
 
     it "resolve relative keys, scope and magic comments" do
       source = <<~RUBY
@@ -448,14 +523,14 @@ RSpec.describe "Prism scanner extensions" do
       end
       stub_const("PrismExtensionsSpec::AnyCallMatcher", matcher)
       source = "t('a')\nUser.human_attribute_name(:name)\nfoo\n"
-      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::AnyCallMatcher])).to eq(
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::AnyCallMatcher])).to eq(
         %w[a matched.human_attribute_name matched.foo]
       )
     end
 
     it "still visit the arguments of the calls they claim" do
       source = "page_title('outer', t('inner'))\n"
-      expect(keys(source, ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher])).to eq(%w[outer inner])
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::PageTitleMatcher])).to eq(%w[outer inner])
     end
 
     it "keep the keys of controller methods that the calls they claim call" do
@@ -478,7 +553,7 @@ RSpec.describe "Prism scanner extensions" do
       end
       stub_const("PrismExtensionsSpec::NotifyMatcher", notify_matcher)
       expect(keys(source, path: "app/controllers/events_controller.rb",
-        ast_matchers: %w[PrismExtensionsSpec::NotifyMatcher PrismExtensionsSpec::PageTitleMatcher]))
+        extensions: %w[PrismExtensionsSpec::NotifyMatcher PrismExtensionsSpec::PageTitleMatcher]))
         .to match_array(%w[events.create.title events.create.notified events.create.done])
     end
 
@@ -489,7 +564,7 @@ RSpec.describe "Prism scanner extensions" do
         def match(node, _context) = node.receiver.nil? && translation("events.title")
       end
       stub_const("PrismExtensionsSpec::FalseMatcher", matcher)
-      expect(keys("page_title\nFoo.page_title\n", ast_matchers: %w[PrismExtensionsSpec::FalseMatcher]))
+      expect(keys("page_title\nFoo.page_title\n", extensions: %w[PrismExtensionsSpec::FalseMatcher]))
         .to eq(%w[events.title])
     end
 
@@ -500,7 +575,7 @@ RSpec.describe "Prism scanner extensions" do
         def match(_node, _context) = translation(:"events.title")
       end
       stub_const("PrismExtensionsSpec::SymbolMatcher", matcher)
-      expect(keys("page_title\n", ast_matchers: %w[PrismExtensionsSpec::SymbolMatcher])).to eq(%w[events.title])
+      expect(keys("page_title\n", extensions: %w[PrismExtensionsSpec::SymbolMatcher])).to eq(%w[events.title])
     end
 
     it "fail loudly when a matcher returns something other than matches" do
@@ -512,7 +587,7 @@ RSpec.describe "Prism scanner extensions" do
         def match(_node, _context) = "events.title"
       end
       stub_const("PrismExtensionsSpec::BadMatcher", matcher)
-      expect { keys("page_title\n", ast_matchers: %w[PrismExtensionsSpec::BadMatcher]) }
+      expect { keys("page_title\n", extensions: %w[PrismExtensionsSpec::BadMatcher]) }
         .to raise_error(ArgumentError, /BadMatcher#match must return nil, false, a Match or an Array of Matches/)
     end
 
@@ -525,7 +600,7 @@ RSpec.describe "Prism scanner extensions" do
         def match(_node, _context) = nil
       end
       stub_const("PrismExtensionsSpec::BadMessagesMatcher", matcher)
-      expect { keys("page_title\n", ast_matchers: %w[PrismExtensionsSpec::BadMessagesMatcher]) }
+      expect { keys("page_title\n", extensions: %w[PrismExtensionsSpec::BadMessagesMatcher]) }
         .to raise_error(ArgumentError, /BadMessagesMatcher#messages must return nil or an Array of method names/)
     end
 

@@ -179,11 +179,14 @@ module I18n::Tasks::Scanners
 
         Array(config[:ast_matchers]).each do |class_name|
           matcher_class = ActiveSupport::Inflector.constantize(class_name)
-          if matcher_class <= PrismMatchers::BaseMatcher
-            warn_once(prism_matcher_skipped_warning(class_name))
+          if matcher_class <= PrismMatchers::Extension
+            warn_once(prism_matcher_skipped_warning("search.ast_matchers: #{class_name} is a Prism extension"))
             next
           end
           @matchers << matcher_class.new(scanner: self)
+        end
+        if Array(config[:extensions]).any?
+          warn_once(prism_matcher_skipped_warning("search.extensions is for the Prism scanner"))
         end
       end
     end
@@ -267,74 +270,103 @@ module I18n::Tasks::Scanners
       config[:prism] != "ruby"
     end
 
-    # The matchers listed in `ast_matchers` that the Prism scanner runs, besides its built-in TranslateMatcher.
-    # Logs a warning for each configured extension that the Prism scanner does not support.
+    # The translation calls, read with this scanner's `search.strict`.
     #
     # @return [PrismMatchers::MatcherSet]
-    # The translation calls, read with this scanner's `search.strict`.
     def prism_builtin_matchers
       @prism_builtin_matchers ||= PrismMatchers::MatcherSet.new([PrismMatchers::TranslateMatcher.new(scanner: self)])
     end
 
-    # The key scopes in `search.key_scopes`, then, with `prism: "rails"`, the built-in ones.
+    # The key scopes of `search.extensions`, then, with `prism: "rails"`, the built-in ones.
     #
-    # @return [Array<PrismMatchers::KeyScope>]
+    # @return [Array<PrismMatchers::Extension>]
     def prism_key_scopes
       @prism_key_scopes ||= begin
-        configured = Array(config[:key_scopes]).map do |class_name|
-          key_scope_class = ActiveSupport::Inflector.constantize(class_name)
-          unless key_scope_class <= PrismMatchers::KeyScope
-            fail ArgumentError, "search.key_scopes: #{class_name} must be a subclass of " \
-                                "I18n::Tasks::Scanners::PrismMatchers::KeyScope. See #{PRISM_EXTENSIONS_DOC}"
-          end
-          key_scope_class.new(scanner: self)
-        end
         built_in = prism_rails? ? PrismMatchers::RailsKeyScopes::ALL.map { |klass| klass.new(scanner: self) } : []
-        (configured + built_in).freeze
+        (prism_extensions.select { |extension| extension.class.key_scope? } + built_in).freeze
       end
     end
 
+    # The matchers of `search.extensions`, which the Prism scanner runs besides its built-in TranslateMatcher.
+    #
+    # @return [PrismMatchers::MatcherSet]
     def prism_matchers
-      @prism_matchers ||= begin
+      @prism_matchers ||= PrismMatchers::MatcherSet.new(prism_extensions.select { |extension| extension.class.matcher? })
+    end
+
+    # One instance of each class in `search.extensions`, then of each Prism extension in `search.ast_matchers`
+    # (deprecated). Logs a warning for each configured extension that the Prism scanner does not support.
+    #
+    # @return [Array<PrismMatchers::Extension>]
+    def prism_extensions
+      @prism_extensions ||= begin
         if config[:receiver_messages]
           warn_once("search.receiver_messages is not used by the Prism scanner. For your own translation methods, " \
                     "subclass I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher and list it in " \
-                    "`search.ast_matchers`. See #{PRISM_EXTENSIONS_DOC}")
+                    "`search.extensions`. See #{PRISM_EXTENSIONS_DOC}")
         end
-        PrismMatchers::MatcherSet.new(Array(config[:ast_matchers]).filter_map { |class_name| prism_matcher(class_name) })
+        names = Array(config[:extensions]).map(&:to_s)
+        legacy = (Array(config[:ast_matchers]).map(&:to_s) - names).filter_map { |name| ast_matchers_entry(name) }
+        names.map { |class_name| prism_extension_class(class_name) }.concat(legacy).map { |klass| klass.new(scanner: self) }
       end
     end
 
-    # @return [PrismMatchers::BaseMatcher, nil] the Prism matcher for an `ast_matchers` entry, or nil.
-    def prism_matcher(class_name) # rubocop:disable Metrics/MethodLength
-      matcher_class = ActiveSupport::Inflector.constantize(class_name)
-      if matcher_class <= PrismMatchers::BaseMatcher
-        matcher_class.new(scanner: self)
-      elsif [AstMatchers::RailsModelMatcher, AstMatchers::DefaultI18nSubjectMatcher].include?(matcher_class)
+    # @return [Class<PrismMatchers::Extension>] the class of a `search.extensions` entry.
+    def prism_extension_class(class_name)
+      klass = ActiveSupport::Inflector.constantize(class_name)
+      unless klass <= PrismMatchers::Extension
+        fail ArgumentError, "search.extensions: #{class_name} must be a subclass of " \
+                            "I18n::Tasks::Scanners::PrismMatchers::Extension. Matchers for the whitequark/parser " \
+                            "scanner go in `search.ast_matchers`. See #{PRISM_EXTENSIONS_DOC}"
+      end
+      unless klass.matcher? || klass.key_scope?
+        fail ArgumentError, "search.extensions: #{class_name} must implement #match, #scopes or both. " \
+                            "See #{PRISM_EXTENSIONS_DOC}"
+      end
+      klass
+    end
+
+    # @return [Class<PrismMatchers::Extension>, nil] the Prism extension of an `ast_matchers` entry, or nil.
+    def ast_matchers_entry(class_name) # rubocop:disable Metrics/MethodLength
+      klass = ActiveSupport::Inflector.constantize(class_name)
+      if klass <= PrismMatchers::Extension
+        deprecate_once("search.ast_matchers: #{class_name} is a Prism extension. Listing Prism extensions in " \
+                       "`search.ast_matchers`, or adding them with `I18n::Tasks.add_ast_matcher`, is deprecated: " \
+                       "list them in `search.extensions`, or add them with `I18n::Tasks.add_extension`.")
+        prism_extension_class(class_name)
+      elsif [AstMatchers::RailsModelMatcher, AstMatchers::DefaultI18nSubjectMatcher].include?(klass)
         # Handled by the visitor in Rails mode.
         unless prism_rails?
           warn_once("search.ast_matchers: #{class_name} is only supported by the Prism scanner with " \
                     "`prism: \"rails\"`, and is ignored with `prism: \"ruby\"`. See #{PRISM_EXTENSIONS_DOC}")
         end
       else
-        replacement = if matcher_class <= AstMatchers::MessageReceiversMatcher
+        replacement = if klass <= AstMatchers::MessageReceiversMatcher
           "I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher"
         else
           "I18n::Tasks::Scanners::PrismMatchers::BaseMatcher"
         end
         warn_once("search.ast_matchers: #{class_name} is a whitequark/parser matcher and is ignored by the Prism " \
-                  "scanner. Port it to a subclass of #{replacement}, see #{PRISM_EXTENSIONS_DOC}")
+                  "scanner. Port it to a subclass of #{replacement} and list it in `search.extensions`, see " \
+                  "#{PRISM_EXTENSIONS_DOC}")
       end
     end
 
-    def prism_matcher_skipped_warning(class_name)
+    # @param subject [String] what is skipped, e.g. "search.ast_matchers: Foo is a Prism matcher".
+    def prism_matcher_skipped_warning(subject)
       if config[:prism]
-        "search.ast_matchers: #{class_name} is a Prism matcher and is not run on files scanned with the " \
-          "whitequark/parser scanner (`i18n-tasks-skip-prism`). See #{PRISM_EXTENSIONS_DOC}"
-      else
-        "search.ast_matchers: #{class_name} is a Prism matcher and is only used with `prism:` set. " \
+        "#{subject} and is not run on files scanned with the whitequark/parser scanner (`i18n-tasks-skip-prism`). " \
           "See #{PRISM_EXTENSIONS_DOC}"
+      else
+        "#{subject} and is only used with `prism:` set. See #{PRISM_EXTENSIONS_DOC}"
       end
+    end
+
+    def deprecate_once(message)
+      return if RubyScanner.warned.include?(message)
+
+      RubyScanner.warned << message
+      warn_deprecated(message)
     end
 
     def warn_once(message)

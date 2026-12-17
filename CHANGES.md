@@ -20,13 +20,15 @@
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
 - Prism: Supports `search.strict: false`. Dynamic keys of `t` and `translate` calls are found as with the legacy scanner instead of being skipped and their keys reported as unused, e.g. `t("category.#{key}.title")` gives `category.#{key}.title`, and `I18n.t(:subject, scope: ["devise.mailer", action_name])` gives `devise.mailer.#{action_name}.subject`. [#827](https://github.com/glebm/i18n-tasks/pull/827)
   - `human_attribute_name` and `model_name.human` still only use static arguments.
-- Prism: Runs `search.ast_matchers` that subclass the new `I18n::Tasks::Scanners::PrismMatchers::BaseMatcher`, as described in [doc/prism-extensions.md](doc/prism-extensions.md). Its `match(node, context)` receives a `Prism::CallNode` and where the call is (file, class, method, and the models it names), and returns keys that are resolved like `t` keys (relative keys, `scope:`, candidate keys). [#880](https://github.com/glebm/i18n-tasks/pull/880)
+- Prism: `search.extensions` lists classes that extend the Prism scanner, as described in [doc/prism-extensions.md](doc/prism-extensions.md). Each is a matcher, a key scope or both, subclassing the new `I18n::Tasks::Scanners::PrismMatchers::Extension`, or `BaseMatcher` or `KeyScope` under it. `I18n::Tasks.add_extension` adds one from code. [#880](https://github.com/glebm/i18n-tasks/pull/880)
+  - A matcher's `match(node, context)` receives a `Prism::CallNode` and where the call is (file, class, method, and the models it names), and returns keys that are resolved like `t` keys (relative keys, `scope:`, candidate keys).
   - For your own translation methods, subclass `PrismMatchers::TranslateMatcher`, which finds `t` and `I18n.t`, and set its `messages` and `receivers`.
   - Like `t`, its calls get dynamic keys with `search.strict: false` and keep a literal `default:` for `add-missing`.
   - Matchers run before the Rails rules, so one can take over `human_attribute_name` for some models, e.g. `activemodel` keys for AttrJson models ([#738](https://github.com/glebm/i18n-tasks/issues/738)).
   - The built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` need no change with `prism: "rails"`, which handles them.
   - [skills/i18n-tasks-prism-matcher](skills/i18n-tasks-prism-matcher/SKILL.md) is an agent skill for writing a matcher.
-- Prism: `search.key_scopes` lists classes that subclass the new `I18n::Tasks::Scanners::PrismMatchers::KeyScope` and say what relative keys are relative to in a file, class or method, e.g. for cells or components outside `app/components`. The Rails mode's rules for views, ViewComponent, controllers and mailers are built-in key scopes, used after the configured ones. The Prism scanner does not read `relative_roots`. [#880](https://github.com/glebm/i18n-tasks/pull/880)
+  - A key scope's `scopes(context)` says what relative keys are relative to in a file, class or method, e.g. for cells or components outside `app/components`. The Rails mode's rules for views, ViewComponent, controllers and mailers are built-in key scopes, used after the configured ones. The Prism scanner does not read `relative_roots`.
+  - Prism extensions listed in `search.ast_matchers` also run, with a deprecation warning pointing to `search.extensions`.
 
 ### Changed
 

@@ -61,7 +61,7 @@ RSpec.describe "Prism extensions for cells, ViewComponent and AttrJson" do
         "base_locale" => "en",
         "locales" => ["en"],
         "search" => {"prism" => "rails", "paths" => %w[app/ decidim-core/],
-                     "key_scopes" => %w[PrismExtensionExamples::CellKeyScope]}
+                     "extensions" => %w[PrismExtensionExamples::CellKeyScope]}
       }.to_yaml,
       "decidim-core/app/cells/decidim/hero_cell.rb" => <<~RUBY,
         module Decidim
@@ -102,7 +102,7 @@ RSpec.describe "Prism extensions for cells, ViewComponent and AttrJson" do
       "config/i18n-tasks.yml" => {
         "base_locale" => "en",
         "locales" => ["en"],
-        "search" => {"prism" => "rails", "key_scopes" => %w[PrismExtensionExamples::FrontendComponentKeyScope]}
+        "search" => {"prism" => "rails", "extensions" => %w[PrismExtensionExamples::FrontendComponentKeyScope]}
       }.to_yaml,
       "app/frontend/components/blog/card_component.rb" => <<~RUBY,
         module Blog
@@ -125,7 +125,7 @@ RSpec.describe "Prism extensions for cells, ViewComponent and AttrJson" do
       "config/i18n-tasks.yml" => {
         "base_locale" => "en",
         "locales" => ["en"],
-        "search" => {"prism" => "rails", "ast_matchers" => %w[PrismExtensionExamples::AttrJsonMatcher]}
+        "search" => {"prism" => "rails", "extensions" => %w[PrismExtensionExamples::AttrJsonMatcher]}
       }.to_yaml,
       "app/models/attr_json_models/foo/bar.rb" => <<~RUBY,
         module AttrJsonModels

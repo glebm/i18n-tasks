@@ -13,7 +13,7 @@ require "i18n/tasks/scanners/prism_matchers/translate_matcher"
 # The argument `rails` is used to determine if the scanner should handle Rails specific calls, such as
 # `before_action`, `human_attribute_name`, and `model_name.human`.
 # Translation calls are found by PrismMatchers::TranslateMatcher. `matchers` is a PrismMatchers::MatcherSet of the
-# matchers listed in `search.ast_matchers`.
+# matchers listed in `search.extensions`.
 
 module I18n::Tasks::Scanners::PrismScanners
   class Visitor < Prism::Visitor # rubocop:disable Metrics/ClassLength
@@ -27,7 +27,7 @@ module I18n::Tasks::Scanners::PrismScanners
     )
     NO_MATCHERS = I18n::Tasks::Scanners::PrismMatchers::MatcherSet.new([])
 
-    # @param matchers [PrismMatchers::MatcherSet] the matchers from `search.ast_matchers`.
+    # @param matchers [PrismMatchers::MatcherSet] the matchers from `search.extensions`.
     # @param builtin_matchers [PrismMatchers::MatcherSet] the translation calls, read with the scanner's
     #   `search.strict`. Without a scanner, e.g. for magic comments, keys are read strictly.
     # @param key_scopes [Array<PrismMatchers::KeyScope>] resolve relative keys, in order.

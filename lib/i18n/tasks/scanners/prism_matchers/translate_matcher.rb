@@ -6,7 +6,7 @@ module I18n::Tasks::Scanners::PrismMatchers
   # Finds translation calls: `t`, `t!`, `translate` and `translate!`, without a receiver or on `I18n`.
   #
   # The Prism scanner always runs this matcher first. Subclass it for your own translation methods, and list the
-  # subclass in `search.ast_matchers`:
+  # subclass in `search.extensions`:
   #
   #   class ItMatcher < I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher
   #     def messages = %i[it]

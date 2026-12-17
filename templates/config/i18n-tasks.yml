@@ -99,18 +99,21 @@ search:
   ##
   ## With `prism: "rails"`, the Prism scanner handles both of these on its own.
   ##
-  ## To implement your own, see `I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher` (translation methods) and
-  ## `I18n::Tasks::Scanners::PrismMatchers::BaseMatcher` (Prism scanner), or
-  ## `I18n::Tasks::Scanners::AstMatchers::BaseMatcher` (whitequark/parser scanner, deprecated).
-  ## See https://github.com/glebm/i18n-tasks/blob/main/doc/prism-extensions.md
+  ## To implement your own for the whitequark/parser scanner, see `I18n::Tasks::Scanners::AstMatchers::BaseMatcher`.
+  ## For the Prism scanner, use `extensions` below.
   # ast_matchers:
   #   - 'I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher'
   #   - 'I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher'
 
-  ## With `prism:`, relative keys (t(".title")) are resolved by key scopes instead of `relative_roots`. The Rails mode
-  ## has key scopes for views, ViewComponent, controllers and mailers. For others, e.g. cells, subclass
-  ## `I18n::Tasks::Scanners::PrismMatchers::KeyScope`. See the same document.
-  # key_scopes:
+  ## Extends the Prism scanner (`prism:`). Each class is a matcher, a key scope or both:
+  ## - Matchers find the keys used by your own methods: subclass `I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher`
+  ##   for translation methods, or `I18n::Tasks::Scanners::PrismMatchers::BaseMatcher`.
+  ## - Key scopes resolve relative keys (t(".title")) instead of `relative_roots`. The Rails mode has key scopes for
+  ##   views, ViewComponent, controllers and mailers. For others, e.g. cells, subclass
+  ##   `I18n::Tasks::Scanners::PrismMatchers::KeyScope`.
+  ## See https://github.com/glebm/i18n-tasks/blob/main/doc/prism-extensions.md
+  # extensions:
+  #   - 'PageTitleMatcher'
   #   - 'CellKeyScope'
 
   ## Multiple scanners can be used. Their results are merged.

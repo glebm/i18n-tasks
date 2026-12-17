@@ -13,6 +13,7 @@ Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove
 | A DeepL target language without a variant, e.g. `en` or `pt` | a specific variant, e.g. `en-US` or `pt-BR`, or `translation.deepl_locale_aliases` | `lib/i18n/tasks/translators/deepl_translator.rb` | v1.0.13 | next major |
 | `RubyAstScanner` | `RubyScanner` | `lib/i18n/tasks/scanners/ruby_scanner.rb` | v1.1.0 | next major |
 | `PrismScanner` | `RubyScanner` with `prism: "rails"` or `prism: "ruby"` | `lib/i18n/tasks/scanners/ruby_scanner.rb` | v1.1.0 | next major |
+| Prism extensions (matchers and key scopes) in `search.ast_matchers` or added with `I18n::Tasks.add_ast_matcher` | `search.extensions` and `I18n::Tasks.add_extension` | `lib/i18n/tasks/scanners/ruby_scanner.rb` | Unreleased | next major |
 | `BaseTask#missing_diff_forest` | `missing_diff_locale_forest(locales, base).to_siblings` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
 | `BaseTask#prunable_keys` | `prunable_locale_forest(base_locale:, locales:).to_siblings` | `lib/i18n/tasks/prune.rb` | Unreleased | next major |
 | `BaseTask#missing_used_forest` | `missing_used_locale_forest(locales).to_siblings` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
