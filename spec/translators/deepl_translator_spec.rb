@@ -82,40 +82,211 @@ RSpec.describe "DeepL Translation" do
     end
   end
 
-  describe "locale aliases" do
-    delegate :i18n_task, :in_test_app_dir, :run_cmd, to: :TestCodebase
-    let(:en) { {en: {hello: "Hello"}} }
-    let(:config) do
-      {base_locale: "en", locales: %w[pt], translation: {backend: "deepl", deepl_locale_aliases: {pt: "pt-br"}}}
-    end
+  describe "deepl-rb compatibility" do
+    let(:client) { instance_double(DeepL::Client) }
 
-    before do
-      TestCodebase.setup(
-        "config/locales/en.yml" => en.to_yaml, "config/locales/pt.yml" => "",
-        "config/i18n-tasks.yml" => config.to_yaml
+    def build_translator(translation = {})
+      task = I18n::Tasks::BaseTask.new(
+        translation: {backend: "deepl", deepl_api_key: "dummy-key"}.merge(translation)
       )
+      I18n::Tasks::Translators::DeeplTranslator.new(task)
     end
 
-    after do
-      TestCodebase.teardown
+    def translate_forest(translator, values, to: "es", from: "en")
+      forest = I18n::Tasks::Data::Tree::Siblings.from_nested_hash(to => values)
+      translator.translate_forest(forest, from).to_hash
     end
 
-    context "when configuration has pt=>pt-br" do
-      it "uses pt-br instead of pt", :real_api do
-        skip "DEEPL_AUTH_KEY env var not set" unless ENV["DEEPL_AUTH_KEY"]
+    def texts_for(values)
+      values.map { |value| DeepL::Resources::Text.new(value, "EN", nil) }
+    end
 
-        # rubocop:disable RSpec/StubbedMock
-        expect(DeepL).to receive(:translate).with(
-          ["Hello"],
-          "EN",
-          "PT-BR",
-          {html_escape: true, ignore_tags: ["i18n"], preserve_formatting: true, tag_handling: "xml"}
-        ).and_raise("correct")
-        # rubocop:enable RSpec/StubbedMock
+    describe "with deepl-rb 4.x" do
+      before do
+        allow(DeepL::Client).to receive(:new).and_return(client)
+      end
+
+      it "constructs with a dummy API key" do
+        expect { build_translator }.not_to raise_error
+      end
+
+      it "passes the configured host as server_url to DeepL::Client" do
+        client_args = []
+        allow(DeepL::Client).to receive(:new) do |*args, **options|
+          client_args << [args, options]
+          client
+        end
+        allow(client).to receive(:translate_text) { |values| texts_for(values) }
+
+        translator = build_translator(deepl_host: "https://api-free.deepl.com")
+        translate_forest(translator, {"hello" => "Hello"})
+
+        expect(client_args).to eq([[["dummy-key"], {server_url: "https://api-free.deepl.com"}]])
+      end
+
+      it "leaves server_url out when no host is configured" do
+        client_args = []
+        allow(DeepL::Client).to receive(:new) do |*args, **options|
+          client_args << [args, options]
+          client
+        end
+        allow(client).to receive(:translate_text) { |values| texts_for(values) }
+
+        translator = build_translator
+        translate_forest(translator, {"hello" => "Hello"})
+
+        expect(client_args).to eq([[["dummy-key"], {}]])
+      end
+
+      it "translates through DeepL::Client with client options and restores interpolations" do
+        calls = []
+        allow(client).to receive(:translate_text) do |values, source, target, **options|
+          calls << [values, source, target, options]
+          texts_for(["Hola, <i18n>%{user}</i18n>!"])
+        end
+        translator = build_translator
+
+        result = translate_forest(translator, {"hello" => "Hello, %{user}!"})
+
+        expect(result).to eq("es" => {"hello" => "Hola, %{user}!"})
+        expect(calls).to eq([[["Hello, <i18n>%{user}</i18n>!"], "EN", "ES",
+          {ignore_tags: ["i18n"], preserve_formatting: true, tag_handling: "xml"}]])
+      end
+
+      it "uses html options for html keys" do
+        calls = []
+        allow(client).to receive(:translate_text) do |values, _source, _target, **options|
+          calls << options
+          texts_for(["<b>Hola</b>"])
+        end
+        translator = build_translator
+
+        result = translate_forest(translator, {"page" => {"title_html" => "<b>Hello</b>"}})
+
+        expect(result).to eq("es" => {"page" => {"title_html" => "<b>Hola</b>"}})
+        expect(calls).to eq([{ignore_tags: ["i18n"], tag_handling: "xml"}])
+      end
+
+      it "forwards deepl_options to DeepL::Client" do
+        calls = []
+        allow(client).to receive(:translate_text) do |values, _source, _target, **options|
+          calls << options
+          texts_for(values)
+        end
+        translator = build_translator(deepl_options: {formality: "prefer_less"})
+
+        translate_forest(translator, {"hello" => "Hello"})
+
+        expect(calls.first[:formality]).to eq("prefer_less")
+      end
+
+      it "lets deepl-rb reject unknown deepl_options instead of dropping them" do
+        allow(DeepL::Client).to receive(:new).and_call_original
+        translator = build_translator(deepl_options: {unknown_option: true})
+        translator.instance_variable_set(:@progress_bar, Struct.new(:progress).new(0))
+        options = translator.send(:options_for_translate_values, from: "en", to: "es",
+          **translator.send(:options_for_plain))
 
         expect do
-          TestCodebase.run_cmd "translate-missing"
-        end.to raise_error("correct")
+          translator.send(:translate_values, ["Hello"], **options)
+        end.to raise_error(ArgumentError, /unknown_option/)
+      end
+
+      it "uses ready glossaries from DeepL::Client#list_glossaries with the glossary option" do
+        glossaries = [
+          double(id: "gid-1", ready: false, source_lang: "EN", target_lang: "ES"),
+          double(id: "gid-2", ready: true, source_lang: "EN", target_lang: "ES")
+        ]
+        allow(client).to receive(:list_glossaries).and_return(glossaries)
+        calls = []
+        allow(client).to receive(:translate_text) do |values, _source, _target, **options|
+          calls << options
+          texts_for(values.map(&:upcase))
+        end
+        translator = build_translator(deepl_glossary_ids: %w[gid-1 gid-2])
+
+        result = translate_forest(translator, {"hello" => "Hello"})
+
+        expect(result).to eq("es" => {"hello" => "HELLO"})
+        expect(calls.first[:glossary]).to eq("gid-2")
+      end
+
+      it "falls back to the first configured glossary id when no glossary is listed" do
+        allow(client).to receive(:list_glossaries).and_return([])
+        calls = []
+        allow(client).to receive(:translate_text) do |values, _source, _target, **options|
+          calls << options
+          texts_for(values)
+        end
+        translator = build_translator(deepl_glossary_ids: %w[gid-1 gid-2])
+
+        translate_forest(translator, {"hello" => "Hello"})
+
+        expect(calls.first[:glossary]).to eq("gid-1")
+      end
+
+      it "maps aliased target locales" do
+        calls = []
+        allow(client).to receive(:translate_text) do |values, source, target, **options|
+          calls << [values, source, target, options]
+          texts_for(values)
+        end
+        translator = build_translator(deepl_locale_aliases: {"pt" => "pt-br"})
+
+        result = translate_forest(translator, {"hello" => "Hello"}, to: "pt")
+
+        expect(result).to eq("pt" => {"hello" => "Hello"})
+        expect(calls.first[1, 2]).to eq(["EN", "PT-BR"])
+      end
+    end
+
+    # Pins the existing module API behaviour kept for deepl-rb 3.x.
+    describe "with the deepl-rb 3.x module API" do
+      let(:config) { Struct.new(:auth_key, :host, :version).new }
+
+      before do
+        hide_const("DeepL::Client")
+        allow(DeepL).to receive(:configure).and_yield(config)
+      end
+
+      it "configures the module API with the API key, host and version" do
+        build_translator(deepl_host: "https://api-free.deepl.com", deepl_version: "v2")
+
+        expect(config.to_a).to eq(["dummy-key", "https://api-free.deepl.com", "v2"])
+      end
+
+      it "translates through DeepL.translate with glossary_id and legacy options" do
+        glossaries = [
+          double(id: "gid-1", ready: true, source_lang: "EN", target_lang: "FR"),
+          double(id: "gid-2", ready: true, source_lang: "EN", target_lang: "ES")
+        ]
+        allow(DeepL).to receive(:glossaries).and_return(double(list: glossaries))
+        calls = []
+        allow(DeepL).to receive(:translate) do |values, source, target, options|
+          calls << [values, source, target, options]
+          texts_for(["Hola, <i18n>%{user}</i18n>!"])
+        end
+        translator = build_translator(deepl_glossary_ids: %w[gid-1 gid-2])
+
+        result = translate_forest(translator, {"hello" => "Hello, %{user}!"})
+
+        expect(result).to eq("es" => {"hello" => "Hola, %{user}!"})
+        expect(calls).to eq([[["Hello, <i18n>%{user}</i18n>!"], "EN", "ES",
+          {glossary_id: "gid-2", html_escape: true, ignore_tags: ["i18n"], preserve_formatting: true,
+           tag_handling: "xml"}]])
+      end
+
+      it "maps aliased target locales" do
+        calls = []
+        allow(DeepL).to receive(:translate) do |values, source, target, _options|
+          calls << [source, target]
+          texts_for(values)
+        end
+        translator = build_translator(deepl_locale_aliases: {"pt" => "pt-br"})
+
+        translate_forest(translator, {"hello" => "Hello"}, to: "pt")
+
+        expect(calls).to eq([["EN", "PT-BR"]])
       end
     end
   end

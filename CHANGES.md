@@ -37,6 +37,9 @@
 ### Fixed
 
 - With `search.strict: false`, a dynamic key with multibyte characters before an interpolation, e.g. `t("категория.#{key}.title")`, keeps the part after the interpolation, so matching keys are no longer reported as unused. Dynamic keys are split without `StringScanner`, and i18n-tasks no longer requires `strscan`. [#875](https://github.com/glebm/i18n-tasks/pull/875)
+- `translate-missing --backend=deepl` works with `deepl-rb` 4.x: the DeepL translator uses `DeepL::Client` when the gem provides `list_glossaries`, and keeps the module API for 3.x. [#818](https://github.com/glebm/i18n-tasks/issues/818)
+  - `deepl_version` applies to `deepl-rb` 3.x only, as 4.x has no API version setting.
+  - `deepl_glossary_ids` lookup matches DeepL's uppercase source and target language codes, including locale aliases.
 - Locale files read through `data.read` paths without `%{locale}`, or holding several locales: [#813](https://github.com/glebm/i18n-tasks/issues/813) [#588](https://github.com/glebm/i18n-tasks/issues/588) [#834](https://github.com/glebm/i18n-tasks/pull/834)
   - `normalize` and other commands no longer write every locale into each file, a regression in v1.2.0.
   - Writing a locale keeps the other locales of a file that holds several, such as an `all.yml`, `en-GB` keys in `en.yml`, or files named without a locale. v1.1 could drop them.

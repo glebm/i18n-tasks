@@ -593,8 +593,10 @@ or via environment variables:
 ```bash
 DEEPL_AUTH_KEY=<DeepL API key>
 DEEPL_HOST=<optional, see note below>
-DEEPL_VERSION=<optional>
+DEEPL_VERSION=<optional, see note below>
 ```
+
+`deepl_version` is only used with `deepl-rb` 3.x; `deepl-rb` 4.x has no API version setting and ignores it.
 
 > **Free API:** If you are using a DeepL Free account, set `deepl_host` to `https://api-free.deepl.com` (or set the `DEEPL_HOST` environment variable).
 >
