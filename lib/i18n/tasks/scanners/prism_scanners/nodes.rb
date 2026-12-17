@@ -58,7 +58,8 @@ module I18n::Tasks::Scanners::PrismScanners
     VIEWS_ROOT = %r{\A(?:.*/)?app/views/}
     COMPONENTS_ROOT = %r{\A(?:.*/)?app/components/}
 
-    def path
+    # @param relative [Boolean] for relative keys: modules count with their whole name, e.g. `module Decidim::Admin`.
+    def path(relative: false)
       if rails_view?
         folder_path = if VIEWS_ROOT.match?(file_path)
           file_path.sub(VIEWS_ROOT, "").split("/")
@@ -152,13 +153,13 @@ module I18n::Tasks::Scanners::PrismScanners
       return [] if relative_key? && !support_relative_keys?
 
       if relative_key? && support_candidate_keys?
-        # For relative keys in controllers and their methods, strip trailing path segments one by one.
-        # Example: parent.path = ["events", "create"], key = ".success"
-        # yields: ["events.create.success", "events.success"], never the bare "success".
-        parent_path = parent.path
-        parent_path.length.downto(1).map { |keep_count| join_key(scope, parent_path.first(keep_count), key[1..]) }
+        # In a controller action, Rails looks a relative key up in the action, then in the controller, e.g.
+        # ["events.create.success", "events.success"] for `t(".success")` in EventsController#create.
+        paths = [parent.path(relative: true)]
+        paths << parent.parent.path(relative: true) if parent.is_a?(ParsedMethod)
+        paths.map { |path| join_key(scope, path, key[1..]) }
       elsif relative_key?
-        [join_key(scope, parent.path, key[1..])]
+        [join_key(scope, parent.path(relative: true), key[1..])]
       else
         [key.delete_prefix("."), *@candidate_keys].map { |candidate| join_key(scope, candidate) }
       end
@@ -217,12 +218,19 @@ module I18n::Tasks::Scanners::PrismScanners
       false
     end
 
-    def path
-      (@parent&.path || []) + [path_name]
+    def path(relative: false)
+      (@parent&.path(relative:) || []) + [relative ? full_path_name : path_name]
     end
 
     def path_name
       @node.name.to_s.underscore
+    end
+
+    # e.g. ["decidim", "admin"] for `module Decidim::Admin`, as Rails's `controller_path` has it.
+    def full_path_name
+      @node.constant_path.full_name_parts.map { |part| part.to_s.underscore }
+    rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
+      path_name
     end
   end
 
@@ -332,8 +340,8 @@ module I18n::Tasks::Scanners::PrismScanners
       controller?
     end
 
-    def path
-      (@parent&.path || []) + [path_name]
+    def path(relative: false)
+      (@parent&.path(relative:) || []) + [path_name]
     end
 
     def controller?
@@ -367,18 +375,23 @@ module I18n::Tasks::Scanners::PrismScanners
       @parent.method_private?(name, @private_method)
     end
 
+    # ViewComponent resolves relative keys in any method, private ones too.
     def support_relative_keys?
-      !private? && @parent&.support_relative_keys?
+      (!private? || view_component_method?) && @parent&.support_relative_keys?
     end
 
     delegate(:support_candidate_keys?, to: :parent)
 
-    def path
-      if @parent.respond_to?(:view_component?) && @parent.view_component?
-        @parent.path
+    def path(relative: false)
+      if view_component_method?
+        @parent.path(relative:)
       else
-        (@parent&.path || []) + [@node.name]
+        (@parent&.path(relative:) || []) + [@node.name]
       end
+    end
+
+    def view_component_method?
+      @parent.respond_to?(:view_component?) && @parent.view_component?
     end
 
     def name
@@ -419,8 +432,8 @@ module I18n::Tasks::Scanners::PrismScanners
       (@only.nil? || @only.include?(name)) && (@except.nil? || !@except.include?(name))
     end
 
-    def path
-      @parent&.path || []
+    def path(relative: false)
+      @parent&.path(relative:) || []
     end
 
     def process
