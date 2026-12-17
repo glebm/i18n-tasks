@@ -98,10 +98,12 @@ module I18n::Tasks::Scanners::PrismScanners
     class ScopeError < StandardError; end
     attr_reader(:node, :key, :receiver, :options, :parent, :default_arg)
 
+    # @param raw_key [String, nil] the key as written in the source, if it differs from key.
     # @param default_arg [String, Hash, nil] the literal `default:` text, from {Arguments.default_text}.
-    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, default_arg: nil)
+    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, raw_key: nil, default_arg: nil)
       @node = node
       @key = key
+      @raw_key = raw_key
       @receiver = receiver
       @options = options
       @parent = parent
@@ -137,7 +139,7 @@ module I18n::Tasks::Scanners::PrismScanners
         # start_character_column counts the characters from the start of the file, twice.
         line_pos: line.byteslice(0, location.start_column).length,
         line_num: location.start_line,
-        raw_key: key,
+        raw_key: @raw_key || key,
         default_arg: @default_arg,
         candidate_keys: keys
       )
@@ -171,6 +173,7 @@ module I18n::Tasks::Scanners::PrismScanners
       self.class.new(
         node: @node,
         key: @key,
+        raw_key: @raw_key,
         receiver: @receiver,
         options: @options,
         parent: @parent,
