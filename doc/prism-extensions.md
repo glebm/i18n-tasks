@@ -60,7 +60,7 @@ Both are matchers in the Prism scanner: (a) are built in, and (b) is a three-lin
 | Matcher                     | `prism: "rails"`                                                  | `prism: "ruby"`                                  |
 |-----------------------------|-------------------------------------------------------------------|--------------------------------------------------|
 | `PrismMatchers::TranslateMatcher` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
-| `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI | Uses `PrismMatchers::RailsModelMatcher`, which finds the same keys for calls on a constant (without STI) |
+| `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI | Warns: model translations need the Rails mode |
 | `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Warns: relative keys in mailers need the Rails mode |
 
 No warning is logged for the no-ops. Any other parser matcher, including `MessageReceiversMatcher` subclasses, is
@@ -68,10 +68,6 @@ ignored by the Prism scanner with a warning that names the Prism base class to p
 
 Differences from the parser scanner, kept as they are:
 
-- Prism's `RailsModelMatcher` output matches the Prism Rails mode, not the parser matcher: `model_name.human`
-  gives `activerecord.models.user.one` (or `.other` for `count:` > 1) with `activerecord.models.user` as a
-  candidate key, `human_attribute_name(:name)` has `attributes.name` as a candidate key, and dotted attributes are
-  split like Rails does (`"a.b.c"` gives `activerecord.attributes.user/a/b.c`).
 - The parser `DefaultI18nSubjectMatcher` resolves `.subject` from the file path anywhere (e.g. in a module included in
   mailers); Prism only in classes named `*Mailer`.
 
@@ -205,8 +201,9 @@ Prism matcher. `RelativeKeys#absolute_key` and `OccurrenceFromPosition` stay as 
 - `[DEPRECATED]` warnings for `receiver_messages` and `AstMatchers::BaseMatcher` subclasses, including
   `MessageReceiversMatcher` subclasses, each naming the Prism replacement; and for the `prism:` value `false`/unset
   as an explicit opt-out of Prism, if there is one.
-- Built-in `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` names keep working without warning:
-  they are in many configs and cost nothing to keep as aliases.
+- Built-in `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` names keep working without warning in
+  the Rails mode, which handles both: they are in many configs. There is no Prism matcher for them; the Ruby mode
+  warns and points to the Rails mode.
 - The config template lists `PrismMatchers` only.
 
 **Major (parser removed):**
@@ -214,8 +211,8 @@ Prism matcher. `RelativeKeys#absolute_key` and `OccurrenceFromPosition` stay as 
 - Remove `receiver_messages`, `AstMatchers::BaseMatcher`, `MessageReceiversMatcher`, `RubyAstCallFinder`, the parser
   code paths in `RubyScanner`/`ErbAstScanner`, and the `i18n-tasks-skip-prism` magic comment.
 - `receiver_messages` and parser matchers become a configuration error naming the replacement.
-- Keep `AstMatchers::RailsModelMatcher` / `DefaultI18nSubjectMatcher` as constants for the Prism equivalents
-  (or accept the names in config only).
+- Accept the names `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` in config, as no-ops in the
+  Rails mode.
 
 ## Open questions
 

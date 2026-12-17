@@ -9,7 +9,6 @@ require "i18n/tasks/scanners/ast_matchers/default_i18n_subject_matcher"
 require "i18n/tasks/scanners/ast_matchers/message_receivers_matcher"
 require "i18n/tasks/scanners/ast_matchers/rails_model_matcher"
 require "i18n/tasks/scanners/prism_matchers/matcher_set"
-require "i18n/tasks/scanners/prism_matchers/rails_model_matcher"
 require "i18n/tasks/scanners/prism_matchers/translate_matcher"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "i18n/tasks/scanners/prism_scanners/visitor"
@@ -290,10 +289,7 @@ module I18n::Tasks::Scanners
       matcher_class = ActiveSupport::Inflector.constantize(class_name)
       if matcher_class <= PrismMatchers::BaseMatcher
         matcher_class.new(scanner: self)
-      elsif matcher_class == AstMatchers::RailsModelMatcher
-        # Handled by the visitor in Rails mode.
-        PrismMatchers::RailsModelMatcher.new(scanner: self) unless prism_rails?
-      elsif matcher_class == AstMatchers::DefaultI18nSubjectMatcher
+      elsif [AstMatchers::RailsModelMatcher, AstMatchers::DefaultI18nSubjectMatcher].include?(matcher_class)
         # Handled by the visitor in Rails mode.
         unless prism_rails?
           warn_once("search.ast_matchers: #{class_name} is only supported by the Prism scanner with " \

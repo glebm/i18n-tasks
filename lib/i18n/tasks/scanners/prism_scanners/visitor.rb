@@ -27,32 +27,6 @@ module I18n::Tasks::Scanners::PrismScanners
     )
     NO_MATCHERS = I18n::Tasks::Scanners::PrismMatchers::MatcherSet.new([])
 
-    # The keys that `Model.human_attribute_name(attribute_name)` looks up, like Rails, most specific first.
-    # @param lookup_keys [Array<String>] the model's i18n keys, e.g. ["admin/user"], subclass first for STI.
-    # @return [Array<String>]
-    def self.human_attribute_name_keys(lookup_keys, attribute_name)
-      if attribute_name.include?(".")
-        namespace, _, attribute = attribute_name.rpartition(".")
-        namespace = namespace.tr(".", "/")
-        if attribute.present?
-          attr_key = "#{namespace}.#{attribute}"
-          separator = "/"
-        else
-          attr_key = namespace
-          separator = "."
-        end
-
-        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}#{separator}#{attr_key}" }
-        keys << "activerecord.attributes.#{attr_key}"
-        keys << "attributes.#{attr_key}"
-        keys << "attributes.#{attribute}" if attribute.present?
-      else
-        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}.#{attribute_name}" }
-        keys << "attributes.#{attribute_name}"
-      end
-      keys
-    end
-
     # @param matchers [PrismMatchers::MatcherSet] the matchers from `search.ast_matchers`.
     # @param builtin_matchers [PrismMatchers::MatcherSet] the translation calls, read with the scanner's
     #   `search.strict`. Without a scanner, e.g. for magic comments, keys are read strictly.
@@ -435,7 +409,28 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def human_attribute_name_keys(model_key, attribute_name)
-      self.class.human_attribute_name_keys(model_lookup_keys(model_key), attribute_name)
+      lookup_keys = model_lookup_keys(model_key)
+
+      if attribute_name.include?(".")
+        namespace, _, attribute = attribute_name.rpartition(".")
+        namespace = namespace.tr(".", "/")
+        if attribute.present?
+          attr_key = "#{namespace}.#{attribute}"
+          separator = "/"
+        else
+          attr_key = namespace
+          separator = "."
+        end
+
+        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}#{separator}#{attr_key}" }
+        keys << "activerecord.attributes.#{attr_key}"
+        keys << "attributes.#{attr_key}"
+        keys << "attributes.#{attribute}" if attribute.present?
+      else
+        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}.#{attribute_name}" }
+        keys << "attributes.#{attribute_name}"
+      end
+      keys
     end
 
     def with_lexical_scope(constant_path)

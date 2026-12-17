@@ -180,41 +180,11 @@ RSpec.describe "Prism scanner extensions" do
       expect(warnings).to be_empty
     end
 
-    it "uses the Prism RailsModelMatcher for the legacy one in Ruby mode" do
-      source = <<~RUBY
-        User.human_attribute_name(:name)
-        Foo::Bar.human_attribute_name("status.active")
-        Foo::Bar.model_name.human(count: 2)
-        User.model_name.human
-        user.human_attribute_name(:skipped)
-      RUBY
-      results = scan(source, prism: "ruby", ast_matchers: %w[I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher])
-      expect(results.map { |_key, occurrence| occurrence.candidate_keys }).to eq(
-        [
-          %w[activerecord.attributes.user.name attributes.name],
-          %w[activerecord.attributes.foo/bar/status.active activerecord.attributes.status.active
-            attributes.status.active attributes.active],
-          %w[activerecord.models.foo/bar.other activerecord.models.foo/bar],
-          %w[activerecord.models.user.one activerecord.models.user]
-        ]
-      )
-      expect(warnings).to be_empty
-    end
-
-    it "finds the same keys with the Prism RailsModelMatcher as with the Rails mode" do
-      source = <<~RUBY
-        User.human_attribute_name(:name)
-        User.human_attribute_name("a.b.c")
-        User.human_attribute_name("trailing.")
-        Admin::User.model_name.human(count: :other)
-        Admin::User.model_name.human(count: 1)
-        Admin::User.model_name.human(count: :one)
-        Admin::User.model_name.human(count: users.size)
-      RUBY
-      ruby = scan(source, prism: "ruby", ast_matchers: %w[I18n::Tasks::Scanners::PrismMatchers::RailsModelMatcher])
-      rails = scan(source, prism: "rails")
-      expect(ruby.map { |_key, occurrence| occurrence.candidate_keys })
-        .to eq(rails.map { |_key, occurrence| occurrence.candidate_keys })
+    it "ignores RailsModelMatcher in Ruby mode with a warning pointing to the Rails mode" do
+      source = "User.human_attribute_name(:name)\nUser.model_name.human\n"
+      expect(keys(source, prism: "ruby", ast_matchers: %w[I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher]))
+        .to eq([])
+      expect(warnings).to contain_exactly(a_string_including("RailsModelMatcher", 'prism: "rails"'))
     end
 
     it "warns about DefaultI18nSubjectMatcher in Ruby mode" do

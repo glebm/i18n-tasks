@@ -93,8 +93,7 @@ search:
 Matchers written for the parser scanner (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and
 `receiver_messages` are ignored by the Prism scanner with a warning: replace them with the classes above and remove
 the old entries. Keep `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` as they are: the Rails mode
-handles both. With `prism: "ruby"`, `RailsModelMatcher` uses its Prism port, and `DefaultI18nSubjectMatcher` is
-ignored with a warning.
+handles both. With `prism: "ruby"`, both are ignored with a warning: use `prism: "rails"` for Rails code.
 
 ## 5. Check it
 
