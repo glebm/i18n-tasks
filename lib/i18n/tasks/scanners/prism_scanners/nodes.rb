@@ -81,6 +81,14 @@ module I18n::Tasks::Scanners::PrismScanners
 
     private
 
+    # The name as written, e.g. "Admin::Users" for `class Admin::Users`. Only the last name when the path has
+    # dynamic parts, e.g. "Error" for `class self::Error`.
+    def own_constant_name
+      @node.constant_path.full_name.delete_prefix("::")
+    rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
+      @node.name.to_s
+    end
+
     def find_relative_scopes
       scopes = key_scopes
       return nil if scopes.empty?
@@ -224,15 +232,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # e.g. "Admin::Users" for `module Users` in `module Admin`.
     def constant_name
-      [@parent&.constant_name, constant_path_name(@node.constant_path)].compact.join("::")
-    end
-
-    private
-
-    def constant_path_name(constant_path)
-      constant_path.full_name.delete_prefix("::")
-    rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
-      @node.name.to_s
+      [@parent&.constant_name, own_constant_name].compact.join("::")
     end
   end
 
@@ -355,7 +355,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # e.g. "Admin::UsersController" for `class UsersController` in `module Admin`.
     def constant_name
-      [@parent&.constant_name, @node.constant_path.full_name.delete_prefix("::")].compact.join("::")
+      [@parent&.constant_name, own_constant_name].compact.join("::")
     end
 
     # e.g. ["admin", "users_controller"]: like #path, without dropping "_controller".

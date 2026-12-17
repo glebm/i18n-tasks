@@ -468,6 +468,20 @@ RSpec.describe "PrismScanner" do
         .to eq(%w[activerecord.attributes.admin/book.title])
     end
 
+    it "resolves relative keys in and around a class with a dynamic name" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          class self::Error < StandardError
+            def message = t(".failed")
+          end
+
+          def create = t(".created")
+        end
+      RUBY
+      expect(process_string("app/controllers/events_controller.rb", source).map(&:first))
+        .to eq(%w[events.create.created])
+    end
+
     it "uses the whole name of classes nested in a compact class" do
       source = <<~RUBY
         class Blog::TableComponent < ViewComponent::Base
