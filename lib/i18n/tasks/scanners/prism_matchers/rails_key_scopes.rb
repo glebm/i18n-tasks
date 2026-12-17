@@ -23,8 +23,8 @@ module I18n::Tasks::Scanners::PrismMatchers
     end
 
     # ViewComponent: classes under `app/components` and their templates. Blog::CardComponent and its template,
-    # app/components/blog/card_component.html.erb, resolve ".title" to "blog.card_component.title". Private methods
-    # are not resolved, as in controllers. For components in another folder, subclass it and override #root.
+    # app/components/blog/card_component.html.erb, resolve ".title" to "blog.card_component.title", in any method,
+    # as ViewComponent does. For components in another folder, subclass it and override #root.
     class ViewComponent < KeyScope
       def scopes(context)
         file_path = context.file_path
@@ -36,7 +36,7 @@ module I18n::Tasks::Scanners::PrismMatchers
           # component, blog.card_component.
           path.delete_at(-2) if path.size > 1 && path[-2] == path[-1]
           [path]
-        elsif context.class_name.nil? || context.private_method?
+        elsif context.class_name.nil?
           []
         else
           [context.class_path]

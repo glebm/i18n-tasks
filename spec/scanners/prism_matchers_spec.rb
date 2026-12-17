@@ -371,6 +371,41 @@ RSpec.describe "Prism scanner extensions" do
         .to eq([%w[admin.events.create.created admin.events.created]])
     end
 
+    it "use the whole name of classes nested in a compact class or module" do
+      component = <<~RUBY
+        class Blog::TableComponent < ViewComponent::Base
+          def call = t(".caption")
+
+          class RowComponent < ViewComponent::Base
+            def call = t(".cell")
+          end
+        end
+      RUBY
+      expect(keys(component, path: "app/components/blog/table_component.rb"))
+        .to eq(%w[blog.table_component.caption blog.table_component.row_component.cell])
+
+      controller = <<~RUBY
+        module Decidim::Admin
+          class EventsController < ApplicationController
+            def create = t(".created")
+          end
+        end
+      RUBY
+      expect(scan(controller, path: "app/controllers/decidim/admin/events_controller.rb").map { |_, o| o.candidate_keys })
+        .to eq([%w[decidim.admin.events.create.created decidim.admin.events.created]])
+    end
+
+    it "resolve keys in private methods of components, as ViewComponent does" do
+      source = <<~RUBY
+        class Blog::CardComponent < ViewComponent::Base
+          private
+
+          def label = t(".label")
+        end
+      RUBY
+      expect(keys(source, path: "app/components/blog/card_component.rb")).to eq(%w[blog.card_component.label])
+    end
+
     it "fail loudly for a class that is not a key scope or a result that is not scopes" do
       expect { keys(source, key_scopes: %w[PrismExtensionsSpec::PageTitleMatcher]) }
         .to raise_error(ArgumentError, /must be a subclass of I18n::Tasks::Scanners::PrismMatchers::KeyScope/)

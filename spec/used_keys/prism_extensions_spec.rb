@@ -79,12 +79,21 @@ RSpec.describe "Prism extensions for cells, ViewComponent and AttrJson" do
         end
       RUBY
       "decidim-core/app/cells/decidim/hero/show.erb" => %(<%= t(".title") %>\n),
+      "decidim-core/app/cells/decidim/conferences/speaker_cell.rb" => <<~RUBY,
+        module Decidim::Conferences
+          class SpeakerCell < Decidim::ViewModel
+            def site = t(".site")
+          end
+        end
+      RUBY
       "app/cells/decidim/hero/_details.erb" => %(<%= t(".details") %>\n),
       "app/cells/support.rb" => %(t(".outside_a_cell")\n)
     )
 
     it "resolves relative keys in cells and their templates" do
-      expect(used_keys).to match_array(%w[decidim.hero.more decidim.hero.title decidim.hero.details])
+      expect(used_keys).to match_array(
+        %w[decidim.hero.more decidim.hero.title decidim.hero.details decidim.conferences.speaker.site]
+      )
     end
   end
 
@@ -123,6 +132,8 @@ RSpec.describe "Prism extensions for cells, ViewComponent and AttrJson" do
           module Foo
             class Bar
               include AttrJson::Model
+
+              def label = self.class.human_attribute_name(:label)
             end
           end
         end
@@ -136,7 +147,8 @@ RSpec.describe "Prism extensions for cells, ViewComponent and AttrJson" do
 
     it "replaces the Rails rule for those models only" do
       expect(used_keys).to match_array(
-        %w[activemodel.attributes.attr_json_models/foo/bar.attribute activerecord.attributes.user.name]
+        %w[activemodel.attributes.attr_json_models/foo/bar.label activemodel.attributes.attr_json_models/foo/bar.attribute
+          activerecord.attributes.user.name]
       )
     end
   end

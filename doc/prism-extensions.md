@@ -270,8 +270,11 @@ search:
   end
   ```
 
-- Relative keys in private methods of controllers, mailers and components are not resolved by the built-in key
-  scopes: the actions that call those methods get their keys. A key scope of your own decides for itself.
+- Relative keys in private methods of controllers and mailers are not resolved by the built-in key scopes: the
+  actions that call those methods get their keys. In components they are, as ViewComponent resolves them in any
+  method. A key scope of your own decides for itself.
+- `context.class_path` follows `context.class_name`, so compact names count in full: `module Decidim::Conferences;
+  class SpeakerCell` gives `["decidim", "conferences", "speaker_cell"]`.
 - A class that is not a `KeyScope` in `key_scopes`, or a result that is not `nil` or a list of key part lists,
   raises an `ArgumentError`. The parser scanner does not read `key_scopes`.
 

@@ -159,7 +159,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # For {PrismMatchers::Context#model_key}.
     def model_key(node)
-      if node.nil? || node.is_a?(Prism::SelfNode)
+      if node.nil? || node.is_a?(Prism::SelfNode) || self_class?(node)
         current_class&.path&.flatten&.map!(&:underscore)&.join("/")
       else
         resolve_receiver_model_key(node)
@@ -181,6 +181,11 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     private
+
+    # `self.class`, as in an instance method of the model.
+    def self_class?(node)
+      node.is_a?(Prism::CallNode) && node.name == :class && node.receiver.is_a?(Prism::SelfNode) && node.arguments.nil?
+    end
 
     # Only calls directly in a class body, e.g. not in a method or a nested module.
     def handle_visibility_call(node)

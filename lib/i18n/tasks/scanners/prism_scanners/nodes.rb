@@ -360,7 +360,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # e.g. ["admin", "users_controller"]: like #path, without dropping "_controller".
     def constant_path_parts
-      (@parent&.path || []) + @node.constant_path.full_name_parts.map { |s| s.to_s.underscore }
+      constant_name.underscore.split("/")
     end
 
     def superclass_name
