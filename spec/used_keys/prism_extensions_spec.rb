@@ -7,7 +7,7 @@ require "spec_helper"
 module PrismExtensionExamples
   # Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to
   # "decidim.hero.title", as Cell::Translation does.
-  class CellKeyScope < I18n::Tasks::Scanners::PrismMatchers::KeyScope
+  class CellKeyScope < I18n::Tasks::Scanners::PrismMatchers::Extension
     ROOT = %r{\A(?:.*/)?app/cells/}
 
     def scopes(context)
@@ -31,7 +31,7 @@ module PrismExtensionExamples
   end
 
   # `human_attribute_name` of AttrJson models uses `activemodel`, not `activerecord`.
-  class AttrJsonMatcher < I18n::Tasks::Scanners::PrismMatchers::BaseMatcher
+  class AttrJsonMatcher < I18n::Tasks::Scanners::PrismMatchers::Extension
     def messages
       %i[human_attribute_name]
     end

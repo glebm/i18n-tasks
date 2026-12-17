@@ -344,7 +344,7 @@ module I18n::Tasks::Scanners
         replacement = if klass <= AstMatchers::MessageReceiversMatcher
           "I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher"
         else
-          "I18n::Tasks::Scanners::PrismMatchers::BaseMatcher"
+          "I18n::Tasks::Scanners::PrismMatchers::Extension"
         end
         warn_once("search.ast_matchers: #{class_name} is a whitequark/parser matcher and is ignored by the Prism " \
                   "scanner. Port it to a subclass of #{replacement} and list it in `search.extensions`, see " \

@@ -10,7 +10,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     NO_KEY_SCOPES = [].freeze
 
-    # @param key_scopes [Array<PrismMatchers::KeyScope>] resolve relative keys, set on the root only.
+    # @param key_scopes [Array<PrismMatchers::Extension>] resolve relative keys, set on the root only.
     def initialize(node: nil, parent: nil, file_path: nil, rails: false, key_scopes: nil)
       @key_scopes = key_scopes
       @calls = []
@@ -52,7 +52,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @relative_scopes = find_relative_scopes
     end
 
-    # @return [Array<PrismMatchers::KeyScope>]
+    # @return [Array<PrismMatchers::Extension>]
     def key_scopes
       @key_scopes || @parent&.key_scopes || NO_KEY_SCOPES
     end

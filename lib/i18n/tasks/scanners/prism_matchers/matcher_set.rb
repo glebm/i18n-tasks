@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
-require "i18n/tasks/scanners/prism_matchers/base_matcher"
+require "i18n/tasks/scanners/prism_matchers/extension"
 
 module I18n::Tasks::Scanners::PrismMatchers
   # The matchers of a scanner, indexed by method name, with their results checked.
   class MatcherSet
-    # @param matchers [Array<BaseMatcher>] in the order they are asked.
+    # @param matchers [Array<Extension>] in the order they are asked.
     # @raise [ArgumentError] if a matcher's #messages is not nil or a list of method names.
     def initialize(matchers)
       @by_message = {}

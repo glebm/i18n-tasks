@@ -30,7 +30,7 @@ module I18n::Tasks::Scanners::PrismScanners
     # @param matchers [PrismMatchers::MatcherSet] the matchers from `search.extensions`.
     # @param builtin_matchers [PrismMatchers::MatcherSet] the translation calls, read with the scanner's
     #   `search.strict`. Without a scanner, e.g. for magic comments, keys are read strictly.
-    # @param key_scopes [Array<PrismMatchers::KeyScope>] resolve relative keys, in order.
+    # @param key_scopes [Array<PrismMatchers::Extension>] resolve relative keys, in order.
     # @param context [PrismMatchers::Context, nil] reused for the calls of this visitor, e.g. one per scanner, as
     #   ERB files are scanned with a visitor for each piece of code.
     def initialize(rails: false, file_path: nil, model_hierarchy: nil, matchers: NO_MATCHERS,

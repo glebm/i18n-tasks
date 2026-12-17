@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "i18n/tasks/scanners/prism_matchers/base_matcher"
+require "i18n/tasks/scanners/prism_matchers/extension"
 
 module I18n::Tasks::Scanners::PrismMatchers
   # Finds translation calls: `t`, `t!`, `translate` and `translate!`, without a receiver or on `I18n`.
@@ -14,7 +14,7 @@ module I18n::Tasks::Scanners::PrismMatchers
   #   end
   #
   # Calls without a receiver resolve relative keys (`it(".title")`) like `t`; calls on a receiver do not.
-  class TranslateMatcher < BaseMatcher
+  class TranslateMatcher < Extension
     def messages
       %i[t t! translate translate!]
     end

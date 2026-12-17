@@ -117,7 +117,7 @@ warning pointing to `TranslateMatcher` when it is set. It had no users in the co
 ## Prism matcher API
 
 ```ruby
-class PageTitleMatcher < I18n::Tasks::Scanners::PrismMatchers::BaseMatcher
+class PageTitleMatcher < I18n::Tasks::Scanners::PrismMatchers::Extension
   # The method names to look at; nil (the default) for every call.
   def messages
     %i[page_title]
@@ -143,7 +143,7 @@ search:
     - PageTitleMatcher
 ```
 
-- `BaseMatcher.new(scanner:)`, as for parser matchers; `scanner.config` gives the search config (e.g. `strict`).
+- `Extension.new(scanner:)`, as for parser matchers; `scanner.config` gives the search config (e.g. `strict`).
 - `messages` returns method names as Symbols or Strings, or `nil` for every call. It is read once, when the scanner
   is set up; anything else raises an `ArgumentError` naming the matcher.
 - `match(node, context)` receives a `Prism::CallNode` and a `Context`, and returns `nil` (or `false`), one `Match`,
@@ -200,7 +200,7 @@ Rails rule reports `activerecord.attributes` ([#738](https://github.com/glebm/i1
 claims those calls and leaves the others to the Rails rule:
 
 ```ruby
-class AttrJsonMatcher < I18n::Tasks::Scanners::PrismMatchers::BaseMatcher
+class AttrJsonMatcher < I18n::Tasks::Scanners::PrismMatchers::Extension
   def messages = %i[human_attribute_name]
 
   def match(node, context)
@@ -230,7 +230,7 @@ apply, to let the next key scope decide. An empty list means the key is not used
 ```ruby
 # Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to
 # "decidim.hero.title", as Cell::Translation does.
-class CellKeyScope < I18n::Tasks::Scanners::PrismMatchers::KeyScope
+class CellKeyScope < I18n::Tasks::Scanners::PrismMatchers::Extension
   ROOT = %r{\A(?:.*/)?app/cells/}
 
   def scopes(context)
@@ -254,7 +254,7 @@ search:
     - CellKeyScope
 ```
 
-- `KeyScope.new(scanner:)`, as for matchers.
+- The same `Extension` base class as matchers, implementing `scopes` instead of `match`.
 - Helpers: `template_path(file_path, root)` (the folders and the file name without extensions or the `_` of a
   partial, under `root`) and `class_path(context, suffix:)` (the class path without a suffix such as `"_cell"`).
 - The key scopes in `search.extensions` are asked first, in the order listed. With `prism: "rails"`, the built-in
@@ -285,9 +285,8 @@ On Decidim, `CellKeyScope` finds 21 keys in cells and their templates, such as
 
 ## Matchers and key scopes in one class
 
-`BaseMatcher` and `KeyScope` are both subclasses of `PrismMatchers::Extension`, which has the helpers of both. To
-write a matcher and a key scope in one class, subclass `Extension` and implement `match` (with `messages`) and
-`scopes`. The scanner makes one instance per class and uses it as a matcher if the class implements `match`, and as
+Matchers and key scopes are both subclasses of `PrismMatchers::Extension`, which has the helpers of both. To write a
+matcher and a key scope in one class, implement `match` (with `messages`) and `scopes`. The scanner makes one instance per class and uses it as a matcher if the class implements `match`, and as
 a key scope if it implements `scopes`. A class in `extensions` that is not an `Extension`, or implements neither,
 raises an `ArgumentError`.
 

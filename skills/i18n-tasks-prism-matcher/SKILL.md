@@ -37,10 +37,10 @@ Also read the helper's definition, so the matcher returns the keys it really loo
   a receiver do not. The built-in `TranslateMatcher` for `t`/`I18n.t` always runs, so do not list `t` again.
 
 - **Anything else** (the key is built from arguments, one call uses several keys, keys depend on a constant):
-  subclass `I18n::Tasks::Scanners::PrismMatchers::BaseMatcher`.
+  subclass `I18n::Tasks::Scanners::PrismMatchers::Extension` and implement `match`.
 
   ```ruby
-  class PageTitleMatcher < I18n::Tasks::Scanners::PrismMatchers::BaseMatcher
+  class PageTitleMatcher < I18n::Tasks::Scanners::PrismMatchers::Extension
     def messages = %i[page_title]
 
     # @param node [Prism::CallNode]
@@ -64,8 +64,8 @@ Also read the helper's definition, so the matcher returns the keys it really loo
 - `key` is a String or Symbol. A key starting with `.` is relative and is resolved like `t(".key")` where the call
   is (view, partial, controller action, mailer, or a key scope of the project). Do not resolve it yourself. If
   relative keys in some folder (e.g. `app/cells`) are not resolved at all, write a key scope instead of a matcher:
-  see "Key scopes" in the reference. One class can be both: subclass `PrismMatchers::Extension` and implement `match`
-  and `scopes`.
+  see "Key scopes" in the reference. Key scopes are `Extension` subclasses too, implementing
+  `scopes`, and one class can implement both `match` and `scopes`.
 - `context` gives `file_path`, `class_name`, `superclass_name`, `method_name`, `private_method?`, and model lookups:
   `model_key(node.receiver)`, `model_ancestors(model_key)` and `model_includes(model_key)`. Use them to decide
   whether the call is yours, e.g. only for models that `include AttrJson::Model`. Do not keep `context`: it is

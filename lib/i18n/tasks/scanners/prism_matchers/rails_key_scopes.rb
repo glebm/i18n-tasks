@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require "i18n/tasks/scanners/prism_matchers/key_scope"
+require "i18n/tasks/scanners/prism_matchers/extension"
 
 module I18n::Tasks::Scanners::PrismMatchers
   # The key scopes that `prism: "rails"` uses after those in `search.extensions`. They are written with the same API
-  # as your own; see {KeyScope}.
+  # as your own; see {Extension#scopes}.
   module RailsKeyScopes
     # Everything up to and including the last `app/views/`, e.g. the folder of an engine: as in Rails, where each
     # engine adds its own `app/views` to the view paths, the key comes from the path under it.
@@ -13,7 +13,7 @@ module I18n::Tasks::Scanners::PrismMatchers
 
     # Files under `app/views`: app/views/users/show.html.erb resolves ".title" to "users.show.title". Not inside a
     # class, such as a Phlex view, as Rails does not either.
-    class Views < KeyScope
+    class Views < Extension
       def scopes(context)
         file_path = context.file_path
         return unless file_path && context.class_name.nil? && VIEWS_ROOT.match?(file_path)
@@ -25,7 +25,7 @@ module I18n::Tasks::Scanners::PrismMatchers
     # ViewComponent: classes under `app/components` and their templates. Blog::CardComponent and its template,
     # app/components/blog/card_component.html.erb, resolve ".title" to "blog.card_component.title", in any method,
     # as ViewComponent does. For components in another folder, subclass it and override #root.
-    class ViewComponent < KeyScope
+    class ViewComponent < Extension
       def scopes(context)
         file_path = context.file_path
         return unless file_path && root.match?(file_path)
@@ -52,7 +52,7 @@ module I18n::Tasks::Scanners::PrismMatchers
     # Controllers: Admin::UsersController#create resolves ".notice" to "admin.users.create.notice", or, as Rails
     # does, to "admin.users.notice". Private methods are not actions and are not resolved; the actions that call them
     # or use them in a `before_action` are.
-    class Controller < KeyScope
+    class Controller < Extension
       def scopes(context)
         return unless context.class_name&.end_with?("Controller")
         return [] if context.private_method?
@@ -64,7 +64,7 @@ module I18n::Tasks::Scanners::PrismMatchers
     end
 
     # Mailers: UserMailer#welcome resolves ".subject" to "user_mailer.welcome.subject".
-    class Mailer < KeyScope
+    class Mailer < Extension
       def scopes(context)
         return unless context.class_name&.end_with?("Mailer")
         return [] if context.private_method?

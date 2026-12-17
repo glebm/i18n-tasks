@@ -7,7 +7,7 @@ require "i18n/tasks/scanners/prism_matchers/context"
 module I18n::Tasks::Scanners
   # Extensions of the Prism scanner. See doc/prism-extensions.md.
   module PrismMatchers
-    # A key used by a call found by a matcher. Build it with {BaseMatcher#translation}.
+    # A key used by a call found by a matcher. Build it with {Extension#translation}.
     #
     # @!attribute key [String] the key. A key starting with "." is relative and resolved like the key of `t(".key")`
     #   at the same place.
@@ -22,11 +22,37 @@ module I18n::Tasks::Scanners
     # scope, or both:
     #
     # - A matcher implements {#match} (and usually {#messages}): it finds the keys used by method calls, such as a
-    #   project's own translation helpers. {BaseMatcher} and {TranslateMatcher} are bases for matchers.
+    #   project's own translation helpers. For translation methods that take a key like `t`, subclass
+    #   {TranslateMatcher} instead.
     # - A key scope implements {#scopes}: it says what a relative key, such as the one in `t(".title")`, is relative
-    #   to in a file, class or method. {KeyScope} is a base for key scopes.
+    #   to in a file, class or method.
     #
     # One instance is made per scanner, and used for both.
+    #
+    #   # Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to
+    #   # "decidim.hero.title", and `cell_title(".title")` is a translation call.
+    #   class CellExtension < I18n::Tasks::Scanners::PrismMatchers::Extension
+    #     ROOT = %r{\A(?:.*/)?app/cells/}
+    #
+    #     def messages = %i[cell_title]
+    #
+    #     def match(node, _context)
+    #       key = literal_string(arguments(node).first.first)
+    #       translation(key) if key
+    #     end
+    #
+    #     def scopes(context)
+    #       return unless context.file_path&.match?(ROOT)
+    #
+    #       if context.template?
+    #         [template_path(context.file_path, ROOT)[0...-1]]
+    #       elsif context.class_name&.end_with?("Cell")
+    #         [class_path(context, suffix: "_cell")]
+    #       else
+    #         []
+    #       end
+    #     end
+    #   end
     class Extension
       attr_reader :scanner
 
