@@ -20,10 +20,6 @@
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
 - Prism: Supports `search.strict: false`. Dynamic keys of `t` and `translate` calls are found as with the legacy scanner instead of being skipped and their keys reported as unused, e.g. `t("category.#{key}.title")` gives `category.#{key}.title`, and `I18n.t(:subject, scope: ["devise.mailer", action_name])` gives `devise.mailer.#{action_name}.subject`. [#827](https://github.com/glebm/i18n-tasks/pull/827)
   - `human_attribute_name` and `model_name.human` still only use static arguments.
-- The pattern scanner finds `i18n.t(...)` and `i18n.translate(...)` calls, as written with i18n-js, like `I18n.t(...)`. [#453](https://github.com/glebm/i18n-tasks/issues/453)
-  - A `scope:` that opens an options object, as in `i18n.t("name", { scope: "user" })`, is read like `scope:` in Ruby.
-  - If your JavaScript calls another library's `i18n.t`, such as i18next's, its keys are now reported as missing. Leave those files out with `search.exclude`.
-  - Names that only end in `I18n`, such as `myI18n.t(...)`, are no longer read as translate calls.
 
 ### Changed
 
@@ -64,6 +60,7 @@
   - An argument that cannot be read statically no longer shifts the arguments after it: `t(key_for(record), "text")` no longer reads `"text"` as the key. `model_name.human` with such a count uses the plural `other` key.
   - `human_attribute_name` produces a key only when called on a model constant, as in the legacy scanner: `@cable.class.human_attribute_name(:category)` no longer gives `activerecord.attributes.class.category`.
   - `human_attribute_name` and `model_name.human` follow single-table inheritance chains, stopping before abstract and framework base classes. `unused` treats the keys matched this way as used.
+- The pattern scanner reads a `scope:` that opens a JavaScript options object, as in `I18n.t("name", { scope: "user" })`, which gives `user.name`. It used to give `name`, so the key was reported as missing and `user.name` as unused. A `scope:` after other options in the object is still not read. [#453](https://github.com/glebm/i18n-tasks/issues/453)
 - `missing`, `unused`, `find` and `health` no longer warn that a key "was a leaf, now has children" about their own reports: when a reference resolves to keys under a key used in the source, or when a key is missing as used and keys under it are missing from the base locale. They still warn about such keys in the locale data. A key used as a whole (`t("group")`) still does not count as covering the keys under it: `unused` may report them, as before. [#852](https://github.com/glebm/i18n-tasks/pull/852) [#856](https://github.com/glebm/i18n-tasks/pull/856)
 - `mv` and `cp` refuse an empty target key, or one that becomes empty once its `\1` groups are filled in, and change nothing. `mv a ''` used to remove the keys, and `mv a '\1'` crashed. Use `rm` to remove keys. [#852](https://github.com/glebm/i18n-tasks/pull/852)
 - Command output and checks: [#868](https://github.com/glebm/i18n-tasks/pull/868) [#870](https://github.com/glebm/i18n-tasks/pull/870) [#811](https://github.com/glebm/i18n-tasks/issues/811) [#837](https://github.com/glebm/i18n-tasks/pull/837) [#834](https://github.com/glebm/i18n-tasks/pull/834)

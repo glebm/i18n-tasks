@@ -79,14 +79,27 @@ RSpec.describe "PatternWithScopeScanner" do
     end
 
     it "matches a scope in a JavaScript options object" do
-      stub_source scanner, 'i18n.t("name", { scope: "user" })'
+      stub_source scanner, 'I18n.t("name", { scope: "user" })'
       expect(scanner.keys.map(&:key)).to eq(["user.name"])
 
-      stub_source scanner, "i18n.t('name', {scope: ['a', 'b']})"
+      stub_source scanner, "I18n.t('name', {scope: ['a', 'b']})"
       expect(scanner.keys.map(&:key)).to eq(["a.b.name"])
 
-      stub_source scanner, "i18n.t('name', { defaultValue: 'x' })"
+      # Pins current behaviour: an options object without a leading scope gives the bare key.
+      stub_source scanner, "I18n.t('name', { defaultValue: 'x' })"
       expect(scanner.keys.map(&:key)).to eq(["name"])
+    end
+
+    # Pins current behaviour: the README's `search.translate_call` example for i18n-js.
+    it "finds i18n-js calls with the translate_call from the README" do
+      readme = File.read(File.expand_path("../../README.md", __dir__), encoding: "UTF-8")
+      translate_call = readme[/^  translate_call: (.+)$/, 1]
+      scanner = I18n::Tasks::Scanners::PatternWithScopeScanner.new(config: {translate_call: translate_call})
+      stub_source scanner, <<~JS
+        i18n.t("a"); i18n.translate("b"); window.I18n.t("c"); i18n.t("name", { scope: "user" });
+        myI18n.t("x"); my_i18n.t("y"); foo.t("z");
+      JS
+      expect(scanner.keys.map(&:key)).to eq(%w[a b c user.name])
     end
 
     it "matches nested calls" do

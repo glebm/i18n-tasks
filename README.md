@@ -500,6 +500,23 @@ For more complex cases, you can implement a [custom scanner][custom-scanner-docs
 
 See the [config file][config] to find out more.
 
+#### JavaScript and other files read by the regexp scanner
+
+The regexp scanner finds `t(...)`, `translate(...)`, `I18n.t(...)` and `I18n.translate(...)` calls, and a `scope:` given
+first after the key, as in `I18n.t("name", { scope: "user" })`.
+
+To also find calls on another receiver, such as `i18n.t(...)` with [i18n-js](https://github.com/fnando/i18n), set
+`search.translate_call` to a regexp of the call's name, which replaces the default:
+
+```yaml
+search:
+  # Matches `t(`, `translate(` and their forms on an `I18n.` or `i18n.` receiver.
+  translate_call: (?<=^|[^\p{L}_'\-.]|\b[Ii]18n\.)t(?:!|ranslate!?)?
+```
+
+This applies to every file the regexp scanner reads. If some of your JavaScript calls another library's `i18n.t`, such as
+i18next's, leave those files out with `search.exclude`.
+
 ### Environment variables & dotenv
 
 i18n-tasks supports loading environment variables from `.env` files using the [dotenv](https://github.com/bkeepers/dotenv) gem.
