@@ -330,9 +330,9 @@ module I18n::Tasks::Scanners
     def ast_matchers_entry(class_name) # rubocop:disable Metrics/MethodLength
       klass = ActiveSupport::Inflector.constantize(class_name)
       if klass <= PrismMatchers::Extension
-        deprecate_once("search.ast_matchers: #{class_name} is a Prism extension. Listing Prism extensions in " \
-                       "`search.ast_matchers`, or adding them with `I18n::Tasks.add_ast_matcher`, is deprecated: " \
-                       "list them in `search.extensions`, or add them with `I18n::Tasks.add_extension`.")
+        warn_once("search.ast_matchers: #{class_name} is a Prism extension. Listing Prism extensions in " \
+                  "`search.ast_matchers`, or adding them with `I18n::Tasks.add_ast_matcher`, is deprecated: " \
+                  "list them in `search.extensions`, or add them with `I18n::Tasks.add_extension`.", deprecated: true)
         prism_extension_class(class_name)
       elsif [AstMatchers::RailsModelMatcher, AstMatchers::DefaultI18nSubjectMatcher].include?(klass)
         # Handled by the visitor in Rails mode.
@@ -362,18 +362,11 @@ module I18n::Tasks::Scanners
       end
     end
 
-    def deprecate_once(message)
-      return if RubyScanner.warned.include?(message)
+    # Logs a warning, or with deprecated: true a deprecation, once per process.
+    def warn_once(message, deprecated: false)
+      return unless RubyScanner.warned.add?(message)
 
-      RubyScanner.warned << message
-      warn_deprecated(message)
-    end
-
-    def warn_once(message)
-      return if RubyScanner.warned.include?(message)
-
-      RubyScanner.warned << message
-      log_warn(message)
+      deprecated ? warn_deprecated(message) : log_warn(message)
     end
 
     def skip_prism_comment?(comments)

@@ -79,17 +79,7 @@ module I18n::Tasks::Scanners::PrismScanners
     # @return [Array<String>] the modules that the class and its superclasses defined in the scanned files include,
     #   as written, the class's own first.
     def includes_for(model_key)
-      keys = [model_key]
-      visited = Set.new(keys)
-      current = model_key
-      while (entry = @superclasses[current])
-        superclass_key, scopes, anchored = entry
-        current = resolve_constant(superclass_key, scopes: scopes, anchored: anchored)
-        break unless visited.add?(current)
-
-        keys << current
-      end
-      keys.flat_map { |key| @includes[key] || [] }
+      [model_key, *superclass_chain(model_key)].flat_map { |key| @includes[key] || [] }
     end
 
     def resolve_constant(constant_key, scopes: [], anchored: false)
@@ -106,24 +96,25 @@ module I18n::Tasks::Scanners::PrismScanners
     # Returns ancestor model i18n keys (excluding `model_key` itself) in Rails
     # lookup order, stopping before abstract or framework base classes.
     def ancestors_for(model_key)
-      ancestors = []
+      superclass_chain(model_key).take_while do |key|
+        !BASE_CLASS_KEYS.include?(key) && !@abstract_classes.include?(key)
+      end
+    end
+
+    # @return [Array<String>] the superclasses of the class defined in the scanned files, nearest first, without
+    #   the class itself, up to a class not defined in them or a cycle.
+    private def superclass_chain(model_key)
+      chain = []
       visited = Set.new([model_key])
       current = model_key
-
-      loop do
-        entry = @superclasses[current]
-        break unless entry
-
+      while (entry = @superclasses[current])
         superclass_key, scopes, anchored = entry
-        resolved = resolve_constant(superclass_key, scopes: scopes, anchored: anchored)
-        break if resolved.nil? || BASE_CLASS_KEYS.include?(resolved) || @abstract_classes.include?(resolved)
-        break unless visited.add?(resolved)
+        current = resolve_constant(superclass_key, scopes: scopes, anchored: anchored)
+        break unless visited.add?(current)
 
-        ancestors << resolved
-        current = resolved
+        chain << current
       end
-
-      ancestors
+      chain
     end
 
     class Collector < Prism::Visitor

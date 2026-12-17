@@ -18,6 +18,9 @@ module I18n::Tasks::Scanners::PrismMatchers
           messages.each { |message| (@by_message[message] ||= []) << matcher }
         end
       end
+      # Those that look at every call are asked after the named ones.
+      @by_message.transform_values! { |named| (named + @any_call).freeze }
+      @any_call.freeze
     end
 
     def empty?
@@ -32,13 +35,7 @@ module I18n::Tasks::Scanners::PrismMatchers
     # @return [Array<Match>, nil] the matches of the first matcher that returned any, or nil.
     # @raise [ArgumentError] if a matcher returns something other than nil, false, a Match or an Array of them.
     def match(node, context)
-      named = @by_message[node.name]
-      matchers = if named.nil? then @any_call
-      elsif @any_call.empty? then named
-      else named + @any_call
-      end
-
-      matchers.each do |matcher|
+      @by_message.fetch(node.name, @any_call).each do |matcher|
         matches = check_result(matcher, matcher.match(node, context))
         return matches unless matches.empty?
       end

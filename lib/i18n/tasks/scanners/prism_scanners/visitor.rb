@@ -38,7 +38,6 @@ module I18n::Tasks::Scanners::PrismScanners
       @calls = []
       @matchers = matchers
       @builtin_matchers = builtin_matchers
-      @key_scopes = key_scopes
 
       @current_module = nil
       @current_class = nil
@@ -120,7 +119,7 @@ module I18n::Tasks::Scanners::PrismScanners
       if VISIBILITY_CALLS.include?(node.name)
         handle_visibility_call(node)
       elsif !add_matches(node, @builtin_matchers)
-        unless add_matches(node, @matchers)
+        unless !@matchers.empty? && add_matches(node, @matchers)
           handled_call = handle_rails_call_node(node) { super } if @rails
           return if handled_call
         end
@@ -160,7 +159,7 @@ module I18n::Tasks::Scanners::PrismScanners
     # For {PrismMatchers::Context#model_key}.
     def model_key(node)
       if node.nil? || node.is_a?(Prism::SelfNode) || self_class?(node)
-        current_class&.path&.flatten&.map!(&:underscore)&.join("/")
+        current_model_key
       else
         resolve_receiver_model_key(node)
       end
@@ -176,11 +175,12 @@ module I18n::Tasks::Scanners::PrismScanners
       resolved_model_hierarchy&.includes_for(model_key) || []
     end
 
-    def rails?
-      @rails
-    end
-
     private
+
+    # @return [String, nil] the model key of the current class, e.g. "admin/user".
+    def current_model_key
+      current_class&.path&.flatten&.map!(&:underscore)&.join("/")
+    end
 
     # `self.class`, as in an instance method of the model.
     def self_class?(node)
@@ -206,8 +206,8 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    def process_arguments(node, strict: true)
-      Arguments.read(node, strict:)
+    def process_arguments(node)
+      Arguments.read(node)
     end
 
     # Records the matches of the first matcher in the set that matches the call.
@@ -368,7 +368,7 @@ module I18n::Tasks::Scanners::PrismScanners
       _args, kwargs = process_arguments(node)
 
       model_name = if current_class.present? && rails_model_method_called_on_current_class?(node.receiver)
-        current_class.path.flatten.map!(&:underscore).join("/")
+        current_model_key
       else
         resolve_receiver_model_key(node.receiver&.receiver)
       end
@@ -424,7 +424,7 @@ module I18n::Tasks::Scanners::PrismScanners
       return unless attribute_name.is_a?(String)
 
       model_key = if current_class.present? && rails_model_method_called_on_current_class?(node)
-        current_class.path.flatten.map!(&:underscore).join("/")
+        current_model_key
       else
         resolve_receiver_model_key(node.receiver)
       end
