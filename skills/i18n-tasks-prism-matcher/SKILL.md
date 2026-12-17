@@ -16,7 +16,7 @@ Search the project for the helper and note every shape it is called with: receiv
 else), the position of the key, keyword options such as `scope:`, and whether keys are relative (`".title"`).
 
 ```sh
-grep -rnE "\b(page_title|optional_t)\(" app lib
+grep -rnE "\b(page_title|optional_t)\b" app lib   # with and without parentheses: page_title ".title"
 ```
 
 Also read the helper's definition, so the matcher returns the keys it really looks up.
