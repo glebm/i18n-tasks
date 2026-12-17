@@ -37,33 +37,24 @@ module I18n::Tasks
     # @param key_filter [String] only return keys matching this pattern.
     # @param strict [Boolean] if true, dynamic keys are excluded (e.g. `t("category.#{ category.key }")`)
     # @param include_raw_references [Boolean] if true, includes reference usages as they appear in the source
-    # @return [Data::Tree::Siblings]
+    # @return [Data::Tree::Siblings] a forest with a `used` root. For the key tree under it, see {#used_key_tree}.
     def used_tree(key_filter: nil, strict: nil, include_raw_references: false)
-      src_tree = used_in_source_tree(key_filter: key_filter, strict: strict)
-      raw_refs, resolved_refs, used_refs = process_references(src_tree["used"].children)
-      raw_refs.leaves { |node| node.data[:ref_type] = :reference_usage }
-      resolved_refs.leaves { |node| node.data[:ref_type] = :reference_usage_resolved }
-      used_refs.leaves { |node| node.data[:ref_type] = :reference_usage_key }
-      src_tree.tap do |result|
-        tree = result["used"].children
-        tree.subtract_by_key!(raw_refs)
-        tree.merge!(raw_refs) if include_raw_references
-        tree.merge!(used_refs).merge!(resolved_refs)
-      end
+      tree = build_used_key_tree(key_filter: key_filter, strict: strict, include_raw_references: include_raw_references)
+      used_root(tree, key_filter)
     end
 
+    # The keys used in the source, with the references in the data resolved, as {#used_tree} has them under its `used`
+    # root, without the root.
+    # @param strict [Boolean, nil] if true, dynamic keys are excluded. True by default, as missing and unused need;
+    #   nil uses `search.strict`.
+    # @return [Data::Tree::Siblings] a key tree (no `used` root)
+    def used_key_tree(strict: true)
+      build_used_key_tree(strict: strict)
+    end
+
+    # @return [Data::Tree::Siblings] the keys found by the scanners, with their occurrences, under a `used` root.
     def used_in_source_tree(key_filter: nil, strict: nil)
-      keys = ((@keys_used_in_source_tree ||= {})[strict?(strict)] ||=
-                scanner(strict: strict).keys.freeze)
-      if key_filter
-        key_filter_re = compile_key_pattern(key_filter)
-        keys = keys.select { |k| k.key =~ key_filter_re }
-      end
-      Data::Tree::Node.new(
-        key: "used",
-        data: {key_filter: key_filter},
-        children: Data::Tree::Siblings.from_key_occurrences(keys)
-      ).to_siblings
+      used_root(used_key_tree_from_source(key_filter: key_filter, strict: strict), key_filter)
     end
 
     def scanner(strict: nil)
@@ -139,6 +130,39 @@ module I18n::Tasks
 
     private
 
+    def build_used_key_tree(key_filter: nil, strict: nil, include_raw_references: false)
+      tree = used_key_tree_from_source(key_filter: key_filter, strict: strict)
+      raw_refs, resolved_refs, used_refs = process_references(tree)
+      raw_refs.leaves { |node| node.data[:ref_type] = :reference_usage }
+      resolved_refs.leaves { |node| node.data[:ref_type] = :reference_usage_resolved }
+      used_refs.leaves { |node| node.data[:ref_type] = :reference_usage_key }
+      tree.subtract_by_key!(raw_refs)
+      # A reference may resolve to keys under a key used in the source: that is about the source, not the locale data,
+      # so no warning that a leaf gets children
+      tree.merge!(raw_refs, warn: false) if include_raw_references
+      tree.merge!(used_refs, warn: false).merge!(resolved_refs, warn: false)
+    end
+
+    def used_key_tree_from_source(key_filter: nil, strict: nil)
+      keys = used_key_occurrences(strict)
+      if key_filter
+        key_filter_re = compile_key_pattern(key_filter)
+        keys = keys.select { |k| k.key =~ key_filter_re }
+      end
+      Data::Tree::Siblings.from_key_occurrences(keys)
+    end
+
+    # @return [Array<Scanners::Results::KeyOccurrences>] frozen, kept for each strictness
+    def used_key_occurrences(strict)
+      (@keys_used_in_source_tree ||= {})[strict?(strict)] ||= scanner(strict: strict).keys.freeze
+    end
+
+    # Puts the key tree under a `used` root in place, without copying it.
+    def used_root(tree, key_filter)
+      Data::Tree::Node.new(key: "used", data: {key_filter: key_filter}).tap { |root| root.children = tree.adopt!(root) }
+        .to_siblings
+    end
+
     # @param strict [Boolean, nil]
     # @return [Boolean]
     def strict?(strict)
@@ -168,22 +192,22 @@ module I18n::Tasks
     # @param replacement [String]
     # @return [String]
     def replace_key_exp(key, replacement)
-      scanner = StringScanner.new(key)
       braces = []
       result = []
-      while (match_until = scanner.scan_until(/(?:#?\{|})/))
-        case scanner.matched
+      key.split(/(#\{|[{}])/).each_slice(2) do |text, brace|
+        case brace
         when '#{'
-          braces << scanner.matched
-          result << match_until[0..-3] if braces.length == 1
+          braces << brace
+          result << text if braces.length == 1
         when "}"
           prev_brace = braces.pop
           result << replacement if braces.empty? && prev_brace == '#{'
-        else
-          braces << "{"
+        when "{"
+          braces << brace
+        when nil
+          result << text
         end
       end
-      result << key[scanner.pos..] unless scanner.eos?
       result.join
     end
   end

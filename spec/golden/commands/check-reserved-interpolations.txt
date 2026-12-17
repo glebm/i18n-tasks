@@ -1,0 +1,13 @@
+$ i18n-tasks check-reserved-interpolations
+--- exit 1
+--- stdout
++--------+----------+-----------------------------+
+| Locale | Key      | Reserved interpolation keys |
++--------+----------+-----------------------------+
+|   de   | reserved | scope                       |
+|   en   | reserved | scope                       |
++--------+----------+-----------------------------+
+
+--- stderr
+#StandWithUkraine
+Reserved interpolations (2) | i18n-tasks v<version>

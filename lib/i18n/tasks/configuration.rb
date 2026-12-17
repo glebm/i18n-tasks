@@ -124,15 +124,37 @@ module I18n::Tasks::Configuration # rubocop:disable Metrics/ModuleLength
     @config_sections
   end
 
+  # Keys whose values are credentials, such as `google_translate_api_key` or `deepl_auth_key`.
+  SECRET_CONFIG_KEY_RE = /(?:api_key|auth_key|token|secret|password)\z/i
+  REDACTED_CONFIG_VALUE = "<redacted>"
+
+  # The config to show to a person, as `i18n-tasks config` and `inspect` do. Credentials are redacted.
   def config_for_inspect
     to_hash_from_indifferent(config_sections.reject { |_k, v| v.blank? }).tap do |sections|
       sections.each_value do |section|
         section.merge! section.delete("config") if section.is_a?(Hash) && section.key?("config")
       end
+      redact_secrets!(sections)
     end
   end
 
   private
+
+  def redact_secrets!(value)
+    case value
+    when Hash
+      value.each do |k, v|
+        if SECRET_CONFIG_KEY_RE.match?(k.to_s) && v.present?
+          value[k] = REDACTED_CONFIG_VALUE
+        else
+          redact_secrets!(v)
+        end
+      end
+    when Array
+      value.each { |e| redact_secrets!(e) }
+    end
+    value
+  end
 
   def to_hash_from_indifferent(value)
     case value

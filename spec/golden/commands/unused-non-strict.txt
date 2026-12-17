@@ -1,0 +1,13 @@
+$ i18n-tasks unused --no-strict
+--- exit 1
+--- stdout
++--------+--------------------+-------------+
+| Locale | Key                | Value       |
++--------+--------------------+-------------+
+|   de   | only_de            | Nur Deutsch |
+|   en   | unused.nested.deep | Deep        |
++--------+--------------------+-------------+
+
+--- stderr
+#StandWithUkraine
+Unused keys (2) | i18n-tasks v<version>

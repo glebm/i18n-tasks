@@ -66,7 +66,10 @@ module I18n::Tasks
           fail CommandError, I18n.t("i18n_tasks.cmd.errors.pass_forest") unless src
 
           if format == "keys"
-            ::I18n::Tasks::Data::Tree::Siblings.from_key_names parse_keys(src)
+            # a key that ends in a dot is the blank key under its parent (`en.nested.`), as `-f keys` prints it
+            ::I18n::Tasks::Data::Tree::Siblings.from_key_paths(
+              parse_keys(src).map { |key| ::I18n::Tasks::KeyPath.parse_key_name(key) }
+            )
           else
             ::I18n::Tasks::Data::Tree::Siblings.from_nested_hash i18n.data.adapter_parse(src, format)
           end
@@ -74,6 +77,16 @@ module I18n::Tasks
 
         def parse_keys(src)
           Array(src).compact.flat_map { |v| v.strip.split(/\s*[,\s\n]\s*/) }.map(&:presence).compact
+        end
+
+        # Keeps only the keys that match the `--pattern` key pattern, if one is given.
+        # @param forest [I18n::Tasks::Data::LocaleForest] its keys are matched without the locale
+        # @return [I18n::Tasks::Data::LocaleForest] the forest
+        def select_key_pattern!(forest, pattern)
+          return forest unless pattern
+
+          pattern_re = i18n.compile_key_pattern(pattern)
+          forest.select_keys! { |_locale, path, _node| path.to_s =~ pattern_re }
         end
 
         # @param forest [I18n::Tasks::Data::Tree::Siblings, I18n::Tasks::Data::LocaleForest]

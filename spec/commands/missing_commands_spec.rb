@@ -8,13 +8,11 @@ RSpec.describe "Missing commands" do
   let(:missing_keys) { {"a" => "A", "ref" => :ref} }
   let(:config) { {base_locale: "en", locales: %w[es fr]} }
 
-  around do |ex|
-    TestCodebase.setup(
+  in_test_app do
+    {
       "config/i18n-tasks.yml" => config.to_yaml,
       "config/locales/es.yml" => {"es" => missing_keys}.to_yaml
-    )
-    TestCodebase.in_test_app_dir { ex.call }
-    TestCodebase.teardown
+    }
   end
 
   describe "#add_missing" do
@@ -91,6 +89,25 @@ RSpec.describe "Missing commands" do
       stored_es.leaves { |node| expect(node.data).not_to include(:changed) }
       expect(YAML.load_file("config/locales/en.yml")).to eq("en" => {"a" => "T en.a"})
       expect(YAML.load_file("config/locales/fr.yml")).to eq("fr" => {"a" => "T fr.a"})
+    end
+
+    context "with blank and dotted key segments" do
+      let(:missing_keys) { {"a.b" => "Dotted", "a" => {"b" => "Nested"}, "nested" => {"" => "Blank"}} }
+
+      it "writes the translations under the same keys" do
+        allow(I18n::Tasks::Translators::GoogleTranslator).to receive(:new).and_wrap_original do |original, *args|
+          original.call(*args).tap do |translator|
+            allow(translator).to receive_messages(api_key: "key")
+            allow(translator).to receive(:translate) { |texts:, **| texts.map { |text| "T #{text}" } }
+          end
+        end
+
+        run_cmd "translate-missing", "-f", "es", "fr"
+
+        expect(YAML.load_file("config/locales/fr.yml")).to eq(
+          "fr" => {"a.b" => "T Dotted", "a" => {"b" => "T Nested"}, "nested" => {"" => "T Blank"}}
+        )
+      end
     end
 
     it "errors when invalid backend is specified" do
