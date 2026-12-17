@@ -292,6 +292,19 @@ RSpec.describe "Prism scanner extensions" do
         .to raise_error(ArgumentError, /search.extensions: PrismExtensionsSpec::LegacyMatcher must be a subclass of .*Extension/)
     end
 
+    it "does not take a private helper named match or scopes for the extension method" do
+      key_scope = Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension) do
+        def scopes(context) = (match(context.file_path) ? [["x"]] : nil)
+
+        private
+
+        def match(path) = path&.start_with?("app/x/")
+      end
+      stub_const("PrismExtensionsSpec::HelperKeyScope", key_scope)
+      expect(keys("foo\nt('.a')\n", path: "app/x/a.rb", extensions: %w[PrismExtensionsSpec::HelperKeyScope]))
+        .to eq(%w[x.a])
+    end
+
     it "rejects an extension that implements neither match nor scopes" do
       stub_const("PrismExtensionsSpec::EmptyExtension", Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension))
       expect { keys("1", extensions: %w[PrismExtensionsSpec::EmptyExtension]) }

@@ -63,13 +63,19 @@ module I18n::Tasks::Scanners
 
       # @return [Boolean] whether this class implements {#match}.
       def self.matcher?
-        instance_method(:match).owner != Extension
+        implements?(:match)
       end
 
       # @return [Boolean] whether this class implements {#scopes}.
       def self.key_scope?
-        instance_method(:scopes).owner != Extension
+        implements?(:scopes)
       end
+
+      # A private helper of the same name, e.g. `match(path)` in a key scope, does not count.
+      def self.implements?(name)
+        public_method_defined?(name) && instance_method(name).owner != Extension
+      end
+      private_class_method :implements?
 
       # @return [Array<Symbol>, nil] the method names {#match} looks at, or nil for every call.
       #   Read once, when the scanner is set up.
