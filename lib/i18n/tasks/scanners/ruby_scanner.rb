@@ -215,7 +215,8 @@ module I18n::Tasks::Scanners
         rails:,
         file_path: path,
         model_hierarchy: -> { prism_model_hierarchy(parsed) },
-        matchers: prism_matchers
+        matchers: prism_matchers,
+        builtin_matchers: prism_builtin_matchers
       )
       parsed.accept(visitor)
 
@@ -268,6 +269,11 @@ module I18n::Tasks::Scanners
     # Logs a warning for each configured extension that the Prism scanner does not support.
     #
     # @return [PrismMatchers::MatcherSet]
+    # The translation calls, read with this scanner's `search.strict`.
+    def prism_builtin_matchers
+      @prism_builtin_matchers ||= PrismMatchers::MatcherSet.new([PrismMatchers::TranslateMatcher.new(scanner: self)])
+    end
+
     def prism_matchers
       @prism_matchers ||= begin
         if config[:receiver_messages]

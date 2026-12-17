@@ -1,0 +1,14 @@
+$ i18n-tasks data-write --nostdin <2 lines>
+--- exit 0
+--- stdout
+---
+de:
+  only_de: Ersetzt
+
+--- stderr
+#StandWithUkraine
+
+--- config/locales/de.yml
+---
+de:
+  only_de: Ersetzt

@@ -8,7 +8,8 @@ module I18n::Tasks
     @variable_regex = /(?<!%)%{[^}]+}/
 
     # @return [Siblings] a forest whose roots are the locales.
-    #   Adapter for {#inconsistent_interpolations_locale_forest}, which new code should use.
+    #   Adapter for {#inconsistent_interpolations_locale_forest}, which new code should use. Kept, not deprecated: specs
+    #   that apps copied from the templates before they used it call this. DEPRECATIONS.md lists it to deprecate.
     def inconsistent_interpolations(locales: nil, base_locale: nil)
       inconsistent_interpolations_locale_forest(locales: locales, base_locale: base_locale).to_siblings.tap do |forest|
         forest.each { |root| root.data[:type] = :inconsistent_interpolations }
@@ -32,7 +33,7 @@ module I18n::Tasks
     # Walks the base tree and the locale's tree side by side, child by child, so that a key with a blank segment
     # (`nested.`) or a dot in a segment (`"a.b"`) is compared with itself, not with its parent or a nested key.
     # Adds the inconsistent nodes of `nodes` and their ancestors to `matches`.
-    # @param path [KeyPath] the path of the parent of `nodes`: `full_key` would keep a key on each stored node.
+    # @param path [KeyPath] the path of the parent of `nodes`, built while walking down.
     def collect_inconsistent_interpolations(locale, base_nodes, nodes, path, matches)
       base_nodes.each do |base_node|
         node = nodes.key_to_node[base_node.key]
@@ -111,7 +112,8 @@ module I18n::Tasks
     end
 
     # @return [Siblings] a forest whose roots are the locales.
-    #   Adapter for {#reserved_interpolations_locale_forest}, which new code should use.
+    #   Adapter for {#reserved_interpolations_locale_forest}, which new code should use. Kept, not deprecated, like
+    #   {#unused_keys}: it is part of the API that apps' specs call.
     def reserved_interpolations(locales: nil)
       reserved_interpolations_locale_forest(locales: locales).to_siblings.tap do |forest|
         forest.each { |root| root.data[:type] = :inconsistent_interpolations }

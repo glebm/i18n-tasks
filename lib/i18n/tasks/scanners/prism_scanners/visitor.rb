@@ -53,9 +53,14 @@ module I18n::Tasks::Scanners::PrismScanners
       keys
     end
 
-    def initialize(rails: false, file_path: nil, model_hierarchy: nil, matchers: NO_MATCHERS)
+    # @param matchers [PrismMatchers::MatcherSet] the matchers from `search.ast_matchers`.
+    # @param builtin_matchers [PrismMatchers::MatcherSet] the translation calls, read with the scanner's
+    #   `search.strict`. Without a scanner, e.g. for magic comments, keys are read strictly.
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil, matchers: NO_MATCHERS,
+      builtin_matchers: BUILT_IN_MATCHERS)
       @calls = []
       @matchers = matchers
+      @builtin_matchers = builtin_matchers
 
       @current_module = nil
       @current_class = nil
@@ -134,7 +139,7 @@ module I18n::Tasks::Scanners::PrismScanners
       # Order: translation calls, then the Rails rules, then the matchers from the config.
       if VISIBILITY_CALLS.include?(node.name)
         handle_visibility_call(node)
-      elsif !add_matches(node, BUILT_IN_MATCHERS)
+      elsif !add_matches(node, @builtin_matchers)
         handled_call = handle_rails_call_node(node) { super } if @rails
 
         return if handled_call
@@ -193,8 +198,8 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    def process_arguments(node)
-      Arguments.read(node)
+    def process_arguments(node, strict: true)
+      Arguments.read(node, strict:)
     end
 
     # Records the matches of the first matcher in the set that matches the call.
@@ -212,6 +217,7 @@ module I18n::Tasks::Scanners::PrismScanners
             receiver: nil,
             options: match.options || {},
             candidate_keys: match.candidate_keys,
+            default_arg: match.default_arg,
             parent: parent
           )
         )

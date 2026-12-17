@@ -1,0 +1,15 @@
+$ i18n-tasks tree-set-value -v X -p b.* <8 lines>
+--- exit 0
+--- stdout
+---
+de:
+  a: DE A
+  b:
+    c: X
+en:
+  a: A
+  b:
+    c: X
+
+--- stderr
+#StandWithUkraine

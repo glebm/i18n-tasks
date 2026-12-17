@@ -1,0 +1,42 @@
+$ i18n-tasks data-merge --nostdin <2 lines>
+--- exit 0
+--- stdout
+---
+de:
+  greeting: Hallo %{nom}
+  items:
+    one: "%{count} Element"
+    other: "%{count} Elemente"
+  new: Neu
+  only_de: Nur Deutsch
+  reserved: Nutzt %{scope}
+  same: Same
+  size: Größe
+  target: Ziel
+  unused:
+    first: Unbenutzt
+  users:
+    index:
+      title: Benutzer
+
+--- stderr
+#StandWithUkraine
+
+--- config/locales/de.yml
+---
+de:
+  greeting: Hallo %{nom}
+  items:
+    one: "%{count} Element"
+    other: "%{count} Elemente"
+  new: Neu
+  only_de: Nur Deutsch
+  reserved: Nutzt %{scope}
+  same: Same
+  size: Größe
+  target: Ziel
+  unused:
+    first: Unbenutzt
+  users:
+    index:
+      title: Benutzer

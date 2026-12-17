@@ -10,7 +10,7 @@
 Lint/SelfAssignment:
   Exclude:
     - 'lib/i18n/tasks/data.rb'
-    - 'spec/conservative_router_spec.rb'
+    - 'spec/data/router/conservative_router_spec.rb'
 
 # Offense count: 21
 # Configuration parameters: Prefixes, AllowedPatterns.
@@ -18,8 +18,8 @@ Lint/SelfAssignment:
 RSpec/ContextWording:
   Exclude:
     - 'spec/commands/tree_commands_spec.rb'
-    - 'spec/locale_tree/siblings_spec.rb'
-    - 'spec/relative_keys_spec.rb'
+    - 'spec/data/tree/siblings_spec.rb'
+    - 'spec/scanners/relative_keys_spec.rb'
 
 # Offense count: 19
 # Configuration parameters: IgnoredMetadata.
@@ -37,8 +37,8 @@ RSpec/ExampleLength:
 # DisallowedExamples: works
 RSpec/ExampleWording:
   Exclude:
-    - 'spec/google_translate_spec.rb'
-    - 'spec/relative_keys_spec.rb'
+    - 'spec/translators/google_translator_spec.rb'
+    - 'spec/scanners/relative_keys_spec.rb'
 
 # Offense count: 20
 # This cop supports safe autocorrection (--autocorrect).
@@ -77,14 +77,6 @@ RSpec/MultipleMemoizedHelpers:
 # Configuration parameters: AllowedGroups.
 RSpec/NestedGroups:
   Max: 4
-
-# Offense count: 1
-# Configuration parameters: Include, CustomTransform, IgnoreMethods, IgnoreMetadata.
-# Include: **/*_spec.rb
-RSpec/SpecFilePathFormat:
-  Exclude:
-    - '**/spec/routing/**/*'
-    - 'spec/locale_tree/traversal_spec.rb'
 
 # Offense count: 2
 RSpec/StubbedMock:

@@ -60,8 +60,8 @@ module I18n::Tasks
       end
 
       # @option root include root in full key
-      # Yields the same keys as `node.full_key(root: root)` for each leaf, but builds them while walking down, so that
-      # it memoizes no key on the nodes.
+      # Yields the same keys as `node.full_key(root: root)` for each leaf, but builds them while walking down, each
+      # from its parent's key instead of from the root.
       def keys(root: false, &visitor)
         return to_enum(:keys, root: root) unless visitor
 
@@ -69,11 +69,13 @@ module I18n::Tasks
         self
       end
 
-      # `node.full_key(root: root)`, without memoizing it on the node and its ancestors.
+      # `node.full_key(root: root)`. Interpolated, so that a key that was a Symbol or an Integer gives a UTF-8 String.
+      # @api private
       def self.full_key(node, root)
-        (node.parent? && (root || node.parent.parent?)) ? "#{full_key(node.parent, root)}.#{node.key}" : node.key.to_s.dup
+        (node.parent? && (root || node.parent.parent?)) ? "#{full_key(node.parent, root)}.#{node.key}" : "#{node.key}" # rubocop:disable Style/RedundantInterpolation
       end
 
+      # @api private
       def self.each_leaf_key(node, key, root, &visitor)
         if node.leaf?
           visitor.yield(key, node)
@@ -98,6 +100,7 @@ module I18n::Tasks
         self
       end
 
+      # @api private
       def self.each_leaf_path(node, path, &visitor)
         if node.leaf?
           visitor.yield(path, node)
@@ -124,11 +127,23 @@ module I18n::Tasks
       def nodes_by_key_path_filter(prefix, &block)
         matches = Set.new.compare_by_identity
         key_paths(prefix: prefix) do |path, node|
-          next unless block.yield(path, node)
-
-          node.walk_to_root { |ancestor| break unless matches.add?(ancestor) }
+          Traversal.add_with_ancestors(matches, node) if block.yield(path, node)
         end
         matches
+      end
+
+      # @param nodes [Enumerable<Node>] nodes of this tree, e.g. some of its leaves
+      # @return [Siblings] a new tree with copies of `nodes` and their ancestors, without walking the rest of the tree
+      def select_with_ancestors(nodes)
+        selected = Set.new.compare_by_identity
+        nodes.each { |node| Traversal.add_with_ancestors(selected, node) }
+        select_nodes { |node| selected.include?(node) }
+      end
+
+      # Adds `node` and its ancestors to `set`, stopping at the first one already in it.
+      # @api private
+      def self.add_with_ancestors(set, node)
+        node.walk_to_root { |ancestor| break unless set.add?(ancestor) }
       end
 
       def key_names(root: false)
@@ -204,11 +219,7 @@ module I18n::Tasks
       def get_nodes_by_key_filter(root: false, &block)
         matches = Set.new
         keys(root: root) do |full_key, node|
-          if block.yield(full_key, node)
-            node.walk_to_root do |p|
-              break unless matches.add?(p)
-            end
-          end
+          Traversal.add_with_ancestors(matches, node) if block.yield(full_key, node)
         end
         matches
       end

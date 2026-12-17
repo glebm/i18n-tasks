@@ -36,9 +36,9 @@ module I18n::Tasks::Scanners::PrismScanners
     def rails_view?
       return false unless rails && file_path.present?
 
-      if file_path.include?("app/views/")
+      if VIEWS_ROOT.match?(file_path)
         true
-      elsif file_path.include?("app/components/")
+      elsif COMPONENTS_ROOT.match?(file_path)
         !file_path.end_with?(".rb")
       else
         false
@@ -53,17 +53,25 @@ module I18n::Tasks::Scanners::PrismScanners
       false
     end
 
+    # Everything up to and including the last `app/views/`, e.g. the folder of an engine: as in Rails, where each
+    # engine adds its own `app/views` to the view paths, the key comes from the path under it.
+    VIEWS_ROOT = %r{\A(?:.*/)?app/views/}
+    COMPONENTS_ROOT = %r{\A(?:.*/)?app/components/}
+
     def path
       if rails_view?
-        folder_path = if file_path.include?("app/views/")
-          file_path.sub(%r{app/views/}, "").split("/")
+        folder_path = if VIEWS_ROOT.match?(file_path)
+          file_path.sub(VIEWS_ROOT, "").split("/")
         else
-          file_path.sub(%r{app/components/}, "").split("/")
+          file_path.sub(COMPONENTS_ROOT, "").split("/")
         end
 
         name = folder_path.pop.split(".").first
         # Remove leading underscores from partials
         name = name[1..] if name.start_with?("_")
+        # A ViewComponent sidecar template, app/components/blog/card_component/card_component.html.erb, uses the
+        # scope of its component, blog.card_component.
+        folder_path.pop if folder_path.last == name && !VIEWS_ROOT.match?(file_path)
 
         [*folder_path, name]
       else
@@ -87,10 +95,11 @@ module I18n::Tasks::Scanners::PrismScanners
 
   class TranslationCall
     class ScopeError < StandardError; end
-    attr_reader(:node, :key, :receiver, :options, :parent)
+    attr_reader(:node, :key, :receiver, :options, :parent, :default_arg)
 
     # @param raw_key [String, nil] the key as written in the source, if it differs from key.
-    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, raw_key: nil)
+    # @param default_arg [String, Hash, nil] the literal `default:` text, from {Arguments.default_text}.
+    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, raw_key: nil, default_arg: nil)
       @node = node
       @key = key
       @raw_key = raw_key
@@ -98,6 +107,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @options = options
       @parent = parent
       @candidate_keys = candidate_keys || []
+      @default_arg = default_arg
     end
 
     def relative_key?
@@ -129,6 +139,7 @@ module I18n::Tasks::Scanners::PrismScanners
         line_pos: line.byteslice(0, location.start_column).length,
         line_num: location.start_line,
         raw_key: @raw_key || key,
+        default_arg: @default_arg,
         candidate_keys: keys
       )
 
@@ -166,6 +177,7 @@ module I18n::Tasks::Scanners::PrismScanners
         options: @options,
         parent: @parent,
         candidate_keys: @candidate_keys,
+        default_arg: @default_arg,
         **changes
       )
     end
@@ -185,8 +197,12 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     # Joins key parts, which may be nested arrays or nil, e.g. join_key("scope", ["events", "create"], "title").
+    # Dots are only merged where two parts meet, so the source kept in a dynamic part, e.g. `#{rand(1..20)}`,
+    # is left as it is.
     def join_key(*parts)
-      parts.flatten.compact.join(".").gsub("..", ".")
+      parts.flatten.compact.map(&:to_s).reject(&:empty?).reduce do |joined, part|
+        "#{joined.delete_suffix(".")}.#{part.delete_prefix(".")}"
+      end.to_s
     end
 
     def support_relative_keys?
@@ -332,7 +348,7 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def view_component?
-      @rails && file_path.present? && file_path.include?("app/components/")
+      @rails && file_path.present? && COMPONENTS_ROOT.match?(file_path)
     end
 
     def path_name

@@ -1,0 +1,10 @@
+$ i18n-tasks check-normalized
+--- exit 1
+--- stdout
+config/locales/en.yml
+config/locales/de.yml
+
+--- stderr
+#StandWithUkraine
+The following data requires normalization:
+Run `i18n-tasks normalize` to fix

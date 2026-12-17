@@ -28,14 +28,20 @@ module I18n::Tasks::Scanners::PrismMatchers
     def match(node)
       return unless receiver?(node.receiver)
 
-      args, keywords = arguments(node)
+      # With `search.strict: false`, dynamic keys are kept with the source of their dynamic parts.
+      args, keywords = arguments(node, strict: strict?)
       key = args.first
       return unless key.is_a?(String)
 
       # Only calls without a receiver have relative keys: `I18n.t(".key")` is the key "key".
-      return translation(key, options: keywords) unless node.receiver && key.start_with?(".")
-
-      translation(key.delete_prefix("."), options: keywords).tap { |match| match.raw_key = key }
+      match = if node.receiver && key.start_with?(".")
+        translation(key.delete_prefix("."), options: keywords).tap { |relative| relative.raw_key = key }
+      else
+        translation(key, options: keywords)
+      end
+      # The literal `default:` text, which `add-missing` writes as the value.
+      match.default_arg = I18n::Tasks::Scanners::PrismScanners::Arguments.default_text(node)
+      match
     end
 
     private

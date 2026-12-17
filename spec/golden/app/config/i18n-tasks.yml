@@ -1,0 +1,10 @@
+base_locale: en
+locales: [en, de]
+data:
+  read:
+    - config/locales/%{locale}.yml
+search:
+  paths:
+    - app/
+ignore_unused:
+  - "ignored.*"

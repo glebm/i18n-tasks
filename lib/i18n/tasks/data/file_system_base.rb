@@ -218,7 +218,7 @@ module I18n::Tasks
           end
           # By key rather than by path: a key moved or routed elsewhere still carries the path it was read from
           leaves = in_file.filter_map { |key| others.dig(*key) }.reject(&:children?)
-          [path, select_leaves(others, leaves).merge(on_disk)]
+          [path, others.select_with_ancestors(leaves).merge(on_disk)]
         rescue CommandError
           raise unless block_given?
 
@@ -228,13 +228,6 @@ module I18n::Tasks
 
       def key_parts(node)
         node.walk_from_root.map(&:key)
-      end
-
-      # @return [Siblings] the subtree of forest holding these leaves, without walking the rest of the forest
-      def select_leaves(forest, leaves)
-        selected = Set.new
-        leaves.each { |leaf| leaf.walk_to_root { |node| break unless selected.add?(node) } }
-        forest.select_nodes { |node| selected.include?(node) }
       end
 
       # @return [Tree::Siblings] the roots of locales other than `locale` in the file at `path`

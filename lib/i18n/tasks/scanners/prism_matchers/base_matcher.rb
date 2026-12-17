@@ -15,7 +15,7 @@ module I18n::Tasks::Scanners
     #   `User.human_attribute_name(:name)`.
     # @!attribute raw_key [String, nil] the key as written in the source, if it differs from key. Used to highlight
     #   the key in reports.
-    Match = Struct.new(:key, :options, :candidate_keys, :raw_key, keyword_init: true)
+    Match = Struct.new(:key, :options, :candidate_keys, :raw_key, :default_arg, keyword_init: true)
 
     # Base class for Prism matchers, listed in `search.ast_matchers`.
     #
@@ -46,9 +46,17 @@ module I18n::Tasks::Scanners
       # @return [[Array, Hash]] the positional and keyword arguments of the call, read like those of `t` calls:
       #   literals as Ruby values (Symbols as Strings), keyword names as Strings, and values that cannot be read
       #   statically (variables, method calls, interpolations) as nil, in their place.
-      def arguments(node)
-        args, keywords = PrismScanners::Arguments.read(node)
+      #
+      #   With `strict: false`, an interpolated String or Symbol is read as its source, e.g. "a.#{x}", as `t` calls
+      #   are with `search.strict: false`.
+      def arguments(node, strict: true)
+        args, keywords = PrismScanners::Arguments.read(node, strict:)
         [args.map { |value| static_value(value) }, keywords.transform_values { |value| static_value(value) }]
+      end
+
+      # @return [Boolean] whether `search.strict` is not false. True without a scanner.
+      def strict?
+        scanner.nil? || scanner.config[:strict] != false
       end
 
       # @return [String, nil] the value of a String, Symbol or Integer literal, or nil.

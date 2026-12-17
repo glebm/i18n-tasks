@@ -165,7 +165,7 @@ RSpec.describe "i18n-tasks" do
     it "outputs stats" do
       t = i18n_task
       out = run_cmd_capture_stderr("health")
-      in_test_app_dir { t.forest_stats(t.data_forest(t.locales)) }.each_value do |v|
+      in_test_app_dir { t.forest_stats(t.locale_forest_copy(t.locales).to_siblings(keep_empty: true)) }.each_value do |v|
         expect(out).to include(v.to_s)
       end
     end
@@ -462,9 +462,32 @@ RSpec.describe "i18n-tasks" do
   end
 
   describe "config" do
+    around { |example| Secrets.without_translation_env { example.call } }
+
     it "prints config" do
-      expect(YAML.load(strip_ansi_escape(run_cmd("config")))).to(
-        eq(in_test_app_dir { i18n_task.config_for_inspect })
+      # masked, so that a failure message cannot hold a key from the environment
+      printed = Secrets.mask(strip_ansi_escape(run_cmd("config")))
+      expected = Secrets.mask(in_test_app_dir { i18n_task.config_for_inspect }.to_yaml)
+      expect(YAML.load(printed)).to eq(YAML.load(expected))
+    end
+
+    it "redacts API keys and keeps them for the translators" do
+      ENV["GOOGLE_TRANSLATE_API_KEY"] = "fake-google-key-1234"
+      ENV["DEEPL_AUTH_KEY"] = "fake-deepl-key-5678"
+      ENV["DEEPL_HOST"] = "https://api-free.deepl.com"
+      task = in_test_app_dir { i18n_task }
+
+      printed = strip_ansi_escape(run_cmd("config", "translation"))
+      [printed, task.inspect].each do |shown|
+        expect(shown).not_to include("fake-google-key-1234", "fake-deepl-key-5678")
+      end
+      expect(YAML.load(printed)["translation"]).to include(
+        "google_translate_api_key" => "<redacted>",
+        "deepl_api_key" => "<redacted>",
+        "deepl_host" => "https://api-free.deepl.com"
+      )
+      expect(task.translation_config).to include(
+        google_translate_api_key: "fake-google-key-1234", deepl_api_key: "fake-deepl-key-5678"
       )
     end
   end

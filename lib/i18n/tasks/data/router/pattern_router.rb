@@ -60,11 +60,7 @@ module I18n::Tasks
 
       # @return [Siblings] the subtree of forest holding these leaves, without walking the rest of the forest
       def select_leaves(forest, leaves)
-        selected = Set.new
-        leaves.each do |leaf|
-          leaf.walk_to_root { |node| break unless selected.add?(node) }
-        end
-        forest.select_nodes { |node| selected.include?(node) }
+        forest.select_with_ancestors(leaves)
       end
 
       private

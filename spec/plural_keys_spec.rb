@@ -42,8 +42,8 @@ RSpec.describe "Plural keys" do
     }
   end
 
-  around do |ex|
-    TestCodebase.setup(
+  in_test_app do
+    {
       "config/i18n-tasks.yml" => {
         base_locale: "en",
         locales: %w[en ar],
@@ -51,9 +51,7 @@ RSpec.describe "Plural keys" do
       }.to_yaml,
       "config/locales/en.yml" => {en: base_keys}.to_yaml,
       "config/locales/ar.yml" => {ar: base_keys}.to_yaml
-    )
-    TestCodebase.in_test_app_dir { ex.call }
-    TestCodebase.teardown
+    }
   end
 
   describe "#depluralize_key" do
