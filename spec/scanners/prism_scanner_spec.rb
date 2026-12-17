@@ -468,6 +468,20 @@ RSpec.describe "PrismScanner" do
         .to eq(%w[activerecord.attributes.admin/book.title])
     end
 
+    it "uses the whole name of classes nested in a compact class" do
+      source = <<~RUBY
+        class Blog::TableComponent < ViewComponent::Base
+          def call = t(".caption")
+
+          class RowComponent < ViewComponent::Base
+            def call = t(".cell")
+          end
+        end
+      RUBY
+      expect(process_string("app/components/blog/table_component.rb", source).map(&:first))
+        .to eq(%w[blog.table_component.caption blog.table_component.row_component.cell])
+    end
+
     it "resolves keys in private methods of components, as ViewComponent does" do
       source = <<~RUBY
         class Blog::CardComponent < ViewComponent::Base
