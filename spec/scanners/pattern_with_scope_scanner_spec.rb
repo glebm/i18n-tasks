@@ -99,9 +99,20 @@ RSpec.describe "PatternWithScopeScanner" do
       end
     end
 
-    it "matches a scope before the closing brace of a block" do
+    it "matches a scope before a closing brace" do
       stub_source scanner, "- items.each { |x| t :name, scope: :a }"
       expect(scanner.keys.map(&:key)).to eq(["a.name"])
+
+      stub_source scanner, '%p Hi #{t :name, scope: :a}' # rubocop:disable Lint/InterpolationCheck
+      expect(scanner.keys.map(&:key)).to eq(["a.name"])
+    end
+
+    it "finds a translate call inside a scope" do
+      stub_source scanner, "I18n.t('x.a', { scope: t('y.b') })"
+      expect(scanner.keys.map(&:key)).to eq(["y.b"])
+
+      stub_source scanner, "= t 'x.a', scope: t('y.b')"
+      expect(scanner.keys.map(&:key)).to eq(["y.b"])
     end
 
     # Guards the README's `search.translate_call` example for i18n-js.
