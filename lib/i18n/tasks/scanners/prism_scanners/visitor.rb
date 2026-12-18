@@ -27,14 +27,16 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # @param builtin_matchers [PrismMatchers::MatcherSet] the translation calls, read with the scanner's
     #   `search.strict`. Without a scanner, e.g. for magic comments, keys are read strictly.
-    def initialize(rails: false, file_path: nil, model_hierarchy: nil, builtin_matchers: BUILT_IN_MATCHERS)
+    # @param key_scopes [Array<PrismMatchers::Extension>] resolve relative keys, in order.
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil, builtin_matchers: BUILT_IN_MATCHERS,
+      key_scopes: nil)
       @calls = []
       @builtin_matchers = builtin_matchers
 
       @current_module = nil
       @current_class = nil
       @current_method = nil
-      @root = Root.new(file_path:, rails: rails)
+      @root = Root.new(file_path:, rails: rails, key_scopes:)
       @processed_magic_comment_ids = []
 
       @rails = rails

@@ -10,6 +10,7 @@ require "i18n/tasks/scanners/ast_matchers/message_receivers_matcher"
 require "i18n/tasks/scanners/ast_matchers/rails_model_matcher"
 require "i18n/tasks/scanners/prism_matchers/matcher_set"
 require "i18n/tasks/scanners/prism_matchers/translate_matcher"
+require "i18n/tasks/scanners/prism_matchers/rails_key_scopes"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "i18n/tasks/scanners/prism_scanners/visitor"
 require "prism"
@@ -194,12 +195,13 @@ module I18n::Tasks::Scanners
       # Check for magic comment to skip prism parsing, fallback to Parser AST
       return ast_parser_parse_file(path) if skip_prism_comment?(comments)
 
-      rails = config[:prism] != "ruby"
+      rails = prism_rails?
       visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(
         rails:,
         file_path: path,
         model_hierarchy: -> { prism_model_hierarchy(parsed) },
-        builtin_matchers: prism_builtin_matchers
+        builtin_matchers: prism_builtin_matchers,
+        key_scopes: prism_key_scopes
       )
       parsed.accept(visitor)
 
@@ -241,6 +243,21 @@ module I18n::Tasks::Scanners
           hierarchy.add_ast(Prism.parse(source).value)
         end
         hierarchy
+      end
+    end
+
+    def prism_rails?
+      config[:prism] != "ruby"
+    end
+
+    # With `prism: "rails"`, the built-in key scopes for views, ViewComponent, controllers and mailers.
+    #
+    # @return [Array<PrismMatchers::Extension>]
+    def prism_key_scopes
+      @prism_key_scopes ||= if prism_rails?
+        PrismMatchers::RailsKeyScopes::ALL.map { |klass| klass.new(scanner: self) }.freeze
+      else
+        [].freeze
       end
     end
 
