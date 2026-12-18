@@ -23,10 +23,6 @@ module I18n::Tasks::Scanners::PrismMatchers
       @any_call.freeze
     end
 
-    def empty?
-      @by_message.empty? && @any_call.empty?
-    end
-
     # Asks the matchers for the method name of the call: first those that list the name in #messages, then those
     # that look at every call, each in the order given.
     #
