@@ -4,16 +4,16 @@ require "prism/visitor"
 require_relative "nodes"
 require_relative "arguments"
 require_relative "model_hierarchy"
-require_relative "../prism_matchers/matcher_set"
-require_relative "../prism_matchers/translate_matcher"
+require_relative "../prism_extensions/extension_set"
+require_relative "../prism_extensions/translation_method"
 
 # Implementation of Prism::Visitor (https://ruby.github.io/prism/rb/Prism/Visitor.html)
 # It processes the parsed AST from Prism and creates a new AST with the nodes defined in prism_scanners/nodes.rb
 # It defines processing of arguments in a way that is needed for the translation calls.
 # The argument `rails` is used to determine if the scanner should handle Rails specific calls, such as
 # `before_action`, `human_attribute_name`, and `model_name.human`.
-# Calls are matched by `matchers`, a PrismMatchers::MatcherSet: TranslateMatcher, then the matchers listed in
-# `search.extensions`.
+# Calls are matched by `extensions`, a PrismExtensions::ExtensionSet: TranslationMethod, then the extensions listed
+# in `search.extensions`.
 
 module I18n::Tasks::Scanners::PrismScanners
   class Visitor < Prism::Visitor # rubocop:disable Metrics/ClassLength
@@ -22,26 +22,26 @@ module I18n::Tasks::Scanners::PrismScanners
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
     VISIBILITY_CALLS = %i[private protected public].freeze
-    BUILT_IN_MATCHERS = I18n::Tasks::Scanners::PrismMatchers::MatcherSet.new(
-      [I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher.new(scanner: nil)]
+    BUILT_IN_EXTENSIONS = I18n::Tasks::Scanners::PrismExtensions::ExtensionSet.new(
+      [I18n::Tasks::Scanners::PrismExtensions::TranslationMethod.new(scanner: nil)]
     )
 
-    # @param matchers [PrismMatchers::MatcherSet] the translation calls (TranslateMatcher), then the matchers from
+    # @param extensions [PrismExtensions::ExtensionSet] the translation calls (TranslationMethod), then the extensions from
     #   `search.extensions`, read with the scanner's `search.strict`. Without a scanner, keys are read strictly.
-    # @param key_scopes [Array<PrismMatchers::Extension>] resolve relative keys, in order.
-    # @param context [PrismMatchers::Context, nil] reused for the calls of this visitor, e.g. one per scanner, as
+    # @param scopes_extensions [Array<PrismExtensions::Extension>] the extensions that resolve relative keys, in order.
+    # @param context [PrismExtensions::Context, nil] reused for the calls of this visitor, e.g. one per scanner, as
     #   ERB files are scanned with a visitor for each piece of code.
-    def initialize(rails: false, file_path: nil, model_hierarchy: nil, matchers: BUILT_IN_MATCHERS,
-      key_scopes: nil, context: nil)
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil, extensions: BUILT_IN_EXTENSIONS,
+      scopes_extensions: nil, context: nil)
       @calls = []
-      @matchers = matchers
+      @extensions = extensions
 
       @current_module = nil
       @current_class = nil
       @current_method = nil
-      @root = Root.new(file_path:, rails: rails, key_scopes:)
+      @root = Root.new(file_path:, rails: rails, scopes_extensions:)
       # One context for every call, pointed at this visitor and the current node before the matchers run.
-      @context = context || I18n::Tasks::Scanners::PrismMatchers::Context.new(node: @root)
+      @context = context || I18n::Tasks::Scanners::PrismExtensions::Context.new(node: @root)
       @processed_magic_comment_ids = []
 
       @rails = rails
@@ -112,16 +112,16 @@ module I18n::Tasks::Scanners::PrismScanners
     def visit_call_node(node)
       handle_comments(node)
 
-      # Order: the matchers (translation calls, then those from the config), then the Rails rules.
+      # Order: the extensions (translation calls, then those from the config), then the Rails rules.
       if VISIBILITY_CALLS.include?(node.name)
         handle_visibility_call(node)
       else
-        unless add_matches(node, @matchers)
+        unless add_matches(node, @extensions)
           handled_call = handle_rails_call_node(node) { super } if @rails
           return if handled_call
         end
 
-        # Recorded even when a matcher claims it, so that controller actions still get the translation calls of
+        # Recorded even when an extension claims it, so that controller actions still get the translation calls of
         # the methods they call.
         parent.add_call(node)
       end
@@ -153,7 +153,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @root.process
     end
 
-    # For {PrismMatchers::Context#model_key}.
+    # For {PrismExtensions::Context#model_key}.
     def model_key(node)
       if node.nil? || node.is_a?(Prism::SelfNode) || self_class?(node)
         current_model_key
@@ -162,12 +162,12 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    # For {PrismMatchers::Context#model_ancestors}.
+    # For {PrismExtensions::Context#model_ancestors}.
     def model_ancestors(model_key)
       model_lookup_keys(model_key).drop(1)
     end
 
-    # For {PrismMatchers::Context#model_includes}.
+    # For {PrismExtensions::Context#model_includes}.
     def model_includes(model_key)
       resolved_model_hierarchy&.includes_for(model_key) || []
     end
@@ -207,12 +207,12 @@ module I18n::Tasks::Scanners::PrismScanners
       Arguments.read(node)
     end
 
-    # Records the matches of the first matcher in the set that matches the call.
-    # @return [Boolean] whether a matcher matched the call
-    def add_matches(node, matchers)
+    # Records the matches of the first extension in the set that matches the call.
+    # @return [Boolean] whether an extension matched the call
+    def add_matches(node, extensions)
       @context.visitor = self
       @context.node = parent
-      matches = matchers.match(node, @context)
+      matches = extensions.match(node, @context)
       return false unless matches
 
       matches.each do |match|
@@ -250,7 +250,7 @@ module I18n::Tasks::Scanners::PrismScanners
         parse_result = Prism.parse(string)
         next if parse_result.respond_to?(:errors) && parse_result.errors.any?
 
-        visitor = Visitor.new(rails: @rails, matchers: @matchers)
+        visitor = Visitor.new(rails: @rails, extensions: @extensions)
         parse_result.value.accept(visitor)
 
         # Process and remap the found translation calls to be for the found comment

@@ -2,19 +2,19 @@
 
 require_relative "extension"
 
-module I18n::Tasks::Scanners::PrismMatchers
+module I18n::Tasks::Scanners::PrismExtensions
   # Finds translation calls: `t`, `t!`, `translate` and `translate!`, without a receiver or on `I18n`.
   #
-  # The Prism scanner always runs this matcher first. Subclass it for your own translation methods, and list the
+  # The Prism scanner always runs this extension first. Subclass it for your own translation methods, and list the
   # subclass in `search.extensions`:
   #
-  #   class ItMatcher < I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher
+  #   class ItMethod < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
   #     def messages = %i[it]
   #     def receivers = [nil, "It"]
   #   end
   #
   # Calls without a receiver resolve relative keys (`it(".title")`) like `t`; calls on a receiver do not.
-  class TranslateMatcher < Extension
+  class TranslationMethod < Extension
     def messages
       %i[t t! translate translate!]
     end
