@@ -111,7 +111,7 @@ search:
   ##   `I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher`.
   ## - Key scopes resolve relative keys (t(".title")) instead of `relative_roots`. The Rails mode has key scopes for
   ##   views, ViewComponent, controllers and mailers; add your own for others, e.g. cells.
-  ## See https://github.com/glebm/i18n-tasks/blob/main/doc/prism-extensions.md
+  ## See https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-matcher/references/prism-extensions.md
   # extensions:
   #   - 'PageTitleMatcher'
   #   - 'CellExtension'

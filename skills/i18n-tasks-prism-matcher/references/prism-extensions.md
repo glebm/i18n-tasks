@@ -14,7 +14,7 @@ The Prism scanner is extended with classes listed in `search.extensions` (or add
 The Prism scanner does not read `search.ast_matchers` or `search.receiver_messages`, which are for the
 whitequark/parser scanner.
 
-[skills/i18n-tasks-prism-matcher/SKILL.md](../skills/i18n-tasks-prism-matcher/SKILL.md) is an agent skill for
+The agent skill in [SKILL.md](../SKILL.md) uses this reference for
 writing, registering and checking a matcher.
 
 ## Built-in matchers

@@ -30,7 +30,7 @@ module I18n::Tasks::Scanners
     # Prism 2.0 attaches comments to nodes while parsing, and removed ParseResult#attach_comments!
     PRISM_PARSE_OPTIONS = Prism::ParseResult.method_defined?(:attach_comments!) ? {} : {attach_comments: true}
 
-    PRISM_EXTENSIONS_DOC = "https://github.com/glebm/i18n-tasks/blob/main/doc/prism-extensions.md"
+    PRISM_EXTENSIONS_DOC = "https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-matcher/references/prism-extensions.md"
 
     @warned = Set.new
     class << self

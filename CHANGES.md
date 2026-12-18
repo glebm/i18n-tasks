@@ -20,7 +20,7 @@
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
 - Prism: Supports `search.strict: false`. Dynamic keys of `t` and `translate` calls are found as with the legacy scanner instead of being skipped and their keys reported as unused, e.g. `t("category.#{key}.title")` gives `category.#{key}.title`, and `I18n.t(:subject, scope: ["devise.mailer", action_name])` gives `devise.mailer.#{action_name}.subject`. [#827](https://github.com/glebm/i18n-tasks/pull/827)
   - `human_attribute_name` and `model_name.human` still only use static arguments.
-- Prism: `search.extensions` lists classes that extend the Prism scanner: matchers for your own translation methods and helpers, and key scopes for relative keys, e.g. in cells. See [Custom translation methods and matchers](README.md#custom-translation-methods-and-matchers) and [doc/prism-extensions.md](doc/prism-extensions.md). [#880](https://github.com/glebm/i18n-tasks/pull/880)
+- Prism: `search.extensions` lists classes that extend the Prism scanner: matchers for your own translation methods and helpers, and key scopes for relative keys, e.g. in cells. See [Custom translation methods and matchers](README.md#custom-translation-methods-and-matchers) and [skills/i18n-tasks-prism-matcher/references/prism-extensions.md](skills/i18n-tasks-prism-matcher/references/prism-extensions.md). [#880](https://github.com/glebm/i18n-tasks/pull/880)
 - [skills/i18n-tasks-prism-matcher](skills/i18n-tasks-prism-matcher/SKILL.md) is an agent skill for writing, porting and checking a Prism matcher or key scope. [#884](https://github.com/glebm/i18n-tasks/pull/884)
 
 ### Changed

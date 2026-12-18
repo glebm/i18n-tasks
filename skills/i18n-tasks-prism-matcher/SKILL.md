@@ -7,8 +7,8 @@ description: Write, port or debug an i18n-tasks Prism matcher or key scope, so t
 
 i18n-tasks finds used keys by scanning Ruby with Prism (`search.prism: "rails"` or `"ruby"`). It knows `t`,
 `I18n.t` and, in Rails mode, Rails helpers such as `human_attribute_name`. Calls to a project's own helpers need a
-**matcher**: a Ruby class listed in `search.extensions`. The reference is `doc/prism-extensions.md` in the
-i18n-tasks repository (https://github.com/glebm/i18n-tasks/blob/main/doc/prism-extensions.md).
+**matcher**: a Ruby class listed in `search.extensions`. The reference is
+[references/prism-extensions.md](references/prism-extensions.md), next to this file; it matches the installed version.
 
 ## 1. Find the calls
 

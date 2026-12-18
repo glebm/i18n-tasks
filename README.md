@@ -503,7 +503,11 @@ The Prism scanner does not read `ast_matchers` or `receiver_messages`, which are
 
 The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by key scopes: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. For cells, or components in another folder, implement `scopes(context)` in an `Extension` subclass. One class can implement both `match` and `scopes`.
 
-See [doc/prism-extensions.md](doc/prism-extensions.md), and the agent skill in [skills/i18n-tasks-prism-matcher](skills/i18n-tasks-prism-matcher/SKILL.md) for writing a matcher.
+See [the Prism extensions reference](skills/i18n-tasks-prism-matcher/references/prism-extensions.md). It ships with the gem in an agent skill, [i18n-tasks-prism-matcher](skills/i18n-tasks-prism-matcher/SKILL.md), that writes, ports and checks matchers. Install it for your coding agents from your app's folder:
+
+```sh
+gem exec skill add "$(bundle show i18n-tasks)" --skill i18n-tasks-prism-matcher --agents coding
+```
 
 ##### Help us out with testing
 
