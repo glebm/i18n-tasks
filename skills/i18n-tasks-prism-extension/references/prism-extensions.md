@@ -1,11 +1,11 @@
 # Extending the Prism scanner
 
 The Prism scanner is extended with classes listed in `search.extensions` (or added from code with
-`I18n::Tasks.add_extension`). Each one subclasses `I18n::Tasks::Scanners::PrismMatchers::Extension` and is:
+`I18n::Tasks.add_extension`). Each one subclasses `I18n::Tasks::Scanners::PrismExtensions::Extension` and is:
 
 - a **matcher**, if it implements `match`: it gets a `Prism::CallNode` and a context (the file, class and method
   around the call) and returns the keys the call uses. Translation calls (`t`, `I18n.t`, …) are found by a built-in
-  matcher, `TranslateMatcher`, and a project's own translation methods are subclasses of it;
+  matcher, `TranslationMethod`, and a project's own translation methods are subclasses of it;
 - a **key scope**, if it implements `scopes`: it says what a relative key (`t(".title")`) is relative to in a file,
   class or method. The Rails mode's rules for views, ViewComponent, controllers and mailers are built-in key scopes.
   Key scopes replace `search.relative_roots`, which the Prism scanner does not read;
@@ -21,12 +21,12 @@ writing, registering and checking a matcher.
 
 | Matcher                     | `prism: "rails"`                                                  | `prism: "ruby"`                                  |
 |-----------------------------|-------------------------------------------------------------------|--------------------------------------------------|
-| `PrismMatchers::TranslateMatcher` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
+| `PrismExtensions::TranslationMethod` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
 | `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. A matcher can replace it for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Ignored: model translations need the Rails mode |
 | `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Ignored: relative keys in mailers need the Rails mode |
 
 The Prism scanner does not read `ast_matchers`, and ignores it without a warning. Port a parser matcher to a subclass
-of `TranslateMatcher` (for `MessageReceiversMatcher` subclasses) or `Extension`.
+of `TranslationMethod` (for `MessageReceiversMatcher` subclasses) or `Extension`.
 
 Differences from the parser scanner, kept as they are:
 
@@ -35,12 +35,12 @@ Differences from the parser scanner, kept as they are:
 
 ## Translation calls
 
-`PrismMatchers::TranslateMatcher` finds `t`, `t!`, `translate` and `translate!` without a receiver, or on `I18n` or
+`PrismExtensions::TranslationMethod` finds `t`, `t!`, `translate` and `translate!` without a receiver, or on `I18n` or
 `::I18n`. For a project's own translation methods, subclass it and set `messages` and `receivers`:
 
 ```ruby
 # `I18nUtils.optional_t(key)`, e.g. ported from a parser-scanner MessageReceiversMatcher subclass:
-class OptionalTMatcher < I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher
+class OptionalTMatcher < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
   def messages = %i[optional_t]
   def receivers = ["I18nUtils"]
 end
@@ -57,25 +57,25 @@ search:
   `::`: `"I18n"` matches `I18n.t` and `::I18n.t`.
 - The first argument is the key and the keyword arguments are the options, as for `t`. Calls without a receiver
   resolve relative keys (`it(".title")`); calls on a receiver do not (`I18n.t(".title")` is the key `title`).
-- The built-in `TranslateMatcher` always runs, so a subclass adds calls; it does not replace `t`.
+- The built-in `TranslationMethod` always runs, so a subclass adds calls; it does not replace `t`.
 - Magic comments (`# i18n-tasks-use it("key")`) use the same matchers.
 - A call with a configured name but another receiver, e.g. `Service.translate(...)`, is not a translation call, and
   translation calls in its arguments are found.
 
 `search.receiver_messages` stays as it is for the parser scanner. The Prism scanner does not read it: subclass
-`TranslateMatcher` instead.
+`TranslationMethod` instead.
 
 ## Matchers
 
 ```ruby
-class PageTitleMatcher < I18n::Tasks::Scanners::PrismMatchers::Extension
+class PageTitleExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
   # The method names to look at; nil (the default) for every call.
   def messages
     %i[page_title]
   end
 
   # @param node [Prism::CallNode]
-  # @param context [I18n::Tasks::Scanners::PrismMatchers::Context]
+  # @param context [I18n::Tasks::Scanners::PrismExtensions::Context]
   # @return [nil, Match, Array<Match>]
   def match(node, context)
     return unless node.receiver.nil?
@@ -91,7 +91,7 @@ end
 search:
   prism: "rails"
   extensions:
-    - PageTitleMatcher
+    - PageTitleExtension
 ```
 
 - `Extension.new(scanner:)`, as for parser matchers; `scanner.config` gives the search config (e.g. `strict`).
@@ -100,7 +100,7 @@ search:
 - `match(node, context)` receives a `Prism::CallNode` and a `Context`, and returns `nil` (or `false`), one `Match`,
   or an Array of them. Anything else raises an `ArgumentError` naming the matcher, so a mistake fails the scan
   instead of losing keys silently.
-- The `Context` (`PrismMatchers::Context`) tells where the call is: `file_path`, `template?` (not a `.rb` file),
+- The `Context` (`PrismExtensions::Context`) tells where the call is: `file_path`, `template?` (not a `.rb` file),
   `rails?`, `class_name` (e.g. `"Admin::UsersController"`, with the modules around it), `class_path`
   (`["admin", "users_controller"]`), `superclass_name` (as written), `method_name` and `private_method?`. For model
   rules it resolves models as the Rails rules do: `model_key(node)` (`"admin/user"` for `User` inside
@@ -124,7 +124,7 @@ search:
 
 For each method call, the Prism scanner asks, in this order:
 
-1. The built-in `TranslateMatcher`.
+1. The built-in `TranslationMethod`.
 2. The matchers in `extensions`: first those whose `messages` include the method name, then those with `messages`
    `nil`, each in the order listed.
 3. In Rails mode, the built-in Rails rules (`before_action`, `human_attribute_name`, `model_name.human`, `mail`,
@@ -144,7 +144,7 @@ Rails rule reports `activerecord.attributes` ([#738](https://github.com/glebm/i1
 claims those calls and leaves the others to the Rails rule:
 
 ```ruby
-class AttrJsonMatcher < I18n::Tasks::Scanners::PrismMatchers::Extension
+class AttrJsonExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
   def messages = %i[human_attribute_name]
 
   def match(node, context)
@@ -174,7 +174,7 @@ apply, to let the next key scope decide. An empty list means the key is not used
 ```ruby
 # Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to
 # "decidim.hero.title", as Cell::Translation does.
-class CellKeyScope < I18n::Tasks::Scanners::PrismMatchers::Extension
+class CellScopes < I18n::Tasks::Scanners::PrismExtensions::Extension
   ROOT = %r{\A(?:.*/)?app/cells/}
 
   def scopes(context)
@@ -195,21 +195,21 @@ end
 search:
   prism: "rails"
   extensions:
-    - CellKeyScope
+    - CellScopes
 ```
 
 - The same `Extension` base class as matchers, implementing `scopes` instead of `match`.
 - Helpers: `template_path(file_path, root)` (the folders and the file name without extensions or the `_` of a
   partial, under `root`) and `class_path(context, suffix:)` (the class path without a suffix such as `"_cell"`).
 - The key scopes in `search.extensions` are asked first, in the order listed. With `prism: "rails"`, the built-in
-  ones follow, in `PrismMatchers::RailsKeyScopes`: `Views` (files under the last `app/views/`, outside classes),
+  ones follow, in `PrismExtensions::RailsExtensions`: `Views` (files under the last `app/views/`, outside classes),
   `ViewComponent` (classes under `app/components/` and their templates, including sidecar templates), `Controller`
   (`*Controller` classes: the action, then the controller, as Rails looks them up) and `Mailer` (`*Mailer`
   classes). With `prism: "ruby"`, only the configured ones are used.
-- For ViewComponent in another folder, subclass `RailsKeyScopes::ViewComponent` and override `root`:
+- For ViewComponent in another folder, subclass `RailsExtensions::ViewComponent` and override `root`:
 
   ```ruby
-  class FrontendComponentKeyScope < I18n::Tasks::Scanners::PrismMatchers::RailsKeyScopes::ViewComponent
+  class FrontendComponentScopes < I18n::Tasks::Scanners::PrismExtensions::RailsExtensions::ViewComponent
     def root = %r{\A(?:.*/)?app/frontend/components/}
   end
   ```
@@ -223,7 +223,7 @@ search:
 
 ## Matchers and key scopes in one class
 
-Matchers and key scopes are both subclasses of `PrismMatchers::Extension`, which has the helpers of both. To write a
+Matchers and key scopes are both subclasses of `PrismExtensions::Extension`, which has the helpers of both. To write a
 matcher and a key scope in one class, implement `match` (with `messages`) and `scopes`. The scanner makes one
 instance per class and uses it as a matcher if the class implements `match`, and as a key scope if it implements
 `scopes`. A class in `extensions` that is not an `Extension`, or implements neither,
@@ -231,7 +231,7 @@ raises an `ArgumentError`.
 
 ```ruby
 # Cells: `cell_title(".title")` in a cell, and the relative keys of cells.
-class CellExtension < I18n::Tasks::Scanners::PrismMatchers::Extension
+class CellExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
   ROOT = %r{\A(?:.*/)?app/cells/}
 
   def messages = %i[cell_title]

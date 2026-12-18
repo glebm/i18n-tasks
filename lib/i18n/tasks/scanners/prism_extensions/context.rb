@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
 module I18n::Tasks::Scanners
-  module PrismMatchers
+  module PrismExtensions
     # Where in the code a call is: the file, the class and the method around it.
     #
-    # Matchers get one as the second argument of {Extension#match}, and key scopes as the argument of
-    # {Extension#scopes}. The scanner reuses the object a matcher gets for the next calls, so read what you need in
+    # Extensions get one as the second argument of {Extension#match} and as the argument of {Extension#scopes}.
+    # The scanner reuses the object that #match gets for the next calls, so read what you need in
     # #match and do not keep the object.
     class Context
       # @param node [PrismScanners::Root] the place in the scanner's tree: the file, a module, a class, a method or
@@ -66,7 +66,7 @@ module I18n::Tasks::Scanners
       end
 
       # The model a constant names, resolved like the scanner resolves `User.human_attribute_name`: within the
-      # modules around the call. Only available to matchers.
+      # modules around the call. Only available in #match.
       #
       # @param node [Prism::Node, nil] e.g. the receiver of the call.
       # @return [String, nil] the model's key, e.g. "admin/user" for `Admin::User`, or nil if the node is not a

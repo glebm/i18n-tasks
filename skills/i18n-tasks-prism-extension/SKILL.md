@@ -1,5 +1,5 @@
 ---
-name: i18n-tasks-prism-matcher
+name: i18n-tasks-prism-extension
 description: Write, port or debug an i18n-tasks Prism matcher or key scope, so that i18n-tasks finds the translation keys used by a project's own helpers (e.g. `page_title(".title")`, `It.it("key")`, `I18nUtils.optional_t(key)`) or the relative keys of cells and components. Use when keys used through custom methods show up as unused or missing, or when porting `ast_matchers` or `receiver_messages` from the whitequark/parser scanner, which the Prism scanner does not read.
 ---
 
@@ -24,27 +24,27 @@ Also read the helper's definition, so the matcher returns the keys it really loo
 ## 2. Pick the base class
 
 - **The helper takes a key like `t` does** (first argument is the key, keywords are `t` options): subclass
-  `I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher` and set two methods. Nothing else is needed.
+  `I18n::Tasks::Scanners::PrismExtensions::TranslationMethod` and set two methods. Nothing else is needed.
 
   ```ruby
-  class OptionalTMatcher < I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher
+  class OptionalTMatcher < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
     def messages = %i[optional_t]       # method names
     def receivers = ["I18nUtils"]       # constant names, or nil for a call without a receiver
   end
   ```
 
   A receiver name matches with or without a leading `::`. Calls without a receiver resolve relative keys; calls on
-  a receiver do not. The built-in `TranslateMatcher` for `t`/`I18n.t` always runs, so do not list `t` again.
+  a receiver do not. The built-in `TranslationMethod` for `t`/`I18n.t` always runs, so do not list `t` again.
 
 - **Anything else** (the key is built from arguments, one call uses several keys, keys depend on a constant):
-  subclass `I18n::Tasks::Scanners::PrismMatchers::Extension` and implement `match`.
+  subclass `I18n::Tasks::Scanners::PrismExtensions::Extension` and implement `match`.
 
   ```ruby
-  class PageTitleMatcher < I18n::Tasks::Scanners::PrismMatchers::Extension
+  class PageTitleExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
     def messages = %i[page_title]
 
     # @param node [Prism::CallNode]
-    # @param context [I18n::Tasks::Scanners::PrismMatchers::Context] the file, class and method around the call
+    # @param context [I18n::Tasks::Scanners::PrismExtensions::Context] the file, class and method around the call
     def match(node, context)
       return unless node.receiver.nil?
 
@@ -79,7 +79,7 @@ Also read the helper's definition, so the matcher returns the keys it really loo
   can know.
 - No state between calls, and no file or network access: `match` runs for every matching call in every file.
 
-The scanner asks, for each call: the built-in `TranslateMatcher`, then the matchers in `extensions` (first those whose
+The scanner asks, for each call: the built-in `TranslationMethod`, then the matchers in `extensions` (first those whose
 `messages` include the method name, then those with `messages` `nil`, each in the order listed), then (Rails mode)
 the built-in Rails rules. So listing a catch-all matcher first does not make it run before a named one, and a
 matcher for `human_attribute_name` replaces the Rails rule for the calls it claims; return `nil` for the rest. The
@@ -87,16 +87,16 @@ first that returns a match claims the call. The call's arguments are still scann
 
 ## 4. Register it
 
-Put the class in the project, e.g. `lib/i18n_tasks/page_title_matcher.rb`, and load it from the config, which is
+Put the class in the project, e.g. `lib/i18n_tasks/page_title_extension.rb`, and load it from the config, which is
 ERB:
 
 ```yaml
 # config/i18n-tasks.yml
-<% require "./lib/i18n_tasks/page_title_matcher" %>
+<% require "./lib/i18n_tasks/page_title_extension" %>
 search:
   prism: "rails"
   extensions:
-    - PageTitleMatcher
+    - PageTitleExtension
 ```
 
 The Prism scanner does not read `ast_matchers` or `receiver_messages`, and ignores them without a warning. Port parser matchers (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and `receiver_messages` to the
@@ -113,7 +113,7 @@ handles both. With `prism: "ruby"`, both are ignored: use `prism: "rails"` for R
 4. If the project has specs for its tooling, add one that scans a small source string:
 
    ```ruby
-   scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails", extensions: %w[PageTitleMatcher]})
+   scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails", extensions: %w[PageTitleExtension]})
    source = "page_title('.title')"
    results = scanner.send(:process_prism_results, "app/views/events/show.html.erb",
                           Prism.parse(source, **I18n::Tasks::Scanners::RubyScanner::PRISM_PARSE_OPTIONS))

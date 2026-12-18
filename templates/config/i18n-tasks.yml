@@ -105,15 +105,15 @@ search:
   #   - 'I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher'
   #   - 'I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher'
 
-  ## Extends the Prism scanner (`prism:`). Each class subclasses `I18n::Tasks::Scanners::PrismMatchers::Extension` and
-  ## implements `match` (a matcher), `scopes` (a key scope) or both:
-  ## - Matchers find the keys used by your own methods. For translation methods, subclass
-  ##   `I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher`.
-  ## - Key scopes resolve relative keys (t(".title")) instead of `relative_roots`. The Rails mode has key scopes for
+  ## Extends the Prism scanner (`prism:`). Each class subclasses `I18n::Tasks::Scanners::PrismExtensions::Extension` and
+  ## implements `match`, `scopes` or both:
+  ## - `match` finds the keys used by your own methods. For translation methods, subclass
+  ##   `I18n::Tasks::Scanners::PrismExtensions::TranslationMethod`.
+  ## - `scopes` resolves relative keys (t(".title")) instead of `relative_roots`. The Rails mode has extensions for
   ##   views, ViewComponent, controllers and mailers; add your own for others, e.g. cells.
-  ## See https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-matcher/references/prism-extensions.md
+  ## See https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md
   # extensions:
-  #   - 'PageTitleMatcher'
+  #   - 'PageTitleExtension'
   #   - 'CellExtension'
 
   ## Multiple scanners can be used. Their results are merged.

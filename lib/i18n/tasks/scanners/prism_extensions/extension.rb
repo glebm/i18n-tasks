@@ -5,9 +5,9 @@ require_relative "../prism_scanners/arguments"
 require_relative "context"
 
 module I18n::Tasks::Scanners
-  # Extensions of the Prism scanner. See skills/i18n-tasks-prism-matcher/references/prism-extensions.md.
-  module PrismMatchers
-    # A key used by a call found by a matcher. Build it with {Extension#translation}.
+  # Extensions of the Prism scanner. See skills/i18n-tasks-prism-extension/references/prism-extensions.md.
+  module PrismExtensions
+    # A key used by a call that an extension's {Extension#match} found. Build it with {Extension#translation}.
     #
     # @!attribute key [String] the key. A key starting with "." is relative and resolved like the key of `t(".key")`
     #   at the same place.
@@ -18,20 +18,20 @@ module I18n::Tasks::Scanners
     #   the key in reports.
     Match = Struct.new(:key, :options, :candidate_keys, :raw_key, :default_arg, keyword_init: true)
 
-    # Base class for extensions of the Prism scanner, listed in `search.extensions`. An extension is a matcher, a key
-    # scope, or both:
+    # Base class for extensions of the Prism scanner, listed in `search.extensions`. An extension implements {#match},
+    # {#scopes}, or both:
     #
-    # - A matcher implements {#match} (and usually {#messages}): it finds the keys used by method calls, such as a
+    # - {#match} (with {#messages}) finds the keys used by method calls, such as a
     #   project's own translation helpers. For translation methods that take a key like `t`, subclass
-    #   {TranslateMatcher} instead.
-    # - A key scope implements {#scopes}: it says what a relative key, such as the one in `t(".title")`, is relative
+    #   {TranslationMethod} instead.
+    # - {#scopes} says what a relative key, such as the one in `t(".title")`, is relative
     #   to in a file, class or method.
     #
-    # One instance is made per scanner, and used for both.
+    # One instance is made per scanner, and used for both methods.
     #
     #   # Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to
     #   # "decidim.hero.title", and `cell_title(".title")` is a translation call.
-    #   class CellExtension < I18n::Tasks::Scanners::PrismMatchers::Extension
+    #   class CellExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
     #     ROOT = %r{\A(?:.*/)?app/cells/}
     #
     #     def messages = %i[cell_title]
@@ -62,16 +62,16 @@ module I18n::Tasks::Scanners
       end
 
       # @return [Boolean] whether this class implements {#match}.
-      def self.matcher?
+      def self.implements_match?
         implements?(:match)
       end
 
       # @return [Boolean] whether this class implements {#scopes}.
-      def self.key_scope?
+      def self.implements_scopes?
         implements?(:scopes)
       end
 
-      # A private helper of the same name, e.g. `match(path)` in a key scope, does not count.
+      # A private helper of the same name, e.g. `match(path)` used by #scopes, does not count.
       def self.implements?(name)
         public_method_defined?(name) && instance_method(name).owner != Extension
       end
@@ -83,25 +83,25 @@ module I18n::Tasks::Scanners
         nil
       end
 
-      # For each method call, the scanner asks the matchers whose {#messages} include the method name. The first one
-      # whose {#match} returns a {Match} claims the call. Matchers from the config run after the built-in translation
+      # For each method call, the scanner asks the extensions whose {#messages} include the method name. The first one
+      # whose {#match} returns a {Match} claims the call. Extensions from the config run after the built-in translation
       # calls (`t`) and before the Rails rules (`human_attribute_name`, `model_name.human`, `before_action`, `mail`),
       # so they can replace a Rails rule.
       #
       # @param node [Prism::CallNode]
       # @param context [Context] the file, class and method around the call, and model lookups. Do not keep it:
       #   the scanner reuses it for the next call.
-      # @return [nil, false, Match, Array<Match>] nil or false when the matcher does not handle the call.
+      # @return [nil, false, Match, Array<Match>] nil or false when the extension does not handle the call.
       def match(node, context)
         nil
       end
 
-      # For each relative key, the scanner asks the key scopes from the config, then, with `prism: "rails"`, the
+      # For each relative key, the scanner asks the extensions from the config that implement #scopes, then, with `prism: "rails"`, the
       # built-in ones for views, ViewComponent, controllers and mailers. The first that returns scopes resolves the
-      # key. A relative key that no key scope resolves is not used.
+      # key. A relative key that no extension resolves is not used.
       #
       # @param context [Context] where the relative key is used.
-      # @return [nil, Array<Array<String>>] nil when this key scope does not apply. Otherwise the scopes the key may
+      # @return [nil, Array<Array<String>>] nil when this extension does not apply. Otherwise the scopes the key may
       #   be in, most specific first, each a list of key parts: [["users", "show"]] resolves ".title" to
       #   "users.show.title". An empty list means the key is not used.
       def scopes(context)
