@@ -24,7 +24,7 @@ RSpec.describe "Interpolations" do
     end
 
     it "#inconsistent_interpolation" do
-      wrong = task.inconsistent_interpolations
+      wrong = task.inconsistent_interpolations_locale_forest.to_siblings
       leaves = wrong.leaves.to_a
 
       expect(leaves.size).to eq 3
@@ -85,7 +85,7 @@ RSpec.describe "Interpolations" do
     )
 
     it "compares each form with the base forms and the counts it is used for" do
-      keys = task.inconsistent_interpolations.leaves.map(&:full_key)
+      keys = task.inconsistent_interpolations_locale_forest.to_siblings.leaves.map(&:full_key)
 
       expect(keys).to contain_exactly(
         "ru.items.one", "ru.files.few", "ru.files.many", "ru.files.other",

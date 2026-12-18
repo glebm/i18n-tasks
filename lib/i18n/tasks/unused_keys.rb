@@ -5,10 +5,12 @@ require "set"
 module I18n
   module Tasks
     module UnusedKeys
-      # @return [Data::Tree::Siblings] a forest whose roots are the locales.
-      #   Adapter for {#unused_locale_forest}, which new code should use. Kept, not deprecated: specs that apps
-      #   copied from the templates before they used {#unused_locale_forest} call it. DEPRECATIONS.md lists it to deprecate.
+      # @deprecated Use {#unused_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
+      # @return [Data::Tree::Siblings] a forest whose roots are the locales. Adapter for {#unused_locale_forest}.
+      #   Specs that apps copied from the templates before they used {#unused_locale_forest} call it.
       def unused_keys(locales: nil, strict: nil)
+        warn_deprecated_method "unused_keys", "unused_locale_forest (same keyword arguments)",
+          I18n::Tasks::Logging::SIBLINGS_ADAPTER_NOTE
         unused_locale_forest(locales: locales, strict: strict).to_siblings
       end
 
