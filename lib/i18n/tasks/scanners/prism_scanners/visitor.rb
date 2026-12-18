@@ -12,8 +12,8 @@ require_relative "../prism_matchers/translate_matcher"
 # It defines processing of arguments in a way that is needed for the translation calls.
 # The argument `rails` is used to determine if the scanner should handle Rails specific calls, such as
 # `before_action`, `human_attribute_name`, and `model_name.human`.
-# Translation calls are found by PrismMatchers::TranslateMatcher. `matchers` is a PrismMatchers::MatcherSet of the
-# matchers listed in `search.extensions`.
+# Calls are matched by `matchers`, a PrismMatchers::MatcherSet: TranslateMatcher, then the matchers listed in
+# `search.extensions`.
 
 module I18n::Tasks::Scanners::PrismScanners
   class Visitor < Prism::Visitor # rubocop:disable Metrics/ClassLength
@@ -25,19 +25,16 @@ module I18n::Tasks::Scanners::PrismScanners
     BUILT_IN_MATCHERS = I18n::Tasks::Scanners::PrismMatchers::MatcherSet.new(
       [I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher.new(scanner: nil)]
     )
-    NO_MATCHERS = I18n::Tasks::Scanners::PrismMatchers::MatcherSet.new([])
 
-    # @param matchers [PrismMatchers::MatcherSet] the matchers from `search.extensions`.
-    # @param builtin_matchers [PrismMatchers::MatcherSet] the translation calls, read with the scanner's
-    #   `search.strict`. Without a scanner, e.g. for magic comments, keys are read strictly.
+    # @param matchers [PrismMatchers::MatcherSet] the translation calls (TranslateMatcher), then the matchers from
+    #   `search.extensions`, read with the scanner's `search.strict`. Without a scanner, keys are read strictly.
     # @param key_scopes [Array<PrismMatchers::Extension>] resolve relative keys, in order.
     # @param context [PrismMatchers::Context, nil] reused for the calls of this visitor, e.g. one per scanner, as
     #   ERB files are scanned with a visitor for each piece of code.
-    def initialize(rails: false, file_path: nil, model_hierarchy: nil, matchers: NO_MATCHERS,
-      builtin_matchers: BUILT_IN_MATCHERS, key_scopes: nil, context: nil)
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil, matchers: BUILT_IN_MATCHERS,
+      key_scopes: nil, context: nil)
       @calls = []
       @matchers = matchers
-      @builtin_matchers = builtin_matchers
 
       @current_module = nil
       @current_class = nil
@@ -115,11 +112,11 @@ module I18n::Tasks::Scanners::PrismScanners
     def visit_call_node(node)
       handle_comments(node)
 
-      # Order: translation calls, then the matchers from the config, then the Rails rules.
+      # Order: the matchers (translation calls, then those from the config), then the Rails rules.
       if VISIBILITY_CALLS.include?(node.name)
         handle_visibility_call(node)
-      elsif !add_matches(node, @builtin_matchers)
-        unless !@matchers.empty? && add_matches(node, @matchers)
+      else
+        unless add_matches(node, @matchers)
           handled_call = handle_rails_call_node(node) { super } if @rails
           return if handled_call
         end
