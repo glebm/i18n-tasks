@@ -203,7 +203,6 @@ module I18n::Tasks::Scanners
         file_path: path,
         model_hierarchy: -> { prism_model_hierarchy(parsed) },
         matchers: prism_matchers,
-        builtin_matchers: prism_builtin_matchers,
         key_scopes: prism_key_scopes,
         context: (@prism_match_context ||= PrismMatchers::Context.new(node: nil))
       )
@@ -265,18 +264,13 @@ module I18n::Tasks::Scanners
       end
     end
 
-    # The translation calls, read with this scanner's `search.strict`.
-    #
-    # @return [PrismMatchers::MatcherSet]
-    def prism_builtin_matchers
-      @prism_builtin_matchers ||= PrismMatchers::MatcherSet.new([PrismMatchers::TranslateMatcher.new(scanner: self)])
-    end
-
-    # The matchers of `search.extensions`, which the Prism scanner runs besides its built-in TranslateMatcher.
+    # The translation calls (TranslateMatcher), then the matchers of `search.extensions`, read with this scanner's
+    # `search.strict`.
     #
     # @return [PrismMatchers::MatcherSet]
     def prism_matchers
-      @prism_matchers ||= PrismMatchers::MatcherSet.new(prism_extensions)
+      @prism_matchers ||= PrismMatchers::MatcherSet.new([PrismMatchers::TranslateMatcher.new(scanner: self),
+        *prism_extensions])
     end
 
     # One instance of each class in `search.extensions`.
