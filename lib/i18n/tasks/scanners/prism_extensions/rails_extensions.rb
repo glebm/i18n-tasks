@@ -2,10 +2,10 @@
 
 require_relative "extension"
 
-module I18n::Tasks::Scanners::PrismMatchers
-  # The key scopes that `prism: "rails"` uses after those in `search.extensions`. They are written with the same API
+module I18n::Tasks::Scanners::PrismExtensions
+  # The extensions that `prism: "rails"` uses to resolve relative keys after those in `search.extensions`. They are written with the same API
   # as your own; see {Extension#scopes}.
-  module RailsKeyScopes
+  module RailsExtensions
     # Everything up to and including the last `app/views/`, e.g. the folder of an engine: as in Rails, where each
     # engine adds its own `app/views` to the view paths, the key comes from the path under it.
     VIEWS_ROOT = %r{\A(?:.*/)?app/views/}
