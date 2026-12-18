@@ -254,17 +254,6 @@ module I18n::Tasks::Scanners
       config[:prism] != "ruby"
     end
 
-    # With `prism: "rails"`, the built-in key scopes for views, ViewComponent, controllers and mailers.
-    #
-    # @return [Array<PrismMatchers::Extension>]
-    def prism_key_scopes
-      @prism_key_scopes ||= if prism_rails?
-        PrismMatchers::RailsKeyScopes::ALL.map { |klass| klass.new(scanner: self) }.freeze
-      else
-        [].freeze
-      end
-    end
-
     # The translation calls, read with this scanner's `search.strict`.
     #
     # @return [PrismMatchers::MatcherSet]
@@ -272,11 +261,21 @@ module I18n::Tasks::Scanners
       @prism_builtin_matchers ||= PrismMatchers::MatcherSet.new([PrismMatchers::TranslateMatcher.new(scanner: self)])
     end
 
+    # The key scopes of `search.extensions`, then, with `prism: "rails"`, the built-in ones.
+    #
+    # @return [Array<PrismMatchers::Extension>]
+    def prism_key_scopes
+      @prism_key_scopes ||= begin
+        built_in = prism_rails? ? PrismMatchers::RailsKeyScopes::ALL.map { |klass| klass.new(scanner: self) } : []
+        (prism_extensions.select { |extension| extension.class.key_scope? } + built_in).freeze
+      end
+    end
+
     # The matchers of `search.extensions`, which the Prism scanner runs besides its built-in TranslateMatcher.
     #
     # @return [PrismMatchers::MatcherSet]
     def prism_matchers
-      @prism_matchers ||= PrismMatchers::MatcherSet.new(prism_extensions)
+      @prism_matchers ||= PrismMatchers::MatcherSet.new(prism_extensions.select { |extension| extension.class.matcher? })
     end
 
     # One instance of each class in `search.extensions`.
@@ -296,8 +295,8 @@ module I18n::Tasks::Scanners
                             "I18n::Tasks::Scanners::PrismMatchers::Extension. Matchers for the whitequark/parser " \
                             "scanner go in `search.ast_matchers`. See #{PRISM_EXTENSIONS_DOC}"
       end
-      unless klass.matcher?
-        fail ArgumentError, "search.extensions: #{class_name} must implement #match. " \
+      unless klass.matcher? || klass.key_scope?
+        fail ArgumentError, "search.extensions: #{class_name} must implement #match, #scopes or both. " \
                             "See #{PRISM_EXTENSIONS_DOC}"
       end
       klass

@@ -35,7 +35,7 @@ module I18n
         self
       end
 
-      # Add a Prism extension (a matcher) to i18n-tasks: a subclass of
+      # Add a Prism extension (a matcher, a key scope or both) to i18n-tasks: a subclass of
       # I18n::Tasks::Scanners::PrismMatchers::Extension, listed in `search.extensions`.
       #
       # @param extension_class_name

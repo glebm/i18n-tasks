@@ -135,15 +135,56 @@ RSpec.describe "Prism scanner extensions" do
       expect(keys("page_title('a')\n", extensions: %w[PrismExtensionsSpec::PageTitleMatcher])).to eq(%w[a])
     end
 
+    it "uses a class that is both a matcher and a key scope as both, with one instance" do
+      both = Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension) do
+        def messages = %i[cell_t]
+
+        def match(node, _context)
+          args, = arguments(node)
+          translation(args.first) if args.first
+        end
+
+        def scopes(context)
+          [["cells", *class_path(context, suffix: "_cell")]] if context.class_name&.end_with?("Cell")
+        end
+      end
+      stub_const("PrismExtensionsSpec::CellExtension", both)
+      source = <<~RUBY
+        class EventCell
+          def show
+            cell_t(".title")
+            t(".body")
+          end
+        end
+      RUBY
+      expect(keys(source, path: "app/cells/event_cell.rb", extensions: %w[PrismExtensionsSpec::CellExtension]))
+        .to eq(%w[cells.event.title cells.event.body])
+      scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails", extensions: %w[PrismExtensionsSpec::CellExtension]})
+      expect(scanner.send(:prism_key_scopes).first).to be(scanner.send(:prism_extensions).first)
+    end
+
     it "rejects a whitequark/parser matcher" do
       expect { keys("1", extensions: %w[PrismExtensionsSpec::LegacyMatcher]) }
         .to raise_error(ArgumentError, /search.extensions: PrismExtensionsSpec::LegacyMatcher must be a subclass of .*Extension/)
     end
 
-    it "rejects an extension that does not implement match" do
+    it "does not take a private helper named match or scopes for the extension method" do
+      key_scope = Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension) do
+        def scopes(context) = (match(context.file_path) ? [["x"]] : nil)
+
+        private
+
+        def match(path) = path&.start_with?("app/x/")
+      end
+      stub_const("PrismExtensionsSpec::HelperKeyScope", key_scope)
+      expect(keys("foo\nt('.a')\n", path: "app/x/a.rb", extensions: %w[PrismExtensionsSpec::HelperKeyScope]))
+        .to eq(%w[x.a])
+    end
+
+    it "rejects an extension that implements neither match nor scopes" do
       stub_const("PrismExtensionsSpec::EmptyExtension", Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension))
       expect { keys("1", extensions: %w[PrismExtensionsSpec::EmptyExtension]) }
-        .to raise_error(ArgumentError, /must implement #match\./)
+        .to raise_error(ArgumentError, /must implement #match, #scopes or both/)
     end
 
     it "can be added to with I18n::Tasks.add_extension" do
@@ -213,6 +254,90 @@ RSpec.describe "Prism scanner extensions" do
           [path, false, true, "Admin::EventsController", class_path, "Admin::BaseController", "load", true]
         ]
       )
+    end
+  end
+
+  describe "key scopes" do
+    let(:source) do
+      <<~RUBY
+        t(".top")
+        class EventCell
+          def show = t(".in_cell")
+        end
+      RUBY
+    end
+
+    before do
+      key_scope = Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension) do
+        def scopes(context)
+          return unless context.class_name == "EventCell"
+
+          [["cells", *class_path(context, suffix: "_cell")]]
+        end
+      end
+      stub_const("PrismExtensionsSpec::EventCellKeyScope", key_scope)
+    end
+
+    it "resolve relative keys before the built-in ones, in both modes" do
+      config = {extensions: %w[PrismExtensionsSpec::EventCellKeyScope]}
+      expect(keys(source, path: "app/views/events/show.rb", **config)).to eq(%w[events.show.top cells.event.in_cell])
+      expect(keys(source, path: "app/views/events/show.rb", prism: "ruby", **config)).to eq(%w[cells.event.in_cell])
+    end
+
+    it "look up controller keys in the action, then the controller, as Rails does" do
+      source = <<~RUBY
+        module Admin
+          class EventsController < ApplicationController
+            def create = t(".created")
+          end
+        end
+      RUBY
+      results = scan(source, path: "app/controllers/admin/events_controller.rb")
+      # Not admin.created: Rails never looks above the controller.
+      expect(results.map { |_key, occurrence| occurrence.candidate_keys })
+        .to eq([%w[admin.events.create.created admin.events.created]])
+    end
+
+    it "use the whole name of classes nested in a compact class or module" do
+      component = <<~RUBY
+        class Blog::TableComponent < ViewComponent::Base
+          def call = t(".caption")
+
+          class RowComponent < ViewComponent::Base
+            def call = t(".cell")
+          end
+        end
+      RUBY
+      expect(keys(component, path: "app/components/blog/table_component.rb"))
+        .to eq(%w[blog.table_component.caption blog.table_component.row_component.cell])
+
+      controller = <<~RUBY
+        module Decidim::Admin
+          class EventsController < ApplicationController
+            def create = t(".created")
+          end
+        end
+      RUBY
+      expect(scan(controller, path: "app/controllers/decidim/admin/events_controller.rb").map { |_, o| o.candidate_keys })
+        .to eq([%w[decidim.admin.events.create.created decidim.admin.events.created]])
+    end
+
+    it "resolve keys in private methods of components, as ViewComponent does" do
+      source = <<~RUBY
+        class Blog::CardComponent < ViewComponent::Base
+          private
+
+          def label = t(".label")
+        end
+      RUBY
+      expect(keys(source, path: "app/components/blog/card_component.rb")).to eq(%w[blog.card_component.label])
+    end
+
+    it "fail loudly for a result that is not scopes" do
+      bad = Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension) { def scopes(_context) = "cells" }
+      stub_const("PrismExtensionsSpec::BadKeyScope", bad)
+      expect { keys(source, extensions: %w[PrismExtensionsSpec::BadKeyScope]) }
+        .to raise_error(ArgumentError, /BadKeyScope#scopes must return nil or an Array/)
     end
   end
 
