@@ -96,9 +96,9 @@ module I18n::Tasks::Scanners
         nil
       end
 
-      # For each relative key, the scanner asks the extensions from the config that implement #scopes, then, with `prism: "rails"`, the
-      # built-in ones for views, ViewComponent, controllers and mailers. The first that returns scopes resolves the
-      # key. A relative key that no extension resolves is not used.
+      # For each relative key, the scanner asks the extensions from the config that implement #scopes, then, with
+      # `prism: "rails"`, the built-in ones for views, ViewComponent, controllers and mailers. The first that returns
+      # scopes resolves the key. A relative key that no extension resolves is not used.
       #
       # @param context [Context] where the relative key is used.
       # @return [nil, Array<Array<String>>] nil when this extension does not apply. Otherwise the scopes the key may

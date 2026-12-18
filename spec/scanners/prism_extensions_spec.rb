@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-# Matchers used by the specs below, as they would be defined in a project.
+# Extensions used by the specs below, as they would be defined in a project.
 module PrismExtensionsSpec
   # `it(".key")` and `It.it("key")`.
   class ItMethod < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
@@ -113,14 +113,14 @@ RSpec.describe "Prism scanner extensions" do
     end
 
     it "fails loudly when receivers is not an Array" do
-      matcher = Class.new(I18n::Tasks::Scanners::PrismExtensions::TranslationMethod) do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::TranslationMethod) do
         def self.name = "BadReceiversMethod"
 
         def messages = %i[it]
 
         def receivers = "It"
       end
-      stub_const("PrismExtensionsSpec::BadReceiversMethod", matcher)
+      stub_const("PrismExtensionsSpec::BadReceiversMethod", extension)
       expect { keys("it('a')\n", extensions: %w[PrismExtensionsSpec::BadReceiversMethod]) }
         .to raise_error(ArgumentError, /BadReceiversMethod#receivers must return an Array/)
     end
@@ -131,11 +131,11 @@ RSpec.describe "Prism scanner extensions" do
   end
 
   describe "search.extensions" do
-    it "runs the Prism matchers listed" do
+    it "runs the extensions listed" do
       expect(keys("page_title('a')\n", extensions: %w[PrismExtensionsSpec::PageTitleExtension])).to eq(%w[a])
     end
 
-    it "uses a class that is both a matcher and a key scope as both, with one instance" do
+    it "uses a class that implements match and scopes for both, with one instance" do
       both = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
         def messages = %i[cell_t]
 
@@ -169,14 +169,14 @@ RSpec.describe "Prism scanner extensions" do
     end
 
     it "does not take a private helper named match or scopes for the extension method" do
-      key_scope = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
         def scopes(context) = (match(context.file_path) ? [["x"]] : nil)
 
         private
 
         def match(path) = path&.start_with?("app/x/")
       end
-      stub_const("PrismExtensionsSpec::HelperScopes", key_scope)
+      stub_const("PrismExtensionsSpec::HelperScopes", extension)
       expect(keys("foo\nt('.a')\n", path: "app/x/a.rb", extensions: %w[PrismExtensionsSpec::HelperScopes]))
         .to eq(%w[x.a])
     end
@@ -217,9 +217,9 @@ RSpec.describe "Prism scanner extensions" do
   end
 
   describe "context" do
-    it "gives matchers the file, class, superclass and method around the call" do
+    it "gives #match the file, class, superclass and method around the call" do
       seen = []
-      matcher = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
         define_method(:messages) { %i[record] }
         define_method(:match) do |_node, context|
           seen << [context.file_path, context.template?, context.rails?, context.class_name, context.class_path,
@@ -227,7 +227,7 @@ RSpec.describe "Prism scanner extensions" do
           nil
         end
       end
-      stub_const("PrismExtensionsSpec::ContextExtension", matcher)
+      stub_const("PrismExtensionsSpec::ContextExtension", extension)
       source = <<~RUBY
         record
         module Admin
@@ -256,9 +256,9 @@ RSpec.describe "Prism scanner extensions" do
       )
     end
 
-    it "resolves models for matchers like the Rails rules do" do
+    it "resolves models in #match like the Rails rules do" do
       seen = []
-      matcher = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
         define_method(:messages) { %i[record] }
         define_method(:match) do |node, context|
           model = context.model_key(node.receiver)
@@ -266,7 +266,7 @@ RSpec.describe "Prism scanner extensions" do
           nil
         end
       end
-      stub_const("PrismExtensionsSpec::ModelExtension", matcher)
+      stub_const("PrismExtensionsSpec::ModelExtension", extension)
       source = <<~RUBY
         module Shop
           class Product < ApplicationRecord
@@ -287,7 +287,7 @@ RSpec.describe "Prism scanner extensions" do
     end
   end
 
-  describe "key scopes" do
+  describe "scopes" do
     let(:source) do
       <<~RUBY
         t(".top")
@@ -298,14 +298,14 @@ RSpec.describe "Prism scanner extensions" do
     end
 
     before do
-      key_scope = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
         def scopes(context)
           return unless context.class_name == "EventCell"
 
           [["cells", *class_path(context, suffix: "_cell")]]
         end
       end
-      stub_const("PrismExtensionsSpec::EventCellScopes", key_scope)
+      stub_const("PrismExtensionsSpec::EventCellScopes", extension)
     end
 
     it "resolve relative keys before the built-in ones, in both modes" do
@@ -371,8 +371,8 @@ RSpec.describe "Prism scanner extensions" do
     end
   end
 
-  describe "Prism matchers" do
-    let(:matchers) { {extensions: %w[PrismExtensionsSpec::PageTitleExtension]} }
+  describe "match" do
+    let(:extensions) { {extensions: %w[PrismExtensionsSpec::PageTitleExtension]} }
 
     it "resolve relative keys, scope and magic comments" do
       source = <<~RUBY
@@ -389,18 +389,18 @@ RSpec.describe "Prism scanner extensions" do
           end
         end
       RUBY
-      expect(keys(source, path: "app/controllers/events_controller.rb", **matchers)).to eq(
+      expect(keys(source, path: "app/controllers/events_controller.rb", **extensions)).to eq(
         %w[events.show.title events.seo.title events.index.from_comment]
       )
     end
 
     it "run after the translation calls and before the Rails rules" do
-      matcher = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
         def match(node, _context)
           translation("matched.#{node.name}")
         end
       end
-      stub_const("PrismExtensionsSpec::AnyCallExtension", matcher)
+      stub_const("PrismExtensionsSpec::AnyCallExtension", extension)
       source = "t('a')\nUser.human_attribute_name(:name)\nfoo\n"
       expect(keys(source, extensions: %w[PrismExtensionsSpec::AnyCallExtension])).to eq(
         %w[a matched.human_attribute_name matched.foo]
@@ -437,56 +437,56 @@ RSpec.describe "Prism scanner extensions" do
     end
 
     it "treat false as no match" do
-      matcher = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
         def messages = %i[page_title]
 
         def match(node, _context) = node.receiver.nil? && translation("events.title")
       end
-      stub_const("PrismExtensionsSpec::FalseExtension", matcher)
+      stub_const("PrismExtensionsSpec::FalseExtension", extension)
       expect(keys("page_title\nFoo.page_title\n", extensions: %w[PrismExtensionsSpec::FalseExtension]))
         .to eq(%w[events.title])
     end
 
     it "take string messages and symbol keys" do
-      matcher = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
         def messages = %w[page_title]
 
         def match(_node, _context) = translation(:"events.title")
       end
-      stub_const("PrismExtensionsSpec::SymbolExtension", matcher)
+      stub_const("PrismExtensionsSpec::SymbolExtension", extension)
       expect(keys("page_title\n", extensions: %w[PrismExtensionsSpec::SymbolExtension])).to eq(%w[events.title])
     end
 
-    it "fail loudly when a matcher returns something other than matches" do
-      matcher = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+    it "fail loudly when #match returns something other than matches" do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
         def self.name = "BadExtension"
 
         def messages = %i[page_title]
 
         def match(_node, _context) = "events.title"
       end
-      stub_const("PrismExtensionsSpec::BadExtension", matcher)
+      stub_const("PrismExtensionsSpec::BadExtension", extension)
       expect { keys("page_title\n", extensions: %w[PrismExtensionsSpec::BadExtension]) }
         .to raise_error(ArgumentError, /BadExtension#match must return nil, false, a Match or an Array of Matches/)
     end
 
     it "fail loudly when messages are not method names" do
-      matcher = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
         def self.name = "BadMessagesExtension"
 
         def messages = :page_title
 
         def match(_node, _context) = nil
       end
-      stub_const("PrismExtensionsSpec::BadMessagesExtension", matcher)
+      stub_const("PrismExtensionsSpec::BadMessagesExtension", extension)
       expect { keys("page_title\n", extensions: %w[PrismExtensionsSpec::BadMessagesExtension]) }
         .to raise_error(ArgumentError, /BadMessagesExtension#messages must return nil or an Array of method names/)
     end
 
     it "reject keys that are not strings and candidate keys of relative keys" do
-      matcher = I18n::Tasks::Scanners::PrismExtensions::Extension.new(scanner: nil)
-      expect { matcher.send(:translation, 1) }.to raise_error(ArgumentError, /must be a String or Symbol/)
-      expect { matcher.send(:translation, ".title", candidate_keys: "title") }
+      extension = I18n::Tasks::Scanners::PrismExtensions::Extension.new(scanner: nil)
+      expect { extension.send(:translation, 1) }.to raise_error(ArgumentError, /must be a String or Symbol/)
+      expect { extension.send(:translation, ".title", candidate_keys: "title") }
         .to raise_error(ArgumentError, /candidate keys are not supported/)
     end
   end

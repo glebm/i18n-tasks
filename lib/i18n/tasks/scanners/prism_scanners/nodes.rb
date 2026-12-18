@@ -95,20 +95,20 @@ module I18n::Tasks::Scanners::PrismScanners
       return nil if scopes.empty?
 
       context = I18n::Tasks::Scanners::PrismExtensions::Context.new(node: self)
-      scopes.each do |key_scope|
-        result = key_scope.scopes(context)
-        return check_scopes(key_scope, result) unless result.nil?
+      scopes.each do |extension|
+        result = extension.scopes(context)
+        return check_scopes(extension, result) unless result.nil?
       end
       nil
     end
 
-    def check_scopes(key_scope, result)
+    def check_scopes(extension, result)
       valid = result.is_a?(Array) && result.all? do |scope|
         scope.is_a?(Array) && scope.all? { |part| part.is_a?(String) || part.is_a?(Symbol) }
       end
       return result if valid
 
-      fail ArgumentError, "#{key_scope.class.name}#scopes must return nil or an Array of key parts lists, " \
+      fail ArgumentError, "#{extension.class.name}#scopes must return nil or an Array of key parts lists, " \
                           "e.g. [[\"users\", \"show\"]], got #{result.inspect}"
     end
   end
