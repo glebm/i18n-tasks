@@ -8,7 +8,7 @@ module I18n::Tasks::Scanners::PrismScanners
   class Root
     attr_reader(:calls, :translation_calls, :children, :node, :parent)
 
-    NO_KEY_SCOPES = [].freeze
+    NO_EXTENSIONS = [].freeze
 
     # @param scopes_extensions [Array<PrismExtensions::Extension>] the extensions that resolve relative keys, set on
     #   the root only.
@@ -55,7 +55,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # @return [Array<PrismExtensions::Extension>]
     def scopes_extensions
-      @scopes_extensions || @parent&.scopes_extensions || NO_KEY_SCOPES
+      @scopes_extensions || @parent&.scopes_extensions || NO_EXTENSIONS
     end
 
     # The parts of the names of the classes and modules this node is in, for model keys.
