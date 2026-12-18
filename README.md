@@ -510,8 +510,8 @@ To also find calls on another receiver, such as `i18n.t(...)` with [i18n-js](htt
 
 ```yaml
 search:
-  # Matches `t(`, `translate(` and their forms on an `I18n.` or `i18n.` receiver.
-  translate_call: (?<=^|[^\p{L}_'\-.]|\b[Ii]18n\.)t(?:!|ranslate!?)?
+  # The default, plus calls on the receiver `i18n.` but not on names such as `my_i18n.`.
+  translate_call: (?<=^|[^\p{L}_'\-.]|I18n\.|\bi18n\.)t(?:!|ranslate!?)?
 ```
 
 This applies to every file the regexp scanner reads. If some of your JavaScript calls another library's `i18n.t`, such as

@@ -90,16 +90,31 @@ RSpec.describe "PatternWithScopeScanner" do
       expect(scanner.keys.map(&:key)).to eq(["name"])
     end
 
-    # Pins current behaviour: the README's `search.translate_call` example for i18n-js.
+    it "skips a call whose options object has a scope that is not a literal" do
+      # Like `scope: section` without braces: the key cannot be known, so it is not reported as the bare key.
+      ["I18n.t('name', { scope: section })", "I18n.t('name', { scope: this.ns })",
+        "I18n.t('name', { scope: `a.${b}` })"].each do |source|
+        stub_source scanner, source
+        expect(scanner.keys.map(&:key)).to eq([]), source
+      end
+    end
+
+    it "matches a scope before the closing brace of a block" do
+      stub_source scanner, "- items.each { |x| t :name, scope: :a }"
+      expect(scanner.keys.map(&:key)).to eq(["a.name"])
+    end
+
+    # Guards the README's `search.translate_call` example for i18n-js.
     it "finds i18n-js calls with the translate_call from the README" do
       readme = File.read(File.expand_path("../../README.md", __dir__), encoding: "UTF-8")
       translate_call = readme[/^  translate_call: (.+)$/, 1]
       scanner = I18n::Tasks::Scanners::PatternWithScopeScanner.new(config: {translate_call: translate_call})
       stub_source scanner, <<~JS
         i18n.t("a"); i18n.translate("b"); window.I18n.t("c"); i18n.t("name", { scope: "user" });
-        myI18n.t("x"); my_i18n.t("y"); foo.t("z");
+        myI18n.t("d"); myi18n.t("x"); my_i18n.t("y"); foo.t("z");
       JS
-      expect(scanner.keys.map(&:key)).to eq(%w[a b c user.name])
+      # Keeps every match of the default, e.g. myI18n.t, and adds the lowercase i18n receiver only.
+      expect(scanner.keys.map(&:key)).to eq(%w[a b c user.name d])
     end
 
     it "matches nested calls" do
