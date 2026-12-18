@@ -226,7 +226,10 @@ module I18n::Tasks::Scanners::PrismScanners
       (@parent&.path || []) + [path_name]
     end
 
+    # The whole name, as Rails has it: ["decidim", "admin"] for `module Decidim::Admin`.
     def path_name
+      @node.constant_path.full_name_parts.map { |part| part.to_s.underscore }
+    rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
       @node.name.to_s.underscore
     end
 

@@ -456,7 +456,7 @@ RSpec.describe "PrismScanner" do
         .to eq([%w[decidim.admin.events.create.created decidim.admin.events.created]])
     end
 
-    it "keeps the last name of a compact module in model keys" do
+    it "uses the whole name of a compact module in model keys, as Rails's model_name does" do
       source = <<~RUBY
         module Shop::Admin
           class Book < ApplicationRecord
@@ -465,7 +465,7 @@ RSpec.describe "PrismScanner" do
         end
       RUBY
       expect(process_string("app/models/shop/admin/book.rb", source).map(&:first))
-        .to eq(%w[activerecord.attributes.admin/book.title])
+        .to eq(%w[activerecord.attributes.shop/admin/book.title])
     end
 
     it "resolves relative keys in and around a class with a dynamic name" do
