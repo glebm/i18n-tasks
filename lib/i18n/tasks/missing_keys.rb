@@ -22,8 +22,8 @@ module I18n::Tasks
     # @return [Siblings] a forest whose roots are the locales. Adapter for {#missing_locale_forest}. Specs that apps
     #   copied from the templates before they used {#missing_locale_forest} call it.
     def missing_keys(locales: nil, types: nil, base_locale: nil)
-      warn_deprecated_method "missing_keys", "missing_locale_forest(locales:, types:, base_locale:)",
-        "Check it with empty? and key_count, or call to_siblings on it for the old Siblings with locale roots."
+      warn_deprecated_method "missing_keys", "missing_locale_forest (same keyword arguments)",
+        I18n::Tasks::Logging::SIBLINGS_ADAPTER_NOTE
       missing_locale_forest(locales: locales, types: types, base_locale: base_locale).to_siblings
     end
 
@@ -43,7 +43,8 @@ module I18n::Tasks
     # @deprecated Use {#eq_base_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
     # @return [Siblings] a forest whose roots are the locales. Adapter for {#eq_base_locale_forest}.
     def eq_base_keys(opts = {})
-      warn_deprecated_method "eq_base_keys", "eq_base_locale_forest(locales:)", "Check it with empty? and key_count, or call to_siblings on it for the old Siblings with locale roots."
+      warn_deprecated_method "eq_base_keys", "eq_base_locale_forest (with the same locales: keyword argument)",
+        I18n::Tasks::Logging::SIBLINGS_ADAPTER_NOTE
       eq_base_locale_forest(locales: opts[:locales]).to_siblings
     end
 

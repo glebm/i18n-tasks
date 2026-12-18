@@ -14,7 +14,7 @@ module I18n::Tasks
     #   call this.
     def inconsistent_interpolations(locales: nil, base_locale: nil)
       warn_deprecated_method "inconsistent_interpolations",
-        "inconsistent_interpolations_locale_forest(locales:, base_locale:)", "Check it with empty? and key_count, or call to_siblings on it for the old Siblings with locale roots."
+        "inconsistent_interpolations_locale_forest (same keyword arguments)", I18n::Tasks::Logging::SIBLINGS_ADAPTER_NOTE
       inconsistent_interpolations_locale_forest(locales: locales, base_locale: base_locale).to_siblings.tap do |forest|
         forest.each { |root| root.data[:type] = :inconsistent_interpolations }
       end
@@ -119,7 +119,8 @@ module I18n::Tasks
     #   the locales.
     # @return [Siblings] a forest whose roots are the locales. Adapter for {#reserved_interpolations_locale_forest}.
     def reserved_interpolations(locales: nil)
-      warn_deprecated_method "reserved_interpolations", "reserved_interpolations_locale_forest(locales:)", "Check it with empty? and key_count, or call to_siblings on it for the old Siblings with locale roots."
+      warn_deprecated_method "reserved_interpolations", "reserved_interpolations_locale_forest (same keyword arguments)",
+        I18n::Tasks::Logging::SIBLINGS_ADAPTER_NOTE
       reserved_interpolations_locale_forest(locales: locales).to_siblings.tap do |forest|
         forest.each { |root| root.data[:type] = :inconsistent_interpolations }
       end

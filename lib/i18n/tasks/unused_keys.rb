@@ -9,7 +9,8 @@ module I18n
       # @return [Data::Tree::Siblings] a forest whose roots are the locales. Adapter for {#unused_locale_forest}.
       #   Specs that apps copied from the templates before they used {#unused_locale_forest} call it.
       def unused_keys(locales: nil, strict: nil)
-        warn_deprecated_method "unused_keys", "unused_locale_forest(locales:, strict:)", "Check it with empty? and key_count, or call to_siblings on it for the old Siblings with locale roots."
+        warn_deprecated_method "unused_keys", "unused_locale_forest (same keyword arguments)",
+          I18n::Tasks::Logging::SIBLINGS_ADAPTER_NOTE
         unused_locale_forest(locales: locales, strict: strict).to_siblings
       end
 

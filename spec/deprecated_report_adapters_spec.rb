@@ -37,8 +37,9 @@ RSpec.describe "Deprecated Siblings adapters of the reports" do
         deprecated.call(task)
       end
       expect(err.scan("[DEPRECATED] #{name} is deprecated and will be removed in the next major release").size).to eq 1
-      expect(err).to include("Use #{name.sub(/_keys\z/, "")}")
-      expect(err).to include("_locale_forest(").and include("empty? and key_count")
+      replacement_name = name.sub(/_keys\z/, "") + "_locale_forest"
+      expect(err).to include("Use #{replacement_name} (")
+      expect(err).to include("copy the template again")
       forest = replacement.call(task)
       expect(result).to be_a(I18n::Tasks::Data::Tree::Siblings)
       expect(forest).to be_a(I18n::Tasks::Data::LocaleForest)
