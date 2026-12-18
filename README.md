@@ -461,7 +461,8 @@ It handles the following cases:
 - `Model.human_attribute_name` calls
 - `Model.model_name.human` calls
 - `activemodel` keys for these calls on Active Model classes, which include `ActiveModel::Model`, `ActiveModel::API` or
-  `ActiveModel::Validations`, and `activerecord` keys for the rest. Single-table inheritance is followed for both.
+  `ActiveModel::Validations`, or extend `ActiveModel::Translation`, and `activerecord` keys for the rest. Single-table
+  inheritance is followed for both.
 
 Enable it by adding the following to your `config/i18n-tasks.yml`:
 
