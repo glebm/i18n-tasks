@@ -8,6 +8,8 @@ require "i18n/tasks/scanners/ruby_parser_factory"
 require "i18n/tasks/scanners/ast_matchers/default_i18n_subject_matcher"
 require "i18n/tasks/scanners/ast_matchers/message_receivers_matcher"
 require "i18n/tasks/scanners/ast_matchers/rails_model_matcher"
+require "i18n/tasks/scanners/prism_matchers/matcher_set"
+require "i18n/tasks/scanners/prism_matchers/translate_matcher"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "i18n/tasks/scanners/prism_scanners/visitor"
 require "prism"
@@ -197,7 +199,7 @@ module I18n::Tasks::Scanners
         rails:,
         file_path: path,
         model_hierarchy: -> { prism_model_hierarchy(parsed) },
-        strict: config[:strict] != false
+        builtin_matchers: prism_builtin_matchers
       )
       parsed.accept(visitor)
 
@@ -240,6 +242,13 @@ module I18n::Tasks::Scanners
         end
         hierarchy
       end
+    end
+
+    # The translation calls, read with this scanner's `search.strict`.
+    #
+    # @return [PrismMatchers::MatcherSet]
+    def prism_builtin_matchers
+      @prism_builtin_matchers ||= PrismMatchers::MatcherSet.new([PrismMatchers::TranslateMatcher.new(scanner: self)])
     end
 
     def skip_prism_comment?(comments)

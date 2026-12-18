@@ -4,12 +4,15 @@ require "prism/visitor"
 require_relative "nodes"
 require_relative "arguments"
 require_relative "model_hierarchy"
+require_relative "../prism_matchers/matcher_set"
+require_relative "../prism_matchers/translate_matcher"
 
 # Implementation of Prism::Visitor (https://ruby.github.io/prism/rb/Prism/Visitor.html)
 # It processes the parsed AST from Prism and creates a new AST with the nodes defined in prism_scanners/nodes.rb
 # It defines processing of arguments in a way that is needed for the translation calls.
 # The argument `rails` is used to determine if the scanner should handle Rails specific calls, such as
 # `before_action`, `human_attribute_name`, and `model_name.human`.
+# Translation calls are found by PrismMatchers::TranslateMatcher.
 
 module I18n::Tasks::Scanners::PrismScanners
   class Visitor < Prism::Visitor # rubocop:disable Metrics/ClassLength
@@ -17,10 +20,16 @@ module I18n::Tasks::Scanners::PrismScanners
 
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
-    # @param strict [Boolean] if false, translate calls also produce dynamic keys, e.g. `a.#{x}`.
-    def initialize(rails: false, file_path: nil, model_hierarchy: nil, strict: true)
+    VISIBILITY_CALLS = %i[private protected public].freeze
+    BUILT_IN_MATCHERS = I18n::Tasks::Scanners::PrismMatchers::MatcherSet.new(
+      [I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher.new(scanner: nil)]
+    )
+
+    # @param builtin_matchers [PrismMatchers::MatcherSet] the translation calls, read with the scanner's
+    #   `search.strict`. Without a scanner, e.g. for magic comments, keys are read strictly.
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil, builtin_matchers: BUILT_IN_MATCHERS)
       @calls = []
-      @strict = strict
+      @builtin_matchers = builtin_matchers
 
       @current_module = nil
       @current_class = nil
@@ -96,20 +105,14 @@ module I18n::Tasks::Scanners::PrismScanners
     def visit_call_node(node)
       handle_comments(node)
 
-      case node.name
-      when :private, :protected, :public
+      # Order: translation calls, then the Rails rules.
+      if VISIBILITY_CALLS.include?(node.name)
         handle_visibility_call(node)
-      when :t, :t!, :translate, :translate!
-        # Do not process other receivers than I18n, e.g. Service.translate(:key),
-        # but still visit their arguments, e.g. Service.translate(t(".key")).
-        add_i18n_translation_call(node) if node.receiver.nil? || i18n_receiver?(node.receiver)
-      else
+      elsif !add_matches(node, @builtin_matchers)
         handled_call = handle_rails_call_node(node) { super } if @rails
-
         return if handled_call
 
         parent.add_call(node)
-
       end
 
       super
@@ -141,21 +144,6 @@ module I18n::Tasks::Scanners::PrismScanners
 
     private
 
-    def add_i18n_translation_call(node)
-      # Only translate calls get dynamic keys, as with the legacy scanner.
-      args, kwargs = process_arguments(node, strict: @strict)
-      parent.add_translation_call(
-        TranslationCall.new(
-          node: node,
-          key: args[0],
-          receiver: node.receiver,
-          options: kwargs,
-          parent: parent,
-          default_arg: Arguments.default_text(node)
-        )
-      )
-    end
-
     # Only calls directly in a class body, e.g. not in a method or a nested module.
     def handle_visibility_call(node)
       return if node.receiver || @current_class.nil? || !parent.equal?(@current_class)
@@ -175,8 +163,31 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    def process_arguments(node, strict: true)
-      Arguments.read(node, strict:)
+    def process_arguments(node)
+      Arguments.read(node)
+    end
+
+    # Records the matches of the first matcher in the set that matches the call.
+    # @return [Boolean] whether a matcher matched the call
+    def add_matches(node, matchers)
+      matches = matchers.match(node, nil)
+      return false unless matches
+
+      matches.each do |match|
+        parent.add_translation_call(
+          TranslationCall.new(
+            node: node,
+            key: match.key,
+            raw_key: match.raw_key,
+            receiver: nil,
+            options: match.options || {},
+            candidate_keys: match.candidate_keys,
+            default_arg: match.default_arg,
+            parent: parent
+          )
+        )
+      end
+      true
     end
 
     def handle_comments(node)
@@ -214,17 +225,6 @@ module I18n::Tasks::Scanners::PrismScanners
 
       comment_offset = comment.location.start_offset
       node.body.find { |statement| statement.location.start_offset > comment_offset } || node.body.last || node
-    end
-
-    def i18n_receiver?(receiver)
-      case receiver.type
-      when :constant_read_node
-        receiver.name == :I18n
-      when :constant_path_node
-        receiver.parent.nil? && receiver.name == :I18n
-      else
-        false
-      end
     end
 
     # ---- Rails specific methods ----
