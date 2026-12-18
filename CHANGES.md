@@ -60,7 +60,7 @@
   - An argument that cannot be read statically no longer shifts the arguments after it: `t(key_for(record), "text")` no longer reads `"text"` as the key. `model_name.human` with such a count uses the plural `other` key.
   - `human_attribute_name` produces a key only when called on a model constant, as in the legacy scanner: `@cable.class.human_attribute_name(:category)` no longer gives `activerecord.attributes.class.category`.
   - `human_attribute_name` and `model_name.human` follow single-table inheritance chains, stopping before abstract and framework base classes. `unused` treats the keys matched this way as used.
-- The pattern scanner, used for HAML, Slim and other files that are not Ruby or ERB, reads more `scope:` arguments:
+- The pattern scanner, used for HAML, Slim and other files that are not Ruby or ERB, reads more `scope:` arguments: [#889](https://github.com/glebm/i18n-tasks/pull/889)
   - A `scope:` before a closing brace, as in `{ |x| t :name, scope: :a }` or `#{t :name, scope: :a}`, gives `a.name`. The call used to be skipped.
   - A `scope:` followed by a carriage return or a tab, e.g. in a file with Windows line endings, is read. The call used to be skipped.
   - A translate call inside a scope, as in `t("a", scope: t("b"))`, is found, so `b` is no longer reported as unused.
