@@ -502,22 +502,27 @@ See the [config file][config] to find out more.
 
 #### JavaScript and other files read by the regexp scanner
 
-The regexp scanner finds `t(...)`, `translate(...)`, `I18n.t(...)` and `I18n.translate(...)` calls, and a `scope:` given
-first after the key. A `scope:` in a JavaScript options object, as in `I18n.t("name", { scope: "user" })`, is read only
-on calls with an `I18n.` or `i18n.` receiver, as i18n-js is called: i18next and vue-i18n read it as an interpolation
-variable.
+The regexp scanner finds `t(...)`, `translate(...)`, `I18n.t(...)` and `I18n.translate(...)` calls, and a `scope:`
+keyword argument given first after the key. It does not read a `scope` in a JavaScript options object:
+`I18n.t("name", { scope: "user" })` gives `name`. Mark such keys with an `i18n-tasks-use` comment (see
+[Fine-tuning](#fine-tuning)).
 
-To also find calls on another receiver, such as `i18n.t(...)` with [i18n-js](https://github.com/fnando/i18n), set
-`search.translate_call` to a regexp of the call's name, which replaces the default:
+To also find calls on another receiver, such as `i18n.t(...)` with [i18n-js](https://github.com/fnando/i18n), give your
+JavaScript files a scanner of their own with `translate_call`, a regexp of the call's name that replaces the default.
+`search.scanners` replaces the default scanners, so list those too:
 
 ```yaml
 search:
-  # The default, plus calls on the receiver `i18n.` but not on names such as `my_i18n.`.
-  translate_call: (?<=^|[^\p{L}_'\-.]|I18n\.|\bi18n\.)t(?:!|ranslate!?)?
+  scanners:
+    - ["::I18n::Tasks::Scanners::RubyScanner", { only: ["*.rb"] }]
+    - ["::I18n::Tasks::Scanners::ErbAstScanner", { only: ["*.erb"] }]
+    - ["::I18n::Tasks::Scanners::PatternWithScopeScanner", { exclude: ["*.erb", "*.rb", "*.js", "*.jsx", "*.ts", "*.tsx"] }]
+    # The default translate_call, plus calls on the receiver `i18n.` but not on names such as `my_i18n.`:
+    - ["::I18n::Tasks::Scanners::PatternWithScopeScanner", { only: ["*.js", "*.jsx", "*.ts", "*.tsx"], translate_call: '(?<=^|[^\p{L}_''\-.]|I18n\.|\bi18n\.)t(?:!|ranslate!?)?' }]
 ```
 
-This applies to every file the regexp scanner reads. If some of your JavaScript calls another library's `i18n.t`, such as
-i18next's, leave those files out with `search.exclude`.
+If some of your JavaScript calls another library's `i18n.t`, such as i18next's, leave those files out with
+`search.exclude`.
 
 ### Environment variables & dotenv
 
