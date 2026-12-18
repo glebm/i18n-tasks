@@ -20,6 +20,7 @@ RSpec.describe "The README's search config for i18n-js" do
     "app/javascript/c.ts" => 'const x: string = i18n.t("ts.lower");',
     "app/javascript/d.tsx" => 'const x = <p>{i18n.t("tsx.lower")}</p>;',
     "app/javascript/e.mjs" => 'export const x = i18n.t("mjs.lower");',
+    "app/javascript/g.cjs" => 'module.exports = i18n.t("cjs.lower");',
     "app/javascript/f.vue" => '<template><p>{{ i18n.t("vue.lower") }}</p></template>',
     "app/views/a.html.haml" => "= t 'haml.plain'\n= i18n.t 'haml.lower'\n",
     "app/models/a.rb" => "I18n.t('rb.upper')\n"
@@ -28,7 +29,7 @@ RSpec.describe "The README's search config for i18n-js" do
   it "finds i18n.t in JavaScript, and only the default calls elsewhere" do
     used = I18n::Tasks::BaseTask.new.used_in_source_tree.key_names.map { |k| k.to_s.delete_prefix("used.") }
     expect(used).to match_array(%w[
-      js.lower js.translate js.window js.upper js.my_upper jsx.lower ts.lower tsx.lower mjs.lower vue.lower
+      js.lower js.translate js.window js.upper js.my_upper jsx.lower ts.lower tsx.lower mjs.lower cjs.lower vue.lower
       haml.plain rb.upper
     ])
   end

@@ -44,6 +44,7 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
   - [Usage search](#usage-search)
     - [Prism-based scanner](#prism-based-scanner)
   - [Fine-tuning](#fine-tuning)
+    - [JavaScript and other files read by the regexp scanner](#javascript-and-other-files-read-by-the-regexp-scanner)
   - [Environment variables & dotenv](#environment-variables--dotenv)
 - [Translation backends](#translation-backends)
   - [Google Translate](#google-translate)
