@@ -224,9 +224,10 @@ module I18n::Tasks::Scanners::PrismScanners
       (@parent&.path || []) + [path_name]
     end
 
-    # The whole name, as Rails has it: ["decidim", "admin"] for `module Decidim::Admin`.
+    # The whole name, as Rails has it: ["decidim", "admin"] for `module Decidim::Admin`. A leading `::`, as in
+    # `module ::Shop`, adds no part.
     def path_name
-      @node.constant_path.full_name_parts.map { |part| part.to_s.underscore }
+      @node.constant_path.full_name_parts.map { |part| part.to_s.underscore }.reject(&:empty?)
     rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
       @node.name.to_s.underscore
     end
@@ -355,7 +356,7 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def path_name
-      path = @node.constant_path.full_name_parts.map { |s| s.to_s.underscore }
+      path = @node.constant_path.full_name_parts.map { |s| s.to_s.underscore }.reject(&:empty?)
       path.last.delete_suffix!("_controller") if controller?
 
       path
