@@ -169,14 +169,14 @@ RSpec.describe "Prism scanner extensions" do
     end
 
     it "does not take a private helper named match or scopes for the extension method" do
-      key_scope = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
         def scopes(context) = (match(context.file_path) ? [["x"]] : nil)
 
         private
 
         def match(path) = path&.start_with?("app/x/")
       end
-      stub_const("PrismExtensionsSpec::HelperScopes", key_scope)
+      stub_const("PrismExtensionsSpec::HelperScopes", extension)
       expect(keys("foo\nt('.a')\n", path: "app/x/a.rb", extensions: %w[PrismExtensionsSpec::HelperScopes]))
         .to eq(%w[x.a])
     end
@@ -268,14 +268,14 @@ RSpec.describe "Prism scanner extensions" do
     end
 
     before do
-      key_scope = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
         def scopes(context)
           return unless context.class_name == "EventCell"
 
           [["cells", *class_path(context, suffix: "_cell")]]
         end
       end
-      stub_const("PrismExtensionsSpec::EventCellScopes", key_scope)
+      stub_const("PrismExtensionsSpec::EventCellScopes", extension)
     end
 
     it "resolve relative keys before the built-in ones, in both modes" do
