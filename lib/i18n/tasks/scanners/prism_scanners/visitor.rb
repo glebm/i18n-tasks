@@ -40,7 +40,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @current_class = nil
       @current_method = nil
       @root = Root.new(file_path:, rails: rails, scopes_extensions:)
-      # One context for every call, pointed at the current node before the extensions run.
+      # One context for every call, pointed at this visitor and the current node before the extensions run.
       @context = context || I18n::Tasks::Scanners::PrismExtensions::Context.new(node: @root)
       @processed_magic_comment_ids = []
 
@@ -153,7 +153,36 @@ module I18n::Tasks::Scanners::PrismScanners
       @root.process
     end
 
+    # For {PrismExtensions::Context#model_key}.
+    def model_key(node)
+      if node.nil? || node.is_a?(Prism::SelfNode) || self_class?(node)
+        current_model_key
+      else
+        resolve_receiver_model_key(node)
+      end
+    end
+
+    # For {PrismExtensions::Context#model_ancestors}.
+    def model_ancestors(model_key)
+      model_lookup_keys(model_key).drop(1)
+    end
+
+    # For {PrismExtensions::Context#model_includes}.
+    def model_includes(model_key)
+      resolved_model_hierarchy&.includes_for(model_key) || []
+    end
+
     private
+
+    # @return [String, nil] the model key of the current class, e.g. "admin/user".
+    def current_model_key
+      current_class&.path&.flatten&.map!(&:underscore)&.join("/")
+    end
+
+    # `self.class`, as in an instance method of the model.
+    def self_class?(node)
+      node.is_a?(Prism::CallNode) && node.name == :class && node.receiver.is_a?(Prism::SelfNode) && node.arguments.nil?
+    end
 
     # Only calls directly in a class body, e.g. not in a method or a nested module.
     def handle_visibility_call(node)
@@ -181,6 +210,7 @@ module I18n::Tasks::Scanners::PrismScanners
     # Records the matches of the first extension in the set that matches the call.
     # @return [Boolean] whether an extension matched the call
     def add_matches(node, extensions)
+      @context.visitor = self
       @context.node = parent
       matches = extensions.match(node, @context)
       return false unless matches
@@ -335,7 +365,7 @@ module I18n::Tasks::Scanners::PrismScanners
       _args, kwargs = process_arguments(node)
 
       model_name = if current_class.present? && rails_model_method_called_on_current_class?(node.receiver)
-        current_class.path.flatten.map!(&:underscore).join("/")
+        current_model_key
       else
         resolve_receiver_model_key(node.receiver&.receiver)
       end
@@ -391,7 +421,7 @@ module I18n::Tasks::Scanners::PrismScanners
       return unless attribute_name.is_a?(String)
 
       model_key = if current_class.present? && rails_model_method_called_on_current_class?(node)
-        current_class.path.flatten.map!(&:underscore).join("/")
+        current_model_key
       else
         resolve_receiver_model_key(node.receiver)
       end
