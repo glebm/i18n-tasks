@@ -90,6 +90,23 @@ RSpec.describe "PatternWithScopeScanner" do
       expect(scanner.keys.map(&:key)).to eq(["name"])
     end
 
+    it "matches a scope on the line after the options object opens" do
+      ["I18n.t('name', {\n  scope: 'user'\n})", "I18n.t('name', {\r\n  scope: 'user'\r\n})",
+        "I18n.t('name', {\n\tscope: 'user'\t\n})"].each do |source|
+        stub_source scanner, source
+        expect(scanner.keys.map(&:key)).to eq(["user.name"]), source.inspect
+      end
+    end
+
+    # i18next and vue-i18n read `scope` in an options object as an interpolation variable.
+    it "reads an options object scope only on calls with an I18n receiver" do
+      stub_source scanner, '$t("p.perm", { scope: "admin" }); t("o.desc", { scope: name }); myI18n.t("m.n", { scope: "a" })'
+      expect(scanner.keys.map(&:key)).to eq(%w[p.perm o.desc m.n])
+
+      stub_source scanner, 'window.I18n.t("name", { scope: "user" })'
+      expect(scanner.keys.map(&:key)).to eq(["user.name"])
+    end
+
     it "skips a call whose options object has a scope that is not a literal" do
       # Like `scope: section` without braces: the key cannot be known, so it is not reported as the bare key.
       ["I18n.t('name', { scope: section })", "I18n.t('name', { scope: this.ns })",
@@ -113,6 +130,11 @@ RSpec.describe "PatternWithScopeScanner" do
 
       stub_source scanner, "= t 'x.a', scope: t('y.b')"
       expect(scanner.keys.map(&:key)).to eq(["y.b"])
+    end
+
+    it "matches a scope followed by a carriage return" do
+      stub_source scanner, "= t :a, scope: :b\r\n"
+      expect(scanner.keys.map(&:key)).to eq(["b.a"])
     end
 
     # Guards the README's `search.translate_call` example for i18n-js.

@@ -503,7 +503,9 @@ See the [config file][config] to find out more.
 #### JavaScript and other files read by the regexp scanner
 
 The regexp scanner finds `t(...)`, `translate(...)`, `I18n.t(...)` and `I18n.translate(...)` calls, and a `scope:` given
-first after the key, as in `I18n.t("name", { scope: "user" })`.
+first after the key. A `scope:` in a JavaScript options object, as in `I18n.t("name", { scope: "user" })`, is read only
+on calls with an `I18n.` or `i18n.` receiver, as i18n-js is called: i18next and vue-i18n read it as an interpolation
+variable.
 
 To also find calls on another receiver, such as `i18n.t(...)` with [i18n-js](https://github.com/fnando/i18n), set
 `search.translate_call` to a regexp of the call's name, which replaces the default:

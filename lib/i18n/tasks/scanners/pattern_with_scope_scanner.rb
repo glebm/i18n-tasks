@@ -10,11 +10,12 @@ module I18n::Tasks::Scanners
     protected
 
     def default_pattern
-      # capture the first argument and scope argument if present
+      # Capture the first argument, and the scope argument if present: as a keyword argument in match[1], or as the
+      # first entry of a JavaScript options object, `{ scope: "home" }`, in match[2].
       # The scope is read in a lookahead, so that the match ends after the first argument and a translate call inside
       # the scope, as in `t("a", scope: t("b"))`, is still found.
       /#{super}
-      (?: (?= \s*,\s* #{scope_arg_re} ) | ) (?# capture scope in second argument )
+      (?: (?= \s*,\s* #{scope_arg_re} ) | (?= \s*,\s*\{\s* #{scope_arg_re} ) | )
       /x
     end
 
@@ -24,7 +25,7 @@ module I18n::Tasks::Scanners
     # @return [String] full absolute key name with scope resolved if any
     def match_to_key(match, path, location)
       key = super
-      scope = match[1]
+      scope = match[1] || (match[2] if options_object_scope?(location))
       if scope
         scope_parts = extract_literal_or_array_of_literals(scope)
         return nil if scope_parts.nil? || scope_parts.empty?
@@ -33,6 +34,12 @@ module I18n::Tasks::Scanners
       else
         key unless match[0] =~ /\A\w/
       end
+    end
+
+    # i18n-js reads `scope` in an options object. Other libraries, such as i18next and vue-i18n, read it as an
+    # interpolation variable, and are usually called without an I18n receiver: `t(...)`, `$t(...)`.
+    def options_object_scope?(location)
+      location.line[0, location.line_pos - 1].match?(/\b[Ii]18n\.\z/)
     end
 
     # parse expressions with literals and variable
@@ -49,11 +56,9 @@ module I18n::Tasks::Scanners
       end
     end
 
-    # scope: literal or code expression or an array of these,
-    # optionally as the first entry of a JavaScript options object: { scope: "home" }
+    # scope: literal or code expression or an array of these
     def scope_arg_re
-      /(?:\{\s*)?
-       (?:
+      /(?:
          :scope\s*=>\s* | (?# :scope => :home )
          scope:\s*        (?#    scope: :home )
         ) (\[[^\n)%#]*\]|[^\n)%#,}]*)/x
@@ -92,7 +97,7 @@ module I18n::Tasks::Scanners
           break if braces_stack.empty?
         elsif c =~ VALID_KEY_CHARS || /['":]/ =~ c
           acc << c
-        elsif c != " "
+        elsif c !~ /\s/
           return nil
         end
       end
