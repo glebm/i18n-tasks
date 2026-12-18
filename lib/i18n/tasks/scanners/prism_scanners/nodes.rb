@@ -58,8 +58,7 @@ module I18n::Tasks::Scanners::PrismScanners
     VIEWS_ROOT = %r{\A(?:.*/)?app/views/}
     COMPONENTS_ROOT = %r{\A(?:.*/)?app/components/}
 
-    # @param relative [Boolean] for relative keys: modules count with their whole name, e.g. `module Decidim::Admin`.
-    def path(relative: false)
+    def path
       if rails_view?
         folder_path = if VIEWS_ROOT.match?(file_path)
           file_path.sub(VIEWS_ROOT, "").split("/")
@@ -157,11 +156,11 @@ module I18n::Tasks::Scanners::PrismScanners
       if relative_key? && support_candidate_keys?
         # In a controller action, Rails looks a relative key up in the action, then in the controller, e.g.
         # ["events.create.success", "events.success"] for `t(".success")` in EventsController#create.
-        paths = [parent.path(relative: true)]
-        paths << parent.parent.path(relative: true) if parent.is_a?(ParsedMethod)
+        paths = [parent.path]
+        paths << parent.parent.path if parent.is_a?(ParsedMethod)
         paths.map { |path| join_key(scope, path, key[1..]) }
       elsif relative_key?
-        [join_key(scope, parent.path(relative: true), key[1..])]
+        [join_key(scope, parent.path, key[1..])]
       else
         [key.delete_prefix("."), *@candidate_keys].map { |candidate| join_key(scope, candidate) }
       end
@@ -221,19 +220,15 @@ module I18n::Tasks::Scanners::PrismScanners
       false
     end
 
-    def path(relative: false)
-      (@parent&.path(relative:) || []) + [relative ? full_path_name : path_name]
+    def path
+      (@parent&.path || []) + [path_name]
     end
 
+    # The whole name, as Rails has it: ["decidim", "admin"] for `module Decidim::Admin`.
     def path_name
-      @node.name.to_s.underscore
-    end
-
-    # e.g. ["decidim", "admin"] for `module Decidim::Admin`, as Rails's `controller_path` has it.
-    def full_path_name
       @node.constant_path.full_name_parts.map { |part| part.to_s.underscore }
     rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
-      path_name
+      @node.name.to_s.underscore
     end
   end
 
@@ -343,8 +338,8 @@ module I18n::Tasks::Scanners::PrismScanners
       controller?
     end
 
-    def path(relative: false)
-      (@parent&.path(relative:) || []) + [path_name]
+    def path
+      (@parent&.path || []) + [path_name]
     end
 
     def controller?
@@ -385,11 +380,11 @@ module I18n::Tasks::Scanners::PrismScanners
 
     delegate(:support_candidate_keys?, to: :parent)
 
-    def path(relative: false)
+    def path
       if view_component_method?
-        @parent.path(relative:)
+        @parent.path
       else
-        (@parent&.path(relative:) || []) + [@node.name]
+        (@parent&.path || []) + [@node.name]
       end
     end
 
@@ -435,8 +430,8 @@ module I18n::Tasks::Scanners::PrismScanners
       (@only.nil? || @only.include?(name)) && (@except.nil? || !@except.include?(name))
     end
 
-    def path(relative: false)
-      @parent&.path(relative:) || []
+    def path
+      @parent&.path || []
     end
 
     def process
