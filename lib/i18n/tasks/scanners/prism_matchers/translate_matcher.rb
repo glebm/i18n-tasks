@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "i18n/tasks/scanners/prism_matchers/extension"
+require_relative "extension"
 
 module I18n::Tasks::Scanners::PrismMatchers
   # Finds translation calls: `t`, `t!`, `translate` and `translate!`, without a receiver or on `I18n`.

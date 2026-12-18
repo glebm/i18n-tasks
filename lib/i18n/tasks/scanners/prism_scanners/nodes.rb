@@ -2,7 +2,7 @@
 
 # These classes are used in the PrismScanners::Visitor class to store the translations found in the parsed code
 # Used in the PrismScanners::Visitor class.
-require "i18n/tasks/scanners/prism_matchers/context"
+require_relative "../prism_matchers/context"
 
 module I18n::Tasks::Scanners::PrismScanners
   class Root
