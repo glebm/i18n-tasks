@@ -72,7 +72,9 @@ RSpec.describe "YAML spec" do
       tree = {"en" => {"e" => "😀", "v" => %w[six four five one two four six one one two five six].join("  ")}}
       dumped = adapter.dump(tree, {line_width: 40})
       expect(adapter.parse(dumped, {})).to eq(tree)
-      expect(dumped).to include("six \n")
+      # libyaml (MRI) wraps a folded line at a run of spaces and leaves one at the end of the line. SnakeYAML
+      # (JRuby) wraps only at a single space, which the line break replaces, so its output has no such line.
+      expect(dumped).to include("six \n") if tree.to_yaml(line_width: 40).include?("six \n")
       expect(dumped).to include('"😀"')
       expect(dumped).not_to include("\\U")
     end
