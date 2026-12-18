@@ -105,12 +105,12 @@ search:
   #   - 'I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher'
   #   - 'I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher'
 
-  ## Extends the Prism scanner (`prism:`). Each class subclasses `I18n::Tasks::Scanners::PrismMatchers::Extension` and
-  ## implements `match`: matchers find the keys used by your own methods. For translation methods, subclass
-  ## `I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher`.
-  ## See https://github.com/glebm/i18n-tasks#custom-translation-methods-and-matchers
+  ## Extends the Prism scanner (`prism:`). Each class subclasses `I18n::Tasks::Scanners::PrismExtensions::Extension` and
+  ## implements `match`, which finds the keys used by your own methods. For translation methods, subclass
+  ## `I18n::Tasks::Scanners::PrismExtensions::TranslationMethod`.
+  ## See https://github.com/glebm/i18n-tasks#prism-extensions
   # extensions:
-  #   - 'PageTitleMatcher'
+  #   - 'PageTitleExtension'
 
   ## Multiple scanners can be used. Their results are merged.
   ## The options specified above are passed down to each scanner. Per-scanner options can be specified as well.

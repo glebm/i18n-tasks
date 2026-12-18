@@ -8,9 +8,9 @@ require "i18n/tasks/scanners/ruby_parser_factory"
 require "i18n/tasks/scanners/ast_matchers/default_i18n_subject_matcher"
 require "i18n/tasks/scanners/ast_matchers/message_receivers_matcher"
 require "i18n/tasks/scanners/ast_matchers/rails_model_matcher"
-require "i18n/tasks/scanners/prism_matchers/matcher_set"
-require "i18n/tasks/scanners/prism_matchers/translate_matcher"
-require "i18n/tasks/scanners/prism_matchers/rails_key_scopes"
+require "i18n/tasks/scanners/prism_extensions/extension_set"
+require "i18n/tasks/scanners/prism_extensions/translation_method"
+require "i18n/tasks/scanners/prism_extensions/rails_extensions"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "i18n/tasks/scanners/prism_scanners/visitor"
 require "prism"
@@ -30,7 +30,7 @@ module I18n::Tasks::Scanners
     # Prism 2.0 attaches comments to nodes while parsing, and removed ParseResult#attach_comments!
     PRISM_PARSE_OPTIONS = Prism::ParseResult.method_defined?(:attach_comments!) ? {} : {attach_comments: true}
 
-    PRISM_EXTENSIONS_DOC = "https://github.com/glebm/i18n-tasks#custom-translation-methods-and-matchers"
+    PRISM_EXTENSIONS_DOC = "https://github.com/glebm/i18n-tasks#prism-extensions"
 
     protected
 
@@ -202,9 +202,9 @@ module I18n::Tasks::Scanners
         rails:,
         file_path: path,
         model_hierarchy: -> { prism_model_hierarchy(parsed) },
-        matchers: prism_matchers,
-        key_scopes: prism_key_scopes,
-        context: (@prism_match_context ||= PrismMatchers::Context.new(node: nil))
+        extensions: prism_extension_set,
+        scopes_extensions: prism_scopes_extensions,
+        context: (@prism_match_context ||= PrismExtensions::Context.new(node: nil))
       )
       parsed.accept(visitor)
 
@@ -222,7 +222,7 @@ module I18n::Tasks::Scanners
         parsed_comment = Prism.parse(payload)
         next if parsed_comment.respond_to?(:errors) && parsed_comment.errors.any?
 
-        comment_visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(rails:, matchers: prism_matchers)
+        comment_visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(rails:, extensions: prism_extension_set)
         parsed_comment.value.accept(comment_visitor)
 
         comment_visitor.process.each do |translation_call|
@@ -253,44 +253,44 @@ module I18n::Tasks::Scanners
       config[:prism] != "ruby"
     end
 
-    # With `prism: "rails"`, the built-in key scopes for views, ViewComponent, controllers and mailers.
+    # With `prism: "rails"`, the built-in extensions that resolve relative keys in views, ViewComponent, controllers and mailers.
     #
-    # @return [Array<PrismMatchers::Extension>]
-    def prism_key_scopes
-      @prism_key_scopes ||= if prism_rails?
-        PrismMatchers::RailsKeyScopes::ALL.map { |klass| klass.new(scanner: self) }.freeze
+    # @return [Array<PrismExtensions::Extension>]
+    def prism_scopes_extensions
+      @prism_scopes_extensions ||= if prism_rails?
+        PrismExtensions::RailsExtensions::ALL.map { |klass| klass.new(scanner: self) }.freeze
       else
         [].freeze
       end
     end
 
-    # The translation calls (TranslateMatcher), then the matchers of `search.extensions`, read with this scanner's
+    # The translation calls (TranslationMethod), then the extensions of `search.extensions` that implement #match, read with this scanner's
     # `search.strict`.
     #
-    # @return [PrismMatchers::MatcherSet]
-    def prism_matchers
-      @prism_matchers ||= PrismMatchers::MatcherSet.new([PrismMatchers::TranslateMatcher.new(scanner: self),
+    # @return [PrismExtensions::ExtensionSet]
+    def prism_extension_set
+      @prism_extension_set ||= PrismExtensions::ExtensionSet.new([PrismExtensions::TranslationMethod.new(scanner: self),
         *prism_extensions])
     end
 
     # One instance of each class in `search.extensions`.
     #
-    # @return [Array<PrismMatchers::Extension>]
+    # @return [Array<PrismExtensions::Extension>]
     def prism_extensions
       @prism_extensions ||= Array(config[:extensions]).map do |class_name|
         prism_extension_class(class_name.to_s).new(scanner: self)
       end
     end
 
-    # @return [Class<PrismMatchers::Extension>] the class of a `search.extensions` entry.
+    # @return [Class<PrismExtensions::Extension>] the class of a `search.extensions` entry.
     def prism_extension_class(class_name)
       klass = ActiveSupport::Inflector.constantize(class_name)
-      unless klass <= PrismMatchers::Extension
+      unless klass <= PrismExtensions::Extension
         fail ArgumentError, "search.extensions: #{class_name} must be a subclass of " \
-                            "I18n::Tasks::Scanners::PrismMatchers::Extension. Matchers for the whitequark/parser " \
+                            "I18n::Tasks::Scanners::PrismExtensions::Extension. AST matchers for the whitequark/parser " \
                             "scanner go in `search.ast_matchers`. See #{PRISM_EXTENSIONS_DOC}"
       end
-      unless klass.matcher?
+      unless klass.implements_match?
         fail ArgumentError, "search.extensions: #{class_name} must implement #match. " \
                             "See #{PRISM_EXTENSIONS_DOC}"
       end
