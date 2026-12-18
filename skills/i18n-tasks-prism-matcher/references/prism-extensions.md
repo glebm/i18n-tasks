@@ -22,12 +22,11 @@ writing, registering and checking a matcher.
 | Matcher                     | `prism: "rails"`                                                  | `prism: "ruby"`                                  |
 |-----------------------------|-------------------------------------------------------------------|--------------------------------------------------|
 | `PrismMatchers::TranslateMatcher` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
-| `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. A matcher can replace it for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Ignored, with the `ast_matchers` warning: model translations need the Rails mode |
-| `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Ignored, with the `ast_matchers` warning: relative keys in mailers need the Rails mode |
+| `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. A matcher can replace it for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Ignored: model translations need the Rails mode |
+| `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Ignored: relative keys in mailers need the Rails mode |
 
-The Prism scanner does not read `ast_matchers`. When it lists anything other than these two in the Rails mode, one
-warning names the ignored entries and points to `extensions`. Port a parser matcher to a subclass of
-`TranslateMatcher` (for `MessageReceiversMatcher` subclasses) or `Extension`.
+The Prism scanner does not read `ast_matchers`, and ignores it without a warning. Port a parser matcher to a subclass
+of `TranslateMatcher` (for `MessageReceiversMatcher` subclasses) or `Extension`.
 
 Differences from the parser scanner, kept as they are:
 
@@ -63,8 +62,8 @@ search:
 - A call with a configured name but another receiver, e.g. `Service.translate(...)`, is not a translation call, and
   translation calls in its arguments are found.
 
-`search.receiver_messages` stays as it is for the parser scanner. The Prism scanner does not read it, and logs a
-warning pointing to `TranslateMatcher` when it is set.
+`search.receiver_messages` stays as it is for the parser scanner. The Prism scanner does not read it: subclass
+`TranslateMatcher` instead.
 
 ## Matchers
 

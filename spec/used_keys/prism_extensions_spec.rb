@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-# Extensions as a project would write them, for the cases in skills/i18n-tasks-prism-matcher/references/prism-extensions.md: cells, ViewComponent in another
+# Extensions as a project would write them, for cells, ViewComponent in another
 # folder, and ActiveModel attributes of AttrJson models (#738).
 module PrismExtensionExamples
   # Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to

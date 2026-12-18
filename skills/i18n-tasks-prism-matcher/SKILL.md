@@ -1,6 +1,6 @@
 ---
 name: i18n-tasks-prism-matcher
-description: Write, port or debug an i18n-tasks Prism matcher or key scope, so that i18n-tasks finds the translation keys used by a project's own helpers (e.g. `page_title(".title")`, `It.it("key")`, `I18nUtils.optional_t(key)`) or the relative keys of cells and components. Use when keys used through custom methods show up as unused or missing, when porting `ast_matchers` or `receiver_messages` from the whitequark/parser scanner, or when i18n-tasks warns that a matcher or `receiver_messages` is ignored by the Prism scanner.
+description: Write, port or debug an i18n-tasks Prism matcher or key scope, so that i18n-tasks finds the translation keys used by a project's own helpers (e.g. `page_title(".title")`, `It.it("key")`, `I18nUtils.optional_t(key)`) or the relative keys of cells and components. Use when keys used through custom methods show up as unused or missing, or when porting `ast_matchers` or `receiver_messages` from the whitequark/parser scanner, which the Prism scanner does not read.
 ---
 
 # Writing an i18n-tasks Prism matcher
@@ -99,17 +99,17 @@ search:
     - PageTitleMatcher
 ```
 
-The Prism scanner does not read `ast_matchers` or `receiver_messages`, and warns when they list something it
-ignores. Port parser matchers (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and `receiver_messages` to the
+The Prism scanner does not read `ast_matchers` or `receiver_messages`, and ignores them without a warning. Port parser matchers (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and `receiver_messages` to the
 classes above, list those in `extensions`, and remove the old entries if the parser scanner is no longer used. Keep `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` as they are: the Rails mode
-handles both. With `prism: "ruby"`, both are ignored with a warning: use `prism: "rails"` for Rails code.
+handles both. With `prism: "ruby"`, both are ignored: use `prism: "rails"` for Rails code.
 
 ## 5. Check it
 
 1. Run `bundle exec i18n-tasks find <key>` for a key used only through the helper: it must list the call.
 2. Run `bundle exec i18n-tasks unused` and `missing` before and after adding the matcher. Keys used through the
    helper should leave `unused`, and no unrelated keys should change. Explain every difference.
-3. Check the log for `[WARN]` lines about `extensions`, `ast_matchers` or `receiver_messages`.
+3. Check that `ast_matchers` and `receiver_messages` hold nothing that the new matchers do not replace: the Prism
+   scanner ignores them silently.
 4. If the project has specs for its tooling, add one that scans a small source string:
 
    ```ruby
