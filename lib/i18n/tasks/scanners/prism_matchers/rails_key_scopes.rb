@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "i18n/tasks/scanners/prism_matchers/extension"
+require_relative "extension"
 
 module I18n::Tasks::Scanners::PrismMatchers
   # The key scopes that `prism: "rails"` uses after those in `search.extensions`. They are written with the same API

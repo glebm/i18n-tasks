@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 require "prism"
-require "i18n/tasks/scanners/prism_scanners/arguments"
-require "i18n/tasks/scanners/prism_matchers/context"
+require_relative "../prism_scanners/arguments"
+require_relative "context"
 
 module I18n::Tasks::Scanners
   # Extensions of the Prism scanner. See doc/prism-extensions.md.
