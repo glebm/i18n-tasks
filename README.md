@@ -509,6 +509,13 @@ See [the Prism extensions reference](skills/i18n-tasks-prism-extension/reference
 gem exec skill add "$(bundle show i18n-tasks)" --skill i18n-tasks-prism-extension --agents coding
 ```
 
+`gem exec` needs RubyGems 3.4.8 or later. With an older RubyGems, install the installer first:
+
+```sh
+gem install skill
+skill add "$(bundle show i18n-tasks)" --skill i18n-tasks-prism-extension --agents coding
+```
+
 ##### Help us out with testing
 
 Please install the latest version of the gem and run `bundle exec i18n-tasks check-prism` which will parse everything with the whitequark/parser-based scanner and then everything with the Prism-scanner and try to compare the results.

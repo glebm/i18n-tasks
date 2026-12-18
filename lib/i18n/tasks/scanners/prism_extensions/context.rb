@@ -69,8 +69,8 @@ module I18n::Tasks::Scanners
       # modules around the call. Only available in #match.
       #
       # @param node [Prism::Node, nil] e.g. the receiver of the call.
-      # @return [String, nil] the model's key, e.g. "admin/user" for `Admin::User`, or nil if the node is not a
-      #   constant.
+      # @return [String, nil] the model's key, e.g. "admin/user" for `Admin::User`; the current class's for nil,
+      #   `self` and `self.class`; nil for anything else.
       def model_key(node)
         @visitor&.model_key(node)
       end
