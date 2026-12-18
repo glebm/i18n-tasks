@@ -478,7 +478,7 @@ search:
 
 ##### Prism extensions
 
-The Prism scanner is extended with classes listed in `search.extensions`. Each one implements `match`, which finds the keys used by method calls. For your own translation methods, subclass `TranslationMethod`, which finds `t` and `I18n.t`:
+The Prism scanner is extended with classes listed in `search.extensions`. Each one implements `match`, which finds the keys used by method calls, `scopes`, which says what relative keys are relative to, or both. For your own translation methods, subclass `TranslationMethod`, which finds `t` and `I18n.t`:
 
 ```ruby
 # lib/i18n_tasks/it_method.rb
@@ -501,7 +501,7 @@ For other calls, subclass `I18n::Tasks::Scanners::PrismExtensions::Extension` an
 
 The Prism scanner does not read `ast_matchers` or `receiver_messages`, which are for the whitequark/parser scanner. The Rails mode handles what the built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` do on its own.
 
-The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by extensions that implement `scopes`: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers.
+The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by extensions that implement `scopes`: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. For cells, or components in another folder, implement `scopes(context)` in an `Extension` subclass. One class can implement both `match` and `scopes`.
 
 ##### Help us out with testing
 

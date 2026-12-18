@@ -22,7 +22,7 @@
   - Only files found through a `data.read` path with `%{locale}` are checked, and one warning is printed per locale.
 - Prism: Supports `search.strict: false`. Dynamic keys of `t` and `translate` calls are found as with the legacy scanner instead of being skipped and their keys reported as unused, e.g. `t("category.#{key}.title")` gives `category.#{key}.title`, and `I18n.t(:subject, scope: ["devise.mailer", action_name])` gives `devise.mailer.#{action_name}.subject`. [#827](https://github.com/glebm/i18n-tasks/pull/827)
   - `human_attribute_name` and `model_name.human` still only use static arguments.
-- Prism: `search.extensions` lists classes that extend the Prism scanner: `match` finds the keys of your own translation methods and helpers. See [Prism extensions](README.md#prism-extensions). [#880](https://github.com/glebm/i18n-tasks/pull/880)
+- Prism: `search.extensions` lists classes that extend the Prism scanner: `match` finds the keys of your own translation methods and helpers, and `scopes` resolves relative keys, e.g. in cells. See [Prism extensions](README.md#prism-extensions). [#880](https://github.com/glebm/i18n-tasks/pull/880) [#886](https://github.com/glebm/i18n-tasks/pull/886)
 
 ### Changed
 

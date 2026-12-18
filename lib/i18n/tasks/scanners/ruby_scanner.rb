@@ -253,14 +253,13 @@ module I18n::Tasks::Scanners
       config[:prism] != "ruby"
     end
 
-    # With `prism: "rails"`, the built-in extensions that resolve relative keys in views, ViewComponent, controllers and mailers.
+    # The extensions of `search.extensions` that implement #scopes, then, with `prism: "rails"`, the built-in ones.
     #
     # @return [Array<PrismExtensions::Extension>]
     def prism_scopes_extensions
-      @prism_scopes_extensions ||= if prism_rails?
-        PrismExtensions::RailsExtensions::ALL.map { |klass| klass.new(scanner: self) }.freeze
-      else
-        [].freeze
+      @prism_scopes_extensions ||= begin
+        built_in = prism_rails? ? PrismExtensions::RailsExtensions::ALL.map { |klass| klass.new(scanner: self) } : []
+        (prism_extensions.select { |extension| extension.class.implements_scopes? } + built_in).freeze
       end
     end
 
@@ -270,7 +269,7 @@ module I18n::Tasks::Scanners
     # @return [PrismExtensions::ExtensionSet]
     def prism_extension_set
       @prism_extension_set ||= PrismExtensions::ExtensionSet.new([PrismExtensions::TranslationMethod.new(scanner: self),
-        *prism_extensions])
+        *prism_extensions.select { |extension| extension.class.implements_match? }])
     end
 
     # One instance of each class in `search.extensions`.
@@ -290,8 +289,8 @@ module I18n::Tasks::Scanners
                             "I18n::Tasks::Scanners::PrismExtensions::Extension. AST matchers for the whitequark/parser " \
                             "scanner go in `search.ast_matchers`. See #{PRISM_EXTENSIONS_DOC}"
       end
-      unless klass.implements_match?
-        fail ArgumentError, "search.extensions: #{class_name} must implement #match. " \
+      unless klass.implements_match? || klass.implements_scopes?
+        fail ArgumentError, "search.extensions: #{class_name} must implement #match, #scopes or both. " \
                             "See #{PRISM_EXTENSIONS_DOC}"
       end
       klass

@@ -18,21 +18,39 @@ module I18n::Tasks::Scanners
     #   the key in reports.
     Match = Struct.new(:key, :options, :candidate_keys, :raw_key, :default_arg, keyword_init: true)
 
-    # Base class for extensions of the Prism scanner, listed in `search.extensions`:
+    # Base class for extensions of the Prism scanner, listed in `search.extensions`. An extension implements {#match},
+    # {#scopes}, or both:
     #
     # - {#match} (with {#messages}) finds the keys used by method calls, such as a
     #   project's own translation helpers. For translation methods that take a key like `t`, subclass
     #   {TranslationMethod} instead.
     # - {#scopes} says what a relative key, such as the one in `t(".title")`, is relative
-    #   to in a file, class or method, such as those in {RailsExtensions}.
+    #   to in a file, class or method.
     #
-    #   # `page_title(".title")` is a translation call.
-    #   class PageTitleExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
-    #     def messages = %i[page_title]
+    # One instance is made per scanner, and used for both methods.
+    #
+    #   # Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to
+    #   # "decidim.hero.title", and `cell_title(".title")` is a translation call.
+    #   class CellExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
+    #     ROOT = %r{\A(?:.*/)?app/cells/}
+    #
+    #     def messages = %i[cell_title]
     #
     #     def match(node, _context)
     #       key = literal_string(arguments(node).first.first)
     #       translation(key) if key
+    #     end
+    #
+    #     def scopes(context)
+    #       return unless context.file_path&.match?(ROOT)
+    #
+    #       if context.template?
+    #         [template_path(context.file_path, ROOT)[0...-1]]
+    #       elsif context.class_name&.end_with?("Cell")
+    #         [class_path(context, suffix: "_cell")]
+    #       else
+    #         []
+    #       end
     #     end
     #   end
     class Extension
@@ -48,7 +66,12 @@ module I18n::Tasks::Scanners
         implements?(:match)
       end
 
-      # A private helper of the same name does not count.
+      # @return [Boolean] whether this class implements {#scopes}.
+      def self.implements_scopes?
+        implements?(:scopes)
+      end
+
+      # A private helper of the same name, e.g. `match(path)` used by #scopes, does not count.
       def self.implements?(name)
         public_method_defined?(name) && instance_method(name).owner != Extension
       end
@@ -73,9 +96,9 @@ module I18n::Tasks::Scanners
         nil
       end
 
-      # For each relative key, the scanner asks the extensions that implement #scopes: with `prism: "rails"`, the built-in ones for views,
-      # ViewComponent, controllers and mailers. The first that returns scopes resolves the key. A relative key that no
-      # extension resolves is not used.
+      # For each relative key, the scanner asks the extensions from the config that implement #scopes, then, with
+      # `prism: "rails"`, the built-in ones for views, ViewComponent, controllers and mailers. The first that returns
+      # scopes resolves the key. A relative key that no extension resolves is not used.
       #
       # @param context [Context] where the relative key is used.
       # @return [nil, Array<Array<String>>] nil when this extension does not apply. Otherwise the scopes the key may
