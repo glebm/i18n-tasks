@@ -4,6 +4,10 @@ if ENV["COVERAGE"] && !%w[rbx jruby].include?(RUBY_ENGINE)
   require "simplecov"
 
   SimpleCov.start do
+    enable_coverage :branch
+    # Just below the figures without the real translation API specs, which run only where their keys are set.
+    # Raise them when coverage goes up. Checked in CI only, as a run of some spec files falls below them.
+    minimum_coverage line: 90, branch: 75 if ENV["CI"]
     add_filter "/spec/"
     formatter SimpleCov::Formatter::HTMLFormatter unless ENV["CI"]
   end
@@ -27,4 +31,15 @@ RSpec.configure do |config|
   config.include CaptureStd
   config.include Trees
   config.include KeysAndOccurrences
+  config.include StoredTrees
+  config.extend TestAppGroup
+
+  # CI sets translation API keys. A task or translator built with one prints it in #inspect, and so in any failure
+  # message that inspects it, which ends up in the CI log and the uploaded test results. Only the examples that call
+  # the real APIs, tagged :real_api, see the keys.
+  config.around do |example|
+    next example.call if example.metadata[:real_api]
+
+    Secrets.without_translation_env { example.call }
+  end
 end

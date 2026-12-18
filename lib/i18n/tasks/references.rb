@@ -42,6 +42,7 @@ module I18n::Tasks
     # @param [I18n::Tasks::Data::Tree::Siblings] refs
     def process_leaf!(ref, usage, raw_refs, resolved_refs, refs)
       refs.merge_node!(Data::Tree::Node.new(key: ref.key, data: usage.data)) unless refs.key_to_node.key?(ref.key)
+      ref_key = ref.full_key
       new_resolved_refs = Data::Tree::Siblings.from_key_names([ref.value.to_s]) do |_, resolved_node|
         raw_refs.merge_node!(usage)
         if usage.leaf?
@@ -49,7 +50,7 @@ module I18n::Tasks
         else
           resolved_node.children = usage.children
         end
-        resolved_node.leaves { |node| node.data[:ref_info] = [ref.full_key, ref.value.to_s] }
+        resolved_node.leaves { |node| node.data[:ref_info] = [ref_key, ref.value.to_s] }
       end
       add_occurences! refs.key_to_node[ref.key].data, new_resolved_refs
       resolved_refs.merge! new_resolved_refs

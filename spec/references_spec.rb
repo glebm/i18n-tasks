@@ -84,15 +84,11 @@ RSpec.describe "Reference keys" do
   end
 
   describe "references in the locale data" do
-    around do |ex|
-      TestCodebase.setup(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"nested" => {"ref" => :"target.en", "self" => :"nested.self"}}}.to_yaml,
-        "config/locales/de.yml" => {"de" => {"nested" => {"ref" => :"target.de"}}}.to_yaml
-      )
-      TestCodebase.in_test_app_dir { ex.call }
-      TestCodebase.teardown
-    end
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"nested" => {"ref" => :"target.en", "self" => :"nested.self"}}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"nested" => {"ref" => :"target.de"}}}.to_yaml
+    )
 
     it "warns about a self-referencing key with its full key" do
       expect { task.process_references(build_tree({})) }.to output(

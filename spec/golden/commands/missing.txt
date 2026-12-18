@@ -1,0 +1,20 @@
+$ i18n-tasks missing
+--- exit 1
+--- stdout
++--------+--------------------+---------------------------------------+
+| Locale | Key                | Value in other locales or source      |
++--------+--------------------+---------------------------------------+
+|   de   | a                  | en A with %{x}                        |
+|   de   | ignored.key        | en Ignored                            |
+|   de   | link               | en ⮕ target                           |
+|   de   | unused.nested.deep | en Deep                               |
+|   de   | users.index.empty  | en No users                           |
+|  all   | missing.in_all     | app/views/users/index.html.erb:4      |
+|  all   | users.flash.done   | app/controllers/users_controller.rb:3 |
+|  all   | with_default       | app/models/user.rb:7                  |
+|   en   | only_de            | de Nur Deutsch                        |
++--------+--------------------+---------------------------------------+
+
+--- stderr
+#StandWithUkraine
+Missing translations (9) | i18n-tasks v<version>

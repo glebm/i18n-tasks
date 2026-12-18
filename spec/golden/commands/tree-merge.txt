@@ -1,0 +1,16 @@
+$ i18n-tasks tree-merge --nostdin <8 lines> <4 lines>
+--- exit 0
+--- stdout
+---
+de:
+  a: DE A
+  b:
+    c: DE C
+en:
+  a: A
+  b:
+    c: C2
+  d: D
+
+--- stderr
+#StandWithUkraine

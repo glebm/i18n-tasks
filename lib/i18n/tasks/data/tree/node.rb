@@ -43,7 +43,6 @@ module I18n::Tasks::Data::Tree
           warn_about_add_children_to_leaf: @warn_about_add_children_to_leaf
         )
       end
-      dirty!
     end
 
     def each(&block)
@@ -70,14 +69,7 @@ module I18n::Tasks::Data::Tree
     # @return [self]
     def adopt!(new_parent)
       @parent = new_parent
-      forget_full_keys!
       self
-    end
-
-    # Drops the memoized full keys of this node and its descendants
-    def forget_full_keys!
-      @full_key = nil
-      children&.each(&:forget_full_keys!)
     end
 
     def parent?
@@ -120,9 +112,12 @@ module I18n::Tasks::Data::Tree
       derive.append!(nodes)
     end
 
+    # The keys of the node's ancestors and its own, joined with dots, e.g. `en.common.save`.
+    # Built on each call: kept on the node, it would cost memory on every stored node, and go stale when the node or
+    # an ancestor moves. To get the keys of many nodes, build them while walking down, e.g. with {Traversal#keys}.
+    # @param root [Boolean] whether to include the key of the root, e.g. the locale
     def full_key(root: true)
-      @full_key ||= {}
-      @full_key[root] ||= "#{"#{parent.full_key(root: root)}." if parent? && (root || parent.parent?)}#{key}"
+      Traversal.full_key(self, root)
     end
 
     def walk_to_root(&visitor)
@@ -148,14 +143,13 @@ module I18n::Tasks::Data::Tree
 
     def set(full_key, node)
       (@children ||= Siblings.new(parent: self)).set(full_key, node)
-      dirty!
       node
     end
 
     alias_method :[]=, :set
 
     def to_nodes
-      Nodes.new([self])
+      Nodes.new(nodes: [self])
     end
 
     def to_siblings
@@ -194,12 +188,6 @@ module I18n::Tasks::Data::Tree
       else
         Rainbow(value).cyan
       end
-    end
-
-    protected
-
-    def dirty!
-      @full_key = nil
     end
 
     class << self

@@ -4,12 +4,16 @@ require "prism/visitor"
 require_relative "nodes"
 require_relative "arguments"
 require_relative "model_hierarchy"
+require_relative "../prism_extensions/extension_set"
+require_relative "../prism_extensions/translation_method"
 
 # Implementation of Prism::Visitor (https://ruby.github.io/prism/rb/Prism/Visitor.html)
 # It processes the parsed AST from Prism and creates a new AST with the nodes defined in prism_scanners/nodes.rb
 # It defines processing of arguments in a way that is needed for the translation calls.
 # The argument `rails` is used to determine if the scanner should handle Rails specific calls, such as
 # `before_action`, `human_attribute_name`, and `model_name.human`.
+# Calls are matched by `extensions`, a PrismExtensions::ExtensionSet: TranslationMethod, then the extensions listed
+# in `search.extensions`.
 
 module I18n::Tasks::Scanners::PrismScanners
   class Visitor < Prism::Visitor # rubocop:disable Metrics/ClassLength
@@ -17,13 +21,27 @@ module I18n::Tasks::Scanners::PrismScanners
 
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
-    def initialize(rails: false, file_path: nil, model_hierarchy: nil)
+    VISIBILITY_CALLS = %i[private protected public].freeze
+    BUILT_IN_EXTENSIONS = I18n::Tasks::Scanners::PrismExtensions::ExtensionSet.new(
+      [I18n::Tasks::Scanners::PrismExtensions::TranslationMethod.new(scanner: nil)]
+    )
+
+    # @param extensions [PrismExtensions::ExtensionSet] the translation calls (TranslationMethod), then the extensions from
+    #   `search.extensions`, read with the scanner's `search.strict`. Without a scanner, keys are read strictly.
+    # @param scopes_extensions [Array<PrismExtensions::Extension>] the extensions that resolve relative keys, in order.
+    # @param context [PrismExtensions::Context, nil] reused for the calls of this visitor, e.g. one per scanner, as
+    #   ERB files are scanned with a visitor for each piece of code.
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil, extensions: BUILT_IN_EXTENSIONS,
+      scopes_extensions: nil, context: nil)
       @calls = []
+      @extensions = extensions
 
       @current_module = nil
       @current_class = nil
       @current_method = nil
-      @root = Root.new(file_path:, rails: rails)
+      @root = Root.new(file_path:, rails: rails, scopes_extensions:)
+      # One context for every call, pointed at this visitor and the current node before the extensions run.
+      @context = context || I18n::Tasks::Scanners::PrismExtensions::Context.new(node: @root)
       @processed_magic_comment_ids = []
 
       @rails = rails
@@ -94,20 +112,18 @@ module I18n::Tasks::Scanners::PrismScanners
     def visit_call_node(node)
       handle_comments(node)
 
-      case node.name
-      when :private, :protected, :public
+      # Order: the extensions (translation calls, then those from the config), then the Rails rules.
+      if VISIBILITY_CALLS.include?(node.name)
         handle_visibility_call(node)
-      when :t, :t!, :translate, :translate!
-        # Do not process other receivers than I18n, e.g. Service.translate(:key),
-        # but still visit their arguments, e.g. Service.translate(t(".key")).
-        add_i18n_translation_call(node) if node.receiver.nil? || i18n_receiver?(node.receiver)
       else
-        handled_call = handle_rails_call_node(node) { super } if @rails
+        unless add_matches(node, @extensions)
+          handled_call = handle_rails_call_node(node) { super } if @rails
+          return if handled_call
+        end
 
-        return if handled_call
-
+        # Recorded even when an extension claims it, so that controller actions still get the translation calls of
+        # the methods they call.
         parent.add_call(node)
-
       end
 
       super
@@ -137,19 +153,35 @@ module I18n::Tasks::Scanners::PrismScanners
       @root.process
     end
 
+    # For {PrismExtensions::Context#model_key}.
+    def model_key(node)
+      if node.nil? || node.is_a?(Prism::SelfNode) || self_class?(node)
+        current_model_key
+      else
+        resolve_receiver_model_key(node)
+      end
+    end
+
+    # For {PrismExtensions::Context#model_ancestors}.
+    def model_ancestors(model_key)
+      model_lookup_keys(model_key).drop(1)
+    end
+
+    # For {PrismExtensions::Context#model_includes}.
+    def model_includes(model_key)
+      resolved_model_hierarchy&.includes_for(model_key) || []
+    end
+
     private
 
-    def add_i18n_translation_call(node)
-      args, kwargs = process_arguments(node)
-      parent.add_translation_call(
-        TranslationCall.new(
-          node: node,
-          key: args[0],
-          receiver: node.receiver,
-          options: kwargs,
-          parent: parent
-        )
-      )
+    # @return [String, nil] the model key of the current class, e.g. "admin/user".
+    def current_model_key
+      current_class&.path&.flatten&.map!(&:underscore)&.join("/")
+    end
+
+    # `self.class`, as in an instance method of the model.
+    def self_class?(node)
+      node.is_a?(Prism::CallNode) && node.name == :class && node.receiver.is_a?(Prism::SelfNode) && node.arguments.nil?
     end
 
     # Only calls directly in a class body, e.g. not in a method or a nested module.
@@ -175,6 +207,31 @@ module I18n::Tasks::Scanners::PrismScanners
       Arguments.read(node)
     end
 
+    # Records the matches of the first extension in the set that matches the call.
+    # @return [Boolean] whether an extension matched the call
+    def add_matches(node, extensions)
+      @context.visitor = self
+      @context.node = parent
+      matches = extensions.match(node, @context)
+      return false unless matches
+
+      matches.each do |match|
+        parent.add_translation_call(
+          TranslationCall.new(
+            node: node,
+            key: match.key,
+            raw_key: match.raw_key,
+            receiver: nil,
+            options: match.options || {},
+            candidate_keys: match.candidate_keys,
+            default_arg: match.default_arg,
+            parent: parent
+          )
+        )
+      end
+      true
+    end
+
     def handle_comments(node)
       return if node.nil?
       return if node.comments.empty?
@@ -193,7 +250,7 @@ module I18n::Tasks::Scanners::PrismScanners
         parse_result = Prism.parse(string)
         next if parse_result.respond_to?(:errors) && parse_result.errors.any?
 
-        visitor = Visitor.new(rails: @rails)
+        visitor = Visitor.new(rails: @rails, extensions: @extensions)
         parse_result.value.accept(visitor)
 
         # Process and remap the found translation calls to be for the found comment
@@ -210,17 +267,6 @@ module I18n::Tasks::Scanners::PrismScanners
 
       comment_offset = comment.location.start_offset
       node.body.find { |statement| statement.location.start_offset > comment_offset } || node.body.last || node
-    end
-
-    def i18n_receiver?(receiver)
-      case receiver.type
-      when :constant_read_node
-        receiver.name == :I18n
-      when :constant_path_node
-        receiver.parent.nil? && receiver.name == :I18n
-      else
-        false
-      end
     end
 
     # ---- Rails specific methods ----
@@ -319,7 +365,7 @@ module I18n::Tasks::Scanners::PrismScanners
       _args, kwargs = process_arguments(node)
 
       model_name = if current_class.present? && rails_model_method_called_on_current_class?(node.receiver)
-        current_class.path.flatten.map!(&:underscore).join("/")
+        current_model_key
       else
         resolve_receiver_model_key(node.receiver&.receiver)
       end
@@ -375,7 +421,7 @@ module I18n::Tasks::Scanners::PrismScanners
       return unless attribute_name.is_a?(String)
 
       model_key = if current_class.present? && rails_model_method_called_on_current_class?(node)
-        current_class.path.flatten.map!(&:underscore).join("/")
+        current_model_key
       else
         resolve_receiver_model_key(node.receiver)
       end

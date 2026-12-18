@@ -1,6 +1,6 @@
 # Deprecations
 
-Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove these in the next major release.
+Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove these in the next major release. "To deprecate" below lists what does not warn yet.
 
 | Deprecated | Use instead | Warned in | Since | Remove in |
 | --- | --- | --- | --- | --- |
@@ -20,5 +20,23 @@ Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove
 | `BaseTask#missing_diff_tree` | `Data::LocaleForest.new(locale => missing_diff_keys(locale, compared_to)).to_siblings` (`missing_diff_keys` alone has no locale root: its keys need `root: true`) | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
 | `BaseTask#missing_used_tree` | `Data::LocaleForest.new(locale => missing_used_keys(locale, used_keys)).to_siblings`; `used_keys` is a key tree, not the `used:` forest with its `used` root: `Data::LocaleForest.detach(used.get("used").children)` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
 | `BaseTask#equal_values_tree` | `Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to))).to_siblings` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
+| `BaseTask#data_forest` | `locale_forest_copy(locales).to_siblings(keep_empty: true)` (its locale roots carry no value or data, which only a malformed file such as `en: hello` gives them); to read the stored trees without copying them, `data_view(locales).to_siblings` (the stored nodes: do not change them) | `lib/i18n/tasks/data.rb` | Unreleased | next major |
+| `BaseTask#locale_key_missing?` | `!key_value?(key, locale) && !external_key?(key, locale) && !ignore_key?(key, :missing, locale)`; `missing` no longer calls it, nor `key_value?` or `external_key?` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
+| `BaseTask#missing_keys` | `missing_locale_forest(locales:, types:, base_locale:)`; to check or count keys, as the templates do, use its `empty?` and `key_count` (instead of `leaves.count`), and `.to_siblings` gives the old shape | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
+| `BaseTask#unused_keys` | `unused_locale_forest(locales:, strict:)`, with `empty?`, `key_count` and `.to_siblings` as for `missing_keys` | `lib/i18n/tasks/unused_keys.rb` | Unreleased | next major |
+| `BaseTask#inconsistent_interpolations` | `inconsistent_interpolations_locale_forest(locales:, base_locale:)`, with `empty?`, `key_count` and `.to_siblings` as for `missing_keys`. Unlike the old method's, the roots of `.to_siblings` do not carry `type: :inconsistent_interpolations` | `lib/i18n/tasks/interpolations.rb` | Unreleased | next major |
+| `BaseTask#eq_base_keys` | `eq_base_locale_forest(locales:)`, with `empty?`, `key_count` and `.to_siblings` as for `missing_keys` | `lib/i18n/tasks/missing_keys.rb` | Unreleased | next major |
+| `BaseTask#reserved_interpolations` | `reserved_interpolations_locale_forest(locales:)`, with `empty?`, `key_count` and `.to_siblings` as for `missing_keys`. Unlike the old method's, the roots of `.to_siblings` do not carry `type: :inconsistent_interpolations` | `lib/i18n/tasks/interpolations.rb` | Unreleased | next major |
+| The `yandex` translation backend (`translation.backend: yandex`, `--backend yandex`) | another backend, e.g. `deepl`, `google` or `openai`. Yandex stopped issuing free API keys on 2020-05-27 and turned the existing ones off on 2020-08-15, and the `yandex-translator` gem has had no release since March 2020 | `lib/i18n/tasks/translators/yandex_translator.rb` | Unreleased | next major |
 
-When you add a `warn_deprecated` or `warn_deprecated_method` call, add a row here; `spec/deprecations_doc_spec.rb` checks that each call has one. When releasing, replace "Unreleased" with the version. When releasing a major version, remove what is listed here and its rows.
+## To deprecate
+
+Nothing at the moment. List here what should be deprecated but cannot warn yet, e.g. because templates that apps copied call it, with its replacement. Deprecate it in a minor release before a major one, and move it to the table above.
+
+## Notes for the next major release
+
+Specs that apps copied from `templates/rspec/i18n_spec.rb` or `templates/minitest/i18n_test.rb` before Unreleased call `missing_keys`, `unused_keys` and `inconsistent_interpolations`. The major release that removes them should ship an agent skill for users in `skills/` that upgrades an app: it copies the template again and replaces calls to the removed methods. Its CHANGES.md "Upgrading" note tells apps to copy the template again.
+
+Removing the `yandex` backend also removes `translation.yandex_api_key`, the `YANDEX_API_KEY` environment variable and `yandex-translator` in the Gemfile.
+
+When you add a `warn_deprecated` or `warn_deprecated_method` call, add a row here; `spec/deprecations_doc_spec.rb` checks that each call has one. When releasing, replace "Unreleased" with the version. When releasing a major version, remove what the table lists and its rows. What "To deprecate" lists is removed only in a major release after one that has printed its warning.

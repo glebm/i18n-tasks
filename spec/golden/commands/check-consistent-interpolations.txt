@@ -1,0 +1,12 @@
+$ i18n-tasks check-consistent-interpolations
+--- exit 1
+--- stdout
++--------+----------+--------------+
+| Locale | Key      | Value        |
++--------+----------+--------------+
+|   de   | greeting | Hallo %{nom} |
++--------+----------+--------------+
+
+--- stderr
+#StandWithUkraine
+Inconsistent interpolations (1) | i18n-tasks v<version>

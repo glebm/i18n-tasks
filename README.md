@@ -180,7 +180,7 @@ Available backends:
 
 - `google` – [Google Translate](#google-translate)
 - `deepl` – [DeepL](#deepl)
-- `yandex` – [Yandex](#yandex)
+- `yandex` – [Yandex](#yandex) (deprecated)
 - `openai` – [OpenAI](#openai)
 - `watsonx` – [watsonx](#watsonx)
 
@@ -476,6 +476,33 @@ search:
   prism: "ruby"
 ```
 
+##### Prism extensions
+
+The Prism scanner is extended with classes listed in `search.extensions`. Each one implements `match`, which finds the keys used by method calls, `scopes`, which says what relative keys are relative to, or both. For your own translation methods, subclass `TranslationMethod`, which finds `t` and `I18n.t`:
+
+```ruby
+# lib/i18n_tasks/it_method.rb
+class ItMethod < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
+  def messages = %i[it]          # method names
+  def receivers = [nil, "It"]    # constant names, or nil for no receiver: it(".key") and It.it("key")
+end
+```
+
+```yaml
+# config/i18n-tasks.yml
+<% require "./lib/i18n_tasks/it_method" %>
+search:
+  prism: "rails"
+  extensions:
+    - ItMethod
+```
+
+For other calls, subclass `I18n::Tasks::Scanners::PrismExtensions::Extension` and implement `match(node, context)`, which gets the call and where it is: the file, class and method. Extensions from the config run before the Rails rules, so one can take over `human_attribute_name` for some models.
+
+The Prism scanner does not read `ast_matchers` or `receiver_messages`, which are for the whitequark/parser scanner. The Rails mode handles what the built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` do on its own.
+
+The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by extensions that implement `scopes`: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. For cells, or components in another folder, implement `scopes(context)` in an `Extension` subclass. One class can implement both `match` and `scopes`.
+
 ##### Help us out with testing
 
 Please install the latest version of the gem and run `bundle exec i18n-tasks check-prism` which will parse everything with the whitequark/parser-based scanner and then everything with the Prism-scanner and try to compare the results.
@@ -579,6 +606,8 @@ DEEPL_VERSION=<optional>
 > ```
 
 ### Yandex
+
+_Deprecated_: the Yandex backend will be removed in the next major release. Yandex stopped its free Translate API in 2020, and the `yandex-translator` gem it uses has had no release since. Use another backend.
 
 `i18n-tasks translate-missing` requires a Yandex API key, get it at [Yandex](https://tech.yandex.com/translate).
 
