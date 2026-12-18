@@ -23,7 +23,7 @@ RSpec.describe "Reads and scans" do
     it "finds the used keys once for all the locales" do
       expect(task).to receive(:used_key_tree).once.and_call_original
 
-      unused_key_names = task.unused_keys.key_names(root: true)
+      unused_key_names = task.unused_locale_forest.to_siblings.key_names(root: true)
 
       expect(unused_key_names).to contain_exactly("en.unused", "es.unused")
     end
@@ -32,7 +32,7 @@ RSpec.describe "Reads and scans" do
       expect_any_instance_of(I18n::Tasks::Scanners::RubyScanner) # rubocop:disable RSpec/AnyInstance
         .to receive(:path_to_ast_and_comments).once.and_call_original
 
-      task.unused_keys(strict: false)
+      task.unused_locale_forest(strict: false).to_siblings
     end
   end
 
@@ -50,7 +50,7 @@ RSpec.describe "Reads and scans" do
     it "does not read the locale's files again" do
       expect(task.data).not_to receive(:[]).with("en-GB")
       allow(task.data).to receive(:[]).and_call_original
-      task.unused_keys
+      task.unused_locale_forest.to_siblings
     end
   end
 
@@ -70,7 +70,7 @@ RSpec.describe "Reads and scans" do
     it "looks the plural group up without reading the locale's files again" do
       expect(task.data).not_to receive(:[]).with("en-GB")
       allow(task.data).to receive(:[]).and_call_original
-      expect(task.unused_keys.key_names(root: true)).to be_empty
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to be_empty
     end
   end
 
@@ -96,7 +96,7 @@ RSpec.describe "Reads and scans" do
     it "collects the model hierarchy once for the Ruby and the ERB scans" do
       expect(I18n::Tasks::Scanners::PrismScanners::ModelHierarchy).to receive(:new).once.and_call_original
 
-      task.missing_keys(locales: ["en"])
+      task.missing_locale_forest(locales: ["en"]).to_siblings
     end
   end
 end

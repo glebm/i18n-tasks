@@ -180,7 +180,7 @@ Available backends:
 
 - `google` – [Google Translate](#google-translate)
 - `deepl` – [DeepL](#deepl)
-- `yandex` – [Yandex](#yandex)
+- `yandex` – [Yandex](#yandex) (deprecated)
 - `openai` – [OpenAI](#openai)
 - `watsonx` – [watsonx](#watsonx)
 
@@ -619,6 +619,8 @@ DEEPL_VERSION=<optional>
 > ```
 
 ### Yandex
+
+_Deprecated_: the Yandex backend will be removed in the next major release. Yandex stopped its free Translate API in 2020, and the `yandex-translator` gem it uses has had no release since. Use another backend.
 
 `i18n-tasks translate-missing` requires a Yandex API key, get it at [Yandex](https://tech.yandex.com/translate).
 

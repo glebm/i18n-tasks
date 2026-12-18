@@ -34,7 +34,7 @@ RSpec.describe "Unused keys" do
     )
 
     it "does not report nested keys as unused when a leaf key shares the same root" do
-      unused_key_names = task.unused_keys.key_names(root: true)
+      unused_key_names = task.unused_locale_forest.to_siblings.key_names(root: true)
       expect(unused_key_names).not_to include("en.section.item.title")
       expect(unused_key_names).not_to include("en.section.item.subtitle")
     end
@@ -57,7 +57,7 @@ RSpec.describe "Unused keys" do
       let(:strict_config) { nil }
 
       it "does not infer dynamic keys" do
-        expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.category.books")
+        expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly("en.category.books")
         expect(task.unused_tree(locale: "en").key_names(root: true)).to contain_exactly("en.category.books")
       end
     end
@@ -66,12 +66,12 @@ RSpec.describe "Unused keys" do
       let(:strict_config) { false }
 
       it "infers dynamic keys" do
-        expect(task.unused_keys.key_names(root: true)).to be_empty
+        expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to be_empty
         expect(task.unused_tree(locale: "en").key_names(root: true)).to be_empty
       end
 
       it "does not infer dynamic keys with strict: true" do
-        expect(task.unused_keys(strict: true).key_names(root: true)).to contain_exactly("en.category.books")
+        expect(task.unused_locale_forest(strict: true).to_siblings.key_names(root: true)).to contain_exactly("en.category.books")
       end
     end
   end
@@ -108,7 +108,7 @@ RSpec.describe "Unused keys" do
     )
 
     it "does not report nested model's localization as unused" do
-      unused_key_names = task.unused_keys.key_names(root: true)
+      unused_key_names = task.unused_locale_forest.to_siblings.key_names(root: true)
       expect(unused_key_names).not_to include("en.activerecord.attributes.foo/bar.name")
     end
   end
@@ -146,7 +146,7 @@ RSpec.describe "Unused keys" do
       let(:search_config) { {ast_matchers: %w[I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher]} }
 
       it "does not report the namespaced model's localizations as unused" do
-        expect(task.unused_keys.key_names(root: true)).to be_empty
+        expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to be_empty
       end
     end
 
@@ -182,7 +182,7 @@ RSpec.describe "Unused keys" do
     )
 
     it "does not report the plural forms of a dynamically used key as unused" do
-      expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.category.nested.title")
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly("en.category.nested.title")
     end
   end
 
@@ -223,7 +223,7 @@ RSpec.describe "Unused keys" do
     )
 
     it "marks parent translations used via STI fallback as used while keeping shadowed parent keys unused" do
-      expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
     end
   end
 
@@ -259,7 +259,7 @@ RSpec.describe "Unused keys" do
       )
 
       TestCodebase.in_test_app_dir do
-        expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
+        expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
       end
     ensure
       TestCodebase.teardown
@@ -295,7 +295,7 @@ RSpec.describe "Unused keys" do
       )
 
       TestCodebase.in_test_app_dir do
-        expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
+        expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
       end
     ensure
       TestCodebase.teardown
@@ -329,7 +329,7 @@ RSpec.describe "Unused keys" do
       )
 
       TestCodebase.in_test_app_dir do
-        expect(task.unused_keys.key_names(root: true)).to be_empty
+        expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to be_empty
       end
     ensure
       TestCodebase.teardown
@@ -367,7 +367,7 @@ RSpec.describe "Unused keys" do
       )
 
       TestCodebase.in_test_app_dir do
-        expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
+        expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly("en.activerecord.attributes.location.name")
       end
     ensure
       TestCodebase.teardown
@@ -409,7 +409,7 @@ RSpec.describe "Unused keys" do
       )
 
       TestCodebase.in_test_app_dir do
-        expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.labels.unused")
+        expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly("en.labels.unused")
       end
     ensure
       TestCodebase.teardown
@@ -426,7 +426,7 @@ RSpec.describe "Unused keys" do
     )
 
     it "is not reported as an unused key" do
-      expect(task.unused_keys.key_names(root: true)).to be_empty
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to be_empty
       expect(TestCodebase.run_cmd("unused", "-fkeys").strip).to eq("") # JRuby prints "\n" for `puts []`
     end
   end
@@ -439,7 +439,7 @@ RSpec.describe "Unused keys" do
     )
 
     it "are reported as one plural key" do
-      expect(task.unused_keys.key_names(root: true)).to eq ["en-GB."]
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to eq ["en-GB."]
     end
   end
 
@@ -458,7 +458,7 @@ RSpec.describe "Unused keys" do
     )
 
     it "are found in the locale's own keys" do
-      expect(task.unused_keys.key_names(root: true)).to be_empty
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to be_empty
     end
   end
 
@@ -476,7 +476,7 @@ RSpec.describe "Unused keys" do
     end
 
     it "are found as one plural key" do
-      expect(task.unused_keys.key_names(root: true)).to be_empty
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to be_empty
     end
   end
 
@@ -499,7 +499,7 @@ RSpec.describe "Unused keys" do
     )
 
     it "keeps the part of the key after the interpolation" do
-      expect(task.unused_keys.key_names(root: true)).to contain_exactly("en.категория.misc")
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly("en.категория.misc")
     end
   end
 end
