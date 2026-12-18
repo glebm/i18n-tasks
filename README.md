@@ -510,7 +510,7 @@ See [the Prism extensions reference](skills/i18n-tasks-prism-extension/reference
 /plugin install i18n-tasks@i18n-tasks
 ```
 
-The plugin follows the `main` branch, not the version of the gem. Other agents can use the skill's folder as it is.
+The plugin follows the `main` branch, not the version of the gem. Claude Code doesn't update plugins from third-party marketplaces by default: run `/plugin marketplace update i18n-tasks` to get the latest, or turn on auto-update under `/plugin` → Marketplaces. Other agents can use the `skills/i18n-tasks-prism-extension` folder from this repository as it is.
 
 ##### Help us out with testing
 
