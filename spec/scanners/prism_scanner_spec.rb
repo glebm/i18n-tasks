@@ -429,6 +429,100 @@ RSpec.describe "PrismScanner" do
       )
     end
 
+    it "looks controller keys up in the action, then the controller, as Rails does" do
+      source = <<~RUBY
+        module Admin
+          class EventsController < ApplicationController
+            def create = t(".created")
+          end
+        end
+      RUBY
+      occurrences = process_string("app/controllers/admin/events_controller.rb", source)
+      # Not admin.created: Rails never looks above the controller.
+      expect(occurrences.map { |_key, occurrence| occurrence.candidate_keys })
+        .to eq([%w[admin.events.create.created admin.events.created]])
+    end
+
+    it "uses the whole name of compact modules for relative keys" do
+      source = <<~RUBY
+        module Decidim::Admin
+          class EventsController < ApplicationController
+            def create = t(".created")
+          end
+        end
+      RUBY
+      occurrences = process_string("app/controllers/decidim/admin/events_controller.rb", source)
+      expect(occurrences.map { |_key, occurrence| occurrence.candidate_keys })
+        .to eq([%w[decidim.admin.events.create.created decidim.admin.events.created]])
+    end
+
+    it "uses the whole name of a compact module in model keys, as Rails's model_name does" do
+      source = <<~RUBY
+        module Shop::Admin
+          class Book < ApplicationRecord
+            def label = self.class.human_attribute_name(:title)
+          end
+        end
+      RUBY
+      expect(process_string("app/models/shop/admin/book.rb", source).map(&:first))
+        .to eq(%w[activerecord.attributes.shop/admin/book.title])
+    end
+
+    it "ignores a leading :: in model keys" do
+      source = <<~RUBY
+        module ::Shop
+          class Item < ApplicationRecord
+          end
+
+          class Ware < Item
+            def label = self.class.human_attribute_name(:title)
+          end
+        end
+      RUBY
+      expect(process_string("app/models/shop/ware.rb", source).map { |_, occurrence| occurrence.candidate_keys })
+        .to eq([%w[activerecord.attributes.shop/ware.title activerecord.attributes.shop/item.title attributes.title]])
+    end
+
+    it "resolves relative keys in and around a class with a dynamic name" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          class self::Error < StandardError
+            def message = t(".failed")
+          end
+
+          def create = t(".created")
+        end
+      RUBY
+      expect(process_string("app/controllers/events_controller.rb", source).map(&:first))
+        .to eq(%w[events.create.created])
+    end
+
+    it "uses the whole name of classes nested in a compact class" do
+      source = <<~RUBY
+        class Blog::TableComponent < ViewComponent::Base
+          def call = t(".caption")
+
+          class RowComponent < ViewComponent::Base
+            def call = t(".cell")
+          end
+        end
+      RUBY
+      expect(process_string("app/components/blog/table_component.rb", source).map(&:first))
+        .to eq(%w[blog.table_component.caption blog.table_component.row_component.cell])
+    end
+
+    it "resolves keys in private methods of components, as ViewComponent does" do
+      source = <<~RUBY
+        class Blog::CardComponent < ViewComponent::Base
+          private
+
+          def label = t(".label")
+        end
+      RUBY
+      expect(process_string("app/components/blog/card_component.rb", source).map(&:first))
+        .to eq(%w[blog.card_component.label])
+    end
+
     it "handles controller with namespaced class name" do
       source = <<~RUBY
         class Admins::TestScopes::EventsController

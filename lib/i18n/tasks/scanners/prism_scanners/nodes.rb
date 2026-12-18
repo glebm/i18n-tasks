@@ -152,11 +152,11 @@ module I18n::Tasks::Scanners::PrismScanners
       return [] if relative_key? && !support_relative_keys?
 
       if relative_key? && support_candidate_keys?
-        # For relative keys in controllers and their methods, strip trailing path segments one by one.
-        # Example: parent.path = ["events", "create"], key = ".success"
-        # yields: ["events.create.success", "events.success"], never the bare "success".
-        parent_path = parent.path
-        parent_path.length.downto(1).map { |keep_count| join_key(scope, parent_path.first(keep_count), key[1..]) }
+        # In a controller action, Rails looks a relative key up in the action, then in the controller, e.g.
+        # ["events.create.success", "events.success"] for `t(".success")` in EventsController#create.
+        paths = [parent.path]
+        paths << parent.parent.path if parent.is_a?(ParsedMethod)
+        paths.map { |path| join_key(scope, path, key[1..]) }
       elsif relative_key?
         [join_key(scope, parent.path, key[1..])]
       else
@@ -221,7 +221,11 @@ module I18n::Tasks::Scanners::PrismScanners
       (@parent&.path || []) + [path_name]
     end
 
+    # The whole name, as Rails has it: ["decidim", "admin"] for `module Decidim::Admin`. A leading `::`, as in
+    # `module ::Shop`, adds no part.
     def path_name
+      @node.constant_path.full_name_parts.map { |part| part.to_s.underscore }.reject(&:empty?)
+    rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
       @node.name.to_s.underscore
     end
   end
@@ -349,7 +353,7 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def path_name
-      path = @node.constant_path.full_name_parts.map { |s| s.to_s.underscore }
+      path = @node.constant_path.full_name_parts.map { |s| s.to_s.underscore }.reject(&:empty?)
       path.last.delete_suffix!("_controller") if controller?
 
       path
@@ -367,18 +371,23 @@ module I18n::Tasks::Scanners::PrismScanners
       @parent.method_private?(name, @private_method)
     end
 
+    # ViewComponent resolves relative keys in any method, private ones too.
     def support_relative_keys?
-      !private? && @parent&.support_relative_keys?
+      (!private? || view_component_method?) && @parent&.support_relative_keys?
     end
 
     delegate(:support_candidate_keys?, to: :parent)
 
     def path
-      if @parent.respond_to?(:view_component?) && @parent.view_component?
+      if view_component_method?
         @parent.path
       else
         (@parent&.path || []) + [@node.name]
       end
+    end
+
+    def view_component_method?
+      @parent.respond_to?(:view_component?) && @parent.view_component?
     end
 
     def name
