@@ -503,18 +503,14 @@ The Prism scanner does not read `ast_matchers` or `receiver_messages`, which are
 
 The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by extensions that implement `scopes`: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. For cells, or components in another folder, implement `scopes(context)` in an `Extension` subclass. One class can implement both `match` and `scopes`.
 
-See [the Prism extensions reference](skills/i18n-tasks-prism-extension/references/prism-extensions.md). It ships with the gem in an agent skill, [i18n-tasks-prism-extension](skills/i18n-tasks-prism-extension/SKILL.md), that writes, ports and checks extensions. Install it for your coding agents from your app's folder:
+See [the Prism extensions reference](skills/i18n-tasks-prism-extension/references/prism-extensions.md). The agent skill [i18n-tasks-prism-extension](skills/i18n-tasks-prism-extension/SKILL.md) writes, ports and checks extensions. To install it in Claude Code from this repository's plugin marketplace:
 
-```sh
-gem exec skill add "$(bundle show i18n-tasks)" --skill i18n-tasks-prism-extension --agents coding
+```
+/plugin marketplace add glebm/i18n-tasks
+/plugin install i18n-tasks@i18n-tasks
 ```
 
-`gem exec` needs RubyGems 3.4.8 or later. With an older RubyGems, install the installer first:
-
-```sh
-gem install skill
-skill add "$(bundle show i18n-tasks)" --skill i18n-tasks-prism-extension --agents coding
-```
+The plugin follows the `main` branch, not the version of the gem. Other agents can use the skill's folder as it is.
 
 ##### Help us out with testing
 

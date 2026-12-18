@@ -1,0 +1,13 @@
+{
+  "name": "i18n-tasks",
+  "description": "Skills for i18n-tasks: write, port and check Prism extensions",
+  "author": {
+    "name": "glebm"
+  },
+  "homepage": "https://github.com/glebm/i18n-tasks",
+  "repository": "https://github.com/glebm/i18n-tasks",
+  "license": "MIT",
+  "skills": [
+    "./"
+  ]
+}
