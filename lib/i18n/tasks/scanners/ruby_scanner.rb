@@ -30,15 +30,7 @@ module I18n::Tasks::Scanners
     # Prism 2.0 attaches comments to nodes while parsing, and removed ParseResult#attach_comments!
     PRISM_PARSE_OPTIONS = Prism::ParseResult.method_defined?(:attach_comments!) ? {} : {attach_comments: true}
 
-    PRISM_EXTENSIONS_DOC = "https://github.com/glebm/i18n-tasks/blob/main/doc/prism-extensions.md"
-
-    @warned = Set.new
-    class << self
-      # Messages already logged by #warn_once, shared by all the Ruby and ERB scanners.
-      def warned
-        RubyScanner.instance_variable_get(:@warned)
-      end
-    end
+    PRISM_EXTENSIONS_DOC = "https://github.com/glebm/i18n-tasks#custom-translation-methods-and-matchers"
 
     protected
 
@@ -178,16 +170,7 @@ module I18n::Tasks::Scanners
         end
 
         Array(config[:ast_matchers]).each do |class_name|
-          matcher_class = ActiveSupport::Inflector.constantize(class_name)
-          if matcher_class <= PrismMatchers::Extension
-            warn_once("search.ast_matchers: #{class_name} is a Prism extension, which `ast_matchers` does not " \
-                      "run. List it in `search.extensions`. See #{PRISM_EXTENSIONS_DOC}")
-            next
-          end
-          @matchers << matcher_class.new(scanner: self)
-        end
-        if Array(config[:extensions]).any?
-          warn_once(prism_matcher_skipped_warning("search.extensions is for the Prism scanner"))
+          @matchers << ActiveSupport::Inflector.constantize(class_name).new(scanner: self)
         end
       end
     end
@@ -271,6 +254,17 @@ module I18n::Tasks::Scanners
       config[:prism] != "ruby"
     end
 
+    # With `prism: "rails"`, the built-in key scopes for views, ViewComponent, controllers and mailers.
+    #
+    # @return [Array<PrismMatchers::Extension>]
+    def prism_key_scopes
+      @prism_key_scopes ||= if prism_rails?
+        PrismMatchers::RailsKeyScopes::ALL.map { |klass| klass.new(scanner: self) }.freeze
+      else
+        [].freeze
+      end
+    end
+
     # The translation calls, read with this scanner's `search.strict`.
     #
     # @return [PrismMatchers::MatcherSet]
@@ -278,36 +272,19 @@ module I18n::Tasks::Scanners
       @prism_builtin_matchers ||= PrismMatchers::MatcherSet.new([PrismMatchers::TranslateMatcher.new(scanner: self)])
     end
 
-    # The key scopes of `search.extensions`, then, with `prism: "rails"`, the built-in ones.
-    #
-    # @return [Array<PrismMatchers::Extension>]
-    def prism_key_scopes
-      @prism_key_scopes ||= begin
-        built_in = prism_rails? ? PrismMatchers::RailsKeyScopes::ALL.map { |klass| klass.new(scanner: self) } : []
-        (prism_extensions.select { |extension| extension.class.key_scope? } + built_in).freeze
-      end
-    end
-
     # The matchers of `search.extensions`, which the Prism scanner runs besides its built-in TranslateMatcher.
     #
     # @return [PrismMatchers::MatcherSet]
     def prism_matchers
-      @prism_matchers ||= PrismMatchers::MatcherSet.new(prism_extensions.select { |extension| extension.class.matcher? })
+      @prism_matchers ||= PrismMatchers::MatcherSet.new(prism_extensions)
     end
 
-    # One instance of each class in `search.extensions`. Logs a warning for the parser-scanner settings that the
-    # Prism scanner does not read.
+    # One instance of each class in `search.extensions`.
     #
     # @return [Array<PrismMatchers::Extension>]
     def prism_extensions
-      @prism_extensions ||= begin
-        if config[:receiver_messages]
-          warn_once("search.receiver_messages is not used by the Prism scanner. For your own translation methods, " \
-                    "subclass I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher and list it in " \
-                    "`search.extensions`. See #{PRISM_EXTENSIONS_DOC}")
-        end
-        warn_ast_matchers_ignored
-        Array(config[:extensions]).map { |class_name| prism_extension_class(class_name.to_s).new(scanner: self) }
+      @prism_extensions ||= Array(config[:extensions]).map do |class_name|
+        prism_extension_class(class_name.to_s).new(scanner: self)
       end
     end
 
@@ -319,42 +296,11 @@ module I18n::Tasks::Scanners
                             "I18n::Tasks::Scanners::PrismMatchers::Extension. Matchers for the whitequark/parser " \
                             "scanner go in `search.ast_matchers`. See #{PRISM_EXTENSIONS_DOC}"
       end
-      unless klass.matcher? || klass.key_scope?
-        fail ArgumentError, "search.extensions: #{class_name} must implement #match, #scopes or both. " \
+      unless klass.matcher?
+        fail ArgumentError, "search.extensions: #{class_name} must implement #match. " \
                             "See #{PRISM_EXTENSIONS_DOC}"
       end
       klass
-    end
-
-    # The parser matchers that the Rails mode handles itself, so they need no warning there.
-    RAILS_MODE_AST_MATCHERS = %w[I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher
-      I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher].freeze
-    private_constant :RAILS_MODE_AST_MATCHERS
-
-    def warn_ast_matchers_ignored
-      ignored = Array(config[:ast_matchers]).map { |name| name.to_s.delete_prefix("::") }
-      ignored -= RAILS_MODE_AST_MATCHERS if prism_rails?
-      return if ignored.empty?
-
-      warn_once("search.ast_matchers is not used by the Prism scanner, which ignores #{ignored.join(", ")}. " \
-                "List Prism extensions in `search.extensions`; with `prism: \"rails\"`, RailsModelMatcher and " \
-                "DefaultI18nSubjectMatcher are built in. See #{PRISM_EXTENSIONS_DOC}")
-    end
-
-    # @param subject [String] what is skipped, e.g. "search.extensions is for the Prism scanner".
-    def prism_matcher_skipped_warning(subject)
-      if config[:prism]
-        "#{subject} and is not run on files scanned with the whitequark/parser scanner (`i18n-tasks-skip-prism`). " \
-          "See #{PRISM_EXTENSIONS_DOC}"
-      else
-        "#{subject} and is only used with `prism:` set. See #{PRISM_EXTENSIONS_DOC}"
-      end
-    end
-
-    def warn_once(message)
-      return unless RubyScanner.warned.add?(message)
-
-      log_warn(message)
     end
 
     def skip_prism_comment?(comments)

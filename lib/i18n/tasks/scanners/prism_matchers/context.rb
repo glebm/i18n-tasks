@@ -10,14 +10,12 @@ module I18n::Tasks::Scanners
     class Context
       # @param node [PrismScanners::Root] the place in the scanner's tree: the file, a module, a class, a method or
       #   a `before_action`.
-      # @param visitor [PrismScanners::Visitor, nil] gives the model lookups; nil when the keys are resolved.
-      def initialize(node:, visitor: nil)
+      def initialize(node:)
         @node = node
-        @visitor = visitor
       end
 
       # @api private
-      attr_writer :node, :visitor
+      attr_writer :node
 
       # @return [String, nil] the path of the file as the scanner reads it, e.g. "app/views/users/show.html.erb".
       #   nil for `i18n-tasks-use` comments that are read on their own.
@@ -63,30 +61,6 @@ module I18n::Tasks::Scanners
       def private_method?
         method = method_node
         !method.nil? && method.private?
-      end
-
-      # The model a constant names, resolved like the scanner resolves `User.human_attribute_name`: within the
-      # modules around the call. Only available to matchers.
-      #
-      # @param node [Prism::Node, nil] e.g. the receiver of the call.
-      # @return [String, nil] the model's key, e.g. "admin/user" for `Admin::User`, or nil if the node is not a
-      #   constant.
-      def model_key(node)
-        @visitor&.model_key(node)
-      end
-
-      # @param model_key [String] e.g. "admin/user"
-      # @return [Array<String>] the keys of the model's superclasses defined in the scanned files, nearest first,
-      #   stopping before abstract classes and base classes such as ApplicationRecord.
-      def model_ancestors(model_key)
-        @visitor&.model_ancestors(model_key) || []
-      end
-
-      # @param model_key [String] e.g. "admin/user"
-      # @return [Array<String>] the modules the model and its superclasses `include`, as written, e.g.
-      #   ["AttrJson::Model"]. Only modules included in the class body, from the scanned files.
-      def model_includes(model_key)
-        @visitor&.model_includes(model_key) || []
       end
 
       private

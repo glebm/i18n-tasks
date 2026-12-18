@@ -1,28 +1,9 @@
 # frozen_string_literal: true
 
 require "spec_helper"
-require "tempfile"
 
 # Matchers used by the specs below, as they would be defined in a project.
 module PrismExtensionsSpec
-  # A legacy matcher like the ones in real projects, e.g. for `I18nUtils.optional_t(key)`.
-  class OptionalTMatcher < I18n::Tasks::Scanners::AstMatchers::MessageReceiversMatcher
-    def initialize(scanner:)
-      super(scanner: scanner, receivers: [AST::Node.new(:const, [nil, :I18nUtils])], message: :optional_t)
-    end
-  end
-
-  # Its Prism port.
-  class PrismOptionalTMatcher < I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher
-    def messages
-      %i[optional_t]
-    end
-
-    def receivers
-      ["I18nUtils"]
-    end
-  end
-
   # `it(".key")` and `It.it("key")`.
   class ItMatcher < I18n::Tasks::Scanners::PrismMatchers::TranslateMatcher
     def messages
@@ -58,9 +39,6 @@ module PrismExtensionsSpec
 end
 
 RSpec.describe "Prism scanner extensions" do
-  before { I18n::Tasks::Scanners::RubyScanner.warned.clear }
-  around { |example| silence_stderr { example.run } }
-
   def scan(source, path: "app/models/event.rb", **config)
     results = Prism.parse(source, **I18n::Tasks::Scanners::RubyScanner::PRISM_PARSE_OPTIONS)
     I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails", **config})
@@ -69,10 +47,6 @@ RSpec.describe "Prism scanner extensions" do
 
   def keys(source, **config)
     scan(source, **config).map(&:first)
-  end
-
-  def warnings
-    I18n::Tasks::Scanners::RubyScanner.warned.to_a
   end
 
   describe "translation calls" do
@@ -154,127 +128,11 @@ RSpec.describe "Prism scanner extensions" do
     it "scans the arguments of calls on other receivers" do
       expect(keys('Service.translate(I18n.t("inner"))')).to eq(%w[inner])
     end
-
-    it "warns that receiver_messages is not used" do
-      expect(keys(source, receiver_messages: [[nil, :it]])).to eq(%w[i18n_t top_level_i18n])
-      expect(warnings).to contain_exactly(a_string_including("receiver_messages is not used", "TranslateMatcher"))
-    end
-
-    it "keeps receiver_messages working in the Parser scanner" do
-      Tempfile.create(["receivers", ".rb"]) do |file|
-        file.write(source)
-        file.flush
-        receiver_messages = [nil, AST::Node.new(:const, [nil, :It])].product(%i[it])
-        scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {receiver_messages: receiver_messages})
-        expect(scanner.send(:scan_file, file.path).map(&:first)).to eq(%w[no_receiver on_it])
-      end
-    end
-  end
-
-  describe "ast_matchers" do
-    it "does not warn about built-in matchers the Rails mode handles" do
-      source = "User.human_attribute_name(:name)\n"
-      matchers = %w[I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher
-        I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher]
-      expect(keys(source, ast_matchers: matchers)).to eq(%w[activerecord.attributes.user.name])
-      expect(warnings).to be_empty
-    end
-
-    it "ignores RailsModelMatcher in Ruby mode with a warning pointing to the Rails mode" do
-      source = "User.human_attribute_name(:name)\nUser.model_name.human\n"
-      expect(keys(source, prism: "ruby", ast_matchers: %w[I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher]))
-        .to eq([])
-      expect(warnings).to contain_exactly(a_string_including("RailsModelMatcher", 'prism: "rails"'))
-    end
-
-    it "warns about DefaultI18nSubjectMatcher in Ruby mode" do
-      scan("1", prism: "ruby", ast_matchers: %w[I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher])
-      expect(warnings).to contain_exactly(a_string_including("DefaultI18nSubjectMatcher", 'prism: "rails"'))
-    end
-
-    it "is not read, with one warning naming the ignored entries and pointing to search.extensions" do
-      source = "I18nUtils.optional_t('optional')\nI18n.t('regular')\n"
-      config = {ast_matchers: %w[PrismExtensionsSpec::OptionalTMatcher PrismExtensionsSpec::LegacyMatcher
-        I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher]}
-      expect(keys(source, **config)).to eq(%w[regular])
-      expect(warnings).to contain_exactly(
-        a_string_including("not used by the Prism scanner",
-          "ignores PrismExtensionsSpec::OptionalTMatcher, PrismExtensionsSpec::LegacyMatcher.", "`search.extensions`")
-      )
-    end
-
-    it "runs the Prism port of a MessageReceiversMatcher subclass" do
-      source = "I18nUtils.optional_t('optional')\noptional_t('no_receiver')\nI18n.t('regular')\n"
-      expect(keys(source, extensions: %w[PrismExtensionsSpec::PrismOptionalTMatcher])).to eq(%w[optional regular])
-    end
-
-    it "does not run Prism extensions listed in it" do
-      expect(keys("page_title('a')\n", ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher])).to eq([])
-      expect(warnings).to contain_exactly(a_string_including("ignores PrismExtensionsSpec::PageTitleMatcher"))
-    end
-
-    it "warns once per message" do
-      2.times { scan("1", ast_matchers: %w[PrismExtensionsSpec::LegacyMatcher]) }
-      expect(warnings.size).to eq(1)
-    end
-
-    it "warns about and skips Prism extensions when Prism is not used" do
-      Tempfile.create(["matchers", ".rb"]) do |file|
-        file.write("page_title('a')\nt('b')\n")
-        file.flush
-        scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher]})
-        expect(scanner.send(:scan_file, file.path).map(&:first)).to eq(%w[b])
-      end
-      expect(warnings).to contain_exactly(
-        a_string_including("PageTitleMatcher is a Prism extension", "List it in `search.extensions`")
-      )
-    end
-
-    it "warns that Prism extensions are not run on files the Parser scanner reads in Prism mode" do
-      Tempfile.create(["matchers", ".rb"]) do |file|
-        file.write("# i18n-tasks-skip-prism\npage_title('a')\nt('b')\n")
-        file.flush
-        scanner = I18n::Tasks::Scanners::RubyScanner.new(
-          config: {prism: "rails", ast_matchers: %w[PrismExtensionsSpec::PageTitleMatcher]}
-        )
-        expect(scanner.send(:scan_file, file.path).map(&:first)).to eq(%w[b])
-      end
-      expect(warnings).to contain_exactly(a_string_including("PageTitleMatcher is a Prism extension"))
-    end
   end
 
   describe "search.extensions" do
     it "runs the Prism matchers listed" do
       expect(keys("page_title('a')\n", extensions: %w[PrismExtensionsSpec::PageTitleMatcher])).to eq(%w[a])
-      expect(warnings).to be_empty
-    end
-
-    it "uses a class that is both a matcher and a key scope as both, with one instance" do
-      both = Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension) do
-        def messages = %i[cell_t]
-
-        def match(node, _context)
-          args, = arguments(node)
-          translation(args.first) if args.first
-        end
-
-        def scopes(context)
-          [["cells", *class_path(context, suffix: "_cell")]] if context.class_name&.end_with?("Cell")
-        end
-      end
-      stub_const("PrismExtensionsSpec::CellExtension", both)
-      source = <<~RUBY
-        class EventCell
-          def show
-            cell_t(".title")
-            t(".body")
-          end
-        end
-      RUBY
-      expect(keys(source, path: "app/cells/event_cell.rb", extensions: %w[PrismExtensionsSpec::CellExtension]))
-        .to eq(%w[cells.event.title cells.event.body])
-      scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails", extensions: %w[PrismExtensionsSpec::CellExtension]})
-      expect(scanner.send(:prism_key_scopes).first).to be(scanner.send(:prism_extensions).first)
     end
 
     it "rejects a whitequark/parser matcher" do
@@ -282,33 +140,10 @@ RSpec.describe "Prism scanner extensions" do
         .to raise_error(ArgumentError, /search.extensions: PrismExtensionsSpec::LegacyMatcher must be a subclass of .*Extension/)
     end
 
-    it "does not take a private helper named match or scopes for the extension method" do
-      key_scope = Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension) do
-        def scopes(context) = (match(context.file_path) ? [["x"]] : nil)
-
-        private
-
-        def match(path) = path&.start_with?("app/x/")
-      end
-      stub_const("PrismExtensionsSpec::HelperKeyScope", key_scope)
-      expect(keys("foo\nt('.a')\n", path: "app/x/a.rb", extensions: %w[PrismExtensionsSpec::HelperKeyScope]))
-        .to eq(%w[x.a])
-    end
-
-    it "rejects an extension that implements neither match nor scopes" do
+    it "rejects an extension that does not implement match" do
       stub_const("PrismExtensionsSpec::EmptyExtension", Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension))
       expect { keys("1", extensions: %w[PrismExtensionsSpec::EmptyExtension]) }
-        .to raise_error(ArgumentError, /must implement #match, #scopes or both/)
-    end
-
-    it "warns that the extensions are not used when Prism is not used" do
-      Tempfile.create(["extensions", ".rb"]) do |file|
-        file.write("page_title('a')\nt('b')\n")
-        file.flush
-        scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {extensions: %w[PrismExtensionsSpec::PageTitleMatcher]})
-        expect(scanner.send(:scan_file, file.path).map(&:first)).to eq(%w[b])
-      end
-      expect(warnings).to contain_exactly(a_string_including("search.extensions", "only used with `prism:` set"))
+        .to raise_error(ArgumentError, /must implement #match\./)
     end
 
     it "can be added to with I18n::Tasks.add_extension" do
@@ -378,120 +213,6 @@ RSpec.describe "Prism scanner extensions" do
           [path, false, true, "Admin::EventsController", class_path, "Admin::BaseController", "load", true]
         ]
       )
-    end
-
-    it "resolves models for matchers like the Rails rules do" do
-      seen = []
-      matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension) do
-        define_method(:messages) { %i[record] }
-        define_method(:match) do |node, context|
-          model = context.model_key(node.receiver)
-          seen << [model, context.model_ancestors(model), context.model_includes(model)]
-          nil
-        end
-      end
-      stub_const("PrismExtensionsSpec::ModelMatcher", matcher)
-      source = <<~RUBY
-        module Shop
-          class Product < ApplicationRecord
-            include ::Searchable
-          end
-
-          class Book < Product
-            include Shop::Priced
-            record
-          end
-
-          Book.record
-        end
-      RUBY
-      scan(source, path: "app/models/shop/book.rb", extensions: %w[PrismExtensionsSpec::ModelMatcher])
-      book = ["shop/book", ["shop/product"], %w[Shop::Priced Searchable]]
-      expect(seen).to eq([book, book])
-    end
-  end
-
-  describe "key scopes" do
-    let(:source) do
-      <<~RUBY
-        t(".top")
-        class EventCell
-          def show = t(".in_cell")
-        end
-      RUBY
-    end
-
-    before do
-      key_scope = Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension) do
-        def scopes(context)
-          return unless context.class_name == "EventCell"
-
-          [["cells", *class_path(context, suffix: "_cell")]]
-        end
-      end
-      stub_const("PrismExtensionsSpec::EventCellKeyScope", key_scope)
-    end
-
-    it "resolve relative keys before the built-in ones, in both modes" do
-      config = {extensions: %w[PrismExtensionsSpec::EventCellKeyScope]}
-      expect(keys(source, path: "app/views/events/show.rb", **config)).to eq(%w[events.show.top cells.event.in_cell])
-      expect(keys(source, path: "app/views/events/show.rb", prism: "ruby", **config)).to eq(%w[cells.event.in_cell])
-    end
-
-    it "look up controller keys in the action, then the controller, as Rails does" do
-      source = <<~RUBY
-        module Admin
-          class EventsController < ApplicationController
-            def create = t(".created")
-          end
-        end
-      RUBY
-      results = scan(source, path: "app/controllers/admin/events_controller.rb")
-      # Not admin.created: Rails never looks above the controller.
-      expect(results.map { |_key, occurrence| occurrence.candidate_keys })
-        .to eq([%w[admin.events.create.created admin.events.created]])
-    end
-
-    it "use the whole name of classes nested in a compact class or module" do
-      component = <<~RUBY
-        class Blog::TableComponent < ViewComponent::Base
-          def call = t(".caption")
-
-          class RowComponent < ViewComponent::Base
-            def call = t(".cell")
-          end
-        end
-      RUBY
-      expect(keys(component, path: "app/components/blog/table_component.rb"))
-        .to eq(%w[blog.table_component.caption blog.table_component.row_component.cell])
-
-      controller = <<~RUBY
-        module Decidim::Admin
-          class EventsController < ApplicationController
-            def create = t(".created")
-          end
-        end
-      RUBY
-      expect(scan(controller, path: "app/controllers/decidim/admin/events_controller.rb").map { |_, o| o.candidate_keys })
-        .to eq([%w[decidim.admin.events.create.created decidim.admin.events.created]])
-    end
-
-    it "resolve keys in private methods of components, as ViewComponent does" do
-      source = <<~RUBY
-        class Blog::CardComponent < ViewComponent::Base
-          private
-
-          def label = t(".label")
-        end
-      RUBY
-      expect(keys(source, path: "app/components/blog/card_component.rb")).to eq(%w[blog.card_component.label])
-    end
-
-    it "fail loudly for a result that is not scopes" do
-      bad = Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension) { def scopes(_context) = "cells" }
-      stub_const("PrismExtensionsSpec::BadKeyScope", bad)
-      expect { keys(source, extensions: %w[PrismExtensionsSpec::BadKeyScope]) }
-        .to raise_error(ArgumentError, /BadKeyScope#scopes must return nil or an Array/)
     end
   end
 

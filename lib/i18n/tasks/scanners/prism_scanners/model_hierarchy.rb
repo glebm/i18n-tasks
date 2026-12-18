@@ -54,7 +54,6 @@ module I18n::Tasks::Scanners::PrismScanners
       @defined_classes = Set.new
       @superclasses = {}
       @abstract_classes = Set.new
-      @includes = {}
     end
 
     def add_ast(node)
@@ -71,17 +70,6 @@ module I18n::Tasks::Scanners::PrismScanners
       @abstract_classes << class_key
     end
 
-    # @param module_name [String] as written, e.g. "AttrJson::Model".
-    def add_include(class_key, module_name)
-      (@includes[class_key] ||= []) << module_name
-    end
-
-    # @return [Array<String>] the modules that the class and its superclasses defined in the scanned files include,
-    #   as written, the class's own first.
-    def includes_for(model_key)
-      [model_key, *superclass_chain(model_key)].flat_map { |key| @includes[key] || [] }
-    end
-
     def resolve_constant(constant_key, scopes: [], anchored: false)
       return constant_key if anchored || scopes.empty?
 
@@ -96,25 +84,24 @@ module I18n::Tasks::Scanners::PrismScanners
     # Returns ancestor model i18n keys (excluding `model_key` itself) in Rails
     # lookup order, stopping before abstract or framework base classes.
     def ancestors_for(model_key)
-      superclass_chain(model_key).take_while do |key|
-        !BASE_CLASS_KEYS.include?(key) && !@abstract_classes.include?(key)
-      end
-    end
-
-    # @return [Array<String>] the superclasses of the class defined in the scanned files, nearest first, without
-    #   the class itself, up to a class not defined in them or a cycle.
-    private def superclass_chain(model_key)
-      chain = []
+      ancestors = []
       visited = Set.new([model_key])
       current = model_key
-      while (entry = @superclasses[current])
-        superclass_key, scopes, anchored = entry
-        current = resolve_constant(superclass_key, scopes: scopes, anchored: anchored)
-        break unless visited.add?(current)
 
-        chain << current
+      loop do
+        entry = @superclasses[current]
+        break unless entry
+
+        superclass_key, scopes, anchored = entry
+        resolved = resolve_constant(superclass_key, scopes: scopes, anchored: anchored)
+        break if resolved.nil? || BASE_CLASS_KEYS.include?(resolved) || @abstract_classes.include?(resolved)
+        break unless visited.add?(resolved)
+
+        ancestors << resolved
+        current = resolved
       end
-      chain
+
+      ancestors
     end
 
     class Collector < Prism::Visitor
@@ -170,26 +157,11 @@ module I18n::Tasks::Scanners::PrismScanners
           @hierarchy.mark_abstract(@current_class_key)
           return
         end
-        if @current_class_key && node.name == :include && node.receiver.nil?
-          node.arguments&.arguments&.each do |argument|
-            name = constant_name(argument)
-            @hierarchy.add_include(@current_class_key, name) if name
-          end
-          return
-        end
 
         visit(node.block) if node.block
       end
 
       private
-
-      def constant_name(node)
-        return unless node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
-
-        node.full_name.delete_prefix("::")
-      rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
-        nil
-      end
 
       def abstract_class_declaration?(node)
         case node.name
