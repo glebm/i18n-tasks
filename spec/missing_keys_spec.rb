@@ -150,7 +150,7 @@ RSpec.describe "MissingKeys" do
     # the leaf constant "Bar", it generates activerecord.attributes.bar.name —
     # which is used but absent from the locale and would be reported as missing.
     it "does not report bar.name as missing (correctly resolves Foo::Bar to activerecord.attributes.foo/bar)" do
-      missing_keys = task.missing_keys(locales: ["en"])
+      missing_keys = task.missing_locale_forest(locales: ["en"]).to_siblings
 
       expect(missing_keys["en.activerecord.attributes.bar.name"]).to be_nil
     end
@@ -188,13 +188,13 @@ RSpec.describe "MissingKeys" do
     # otherwise Rails' actual key activerecord.attributes.foo/bar.name is not found
     # and reported as falsely missing.
     it "does not report foo/bar.name as missing when human_attribute_name is called without receiver" do
-      missing_keys = task.missing_keys(locales: ["en"])
+      missing_keys = task.missing_locale_forest(locales: ["en"]).to_siblings
 
       expect(missing_keys["en.activerecord.attributes.foo/bar.name"]).to be_nil
     end
 
     it "does not generate a dot-separated key activerecord.attributes.foo.bar.name" do
-      missing_keys = task.missing_keys(locales: ["en"])
+      missing_keys = task.missing_locale_forest(locales: ["en"]).to_siblings
 
       expect(missing_keys["en.activerecord.attributes.foo.bar.name"]).to be_nil
     end
@@ -278,7 +278,7 @@ RSpec.describe "MissingKeys" do
     )
 
     it "resolves inherited attribute and model translations across files and stops at abstract classes" do
-      missing = task.missing_keys(locales: ["en"]).key_names(root: true)
+      missing = task.missing_locale_forest(locales: ["en"]).to_siblings.key_names(root: true)
 
       expect(missing).to contain_exactly(
         "en.activerecord.attributes.datacenter.missing_attr",
@@ -296,7 +296,7 @@ RSpec.describe "MissingKeys" do
         "<%= LegacyRecord.human_attribute_name(:identifier) %>\n"
       )
 
-      missing = task.missing_keys(locales: ["en"]).key_names(root: true)
+      missing = task.missing_locale_forest(locales: ["en"]).to_siblings.key_names(root: true)
 
       expect(missing).to contain_exactly(
         "en.activerecord.attributes.datacenter.missing_attr",
