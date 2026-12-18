@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "set"
 require "i18n/tasks/translators/base_translator"
 
 module I18n::Tasks::Translators
@@ -8,6 +9,8 @@ module I18n::Tasks::Translators
     BATCH_SIZE = 50
     # those languages must be specified with their sub-kind e.g en-us
     SPECIFIC_TARGETS = %w[en pt].freeze
+    DEPRECATIONS_WARNED = Set.new
+    DEPRECATION_MUTEX = Mutex.new
 
     def initialize(*)
       begin
@@ -121,13 +124,27 @@ module I18n::Tasks::Translators
 
       @deepl_api_key = api_key
       @deepl_host = host
-      return if client_api?
+      if client_api?
+        if version.present? && warn_deprecated_once?(:deepl_version)
+          warn_deprecated "`deepl_version` is deprecated and has no effect with `deepl-rb` 4.x. " \
+                          "Remove `deepl_version` from your config."
+        end
+        return
+      end
 
+      if warn_deprecated_once?(:deepl_rb_3)
+        warn_deprecated "`deepl-rb` 3.x is deprecated and will be removed in the next major release. " \
+                        "Upgrade to `deepl-rb` 4.x."
+      end
       DeepL.configure do |config|
         config.auth_key = api_key
         config.host = host unless host.blank?
         config.version = version unless version.blank?
       end
+    end
+
+    def warn_deprecated_once?(key)
+      DEPRECATION_MUTEX.synchronize { DEPRECATIONS_WARNED.add?(key) }
     end
 
     # deepl-rb 4.x only exposes DeepL::Client, while 3.10 has DeepL::Client without list_glossaries
@@ -174,8 +191,8 @@ module I18n::Tasks::Translators
 
       all_ready_glossaries.find do |glossary|
         glossary.ready \
-          && glossary.source_lang == source_locale \
-          && glossary.target_lang == target_locale \
+          && glossary.source_lang.casecmp?(source_locale.split("-").first) \
+          && glossary.target_lang.casecmp?(target_locale.split("-").first) \
           && config_glossary_ids.include?(glossary.id)
       end
     end

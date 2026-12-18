@@ -85,6 +85,8 @@ RSpec.describe "DeepL Translation" do
   describe "deepl-rb compatibility" do
     let(:client) { instance_double(DeepL::Client) }
 
+    before { I18n::Tasks::Translators::DeeplTranslator::DEPRECATIONS_WARNED.clear }
+
     def build_translator(translation = {})
       task = I18n::Tasks::BaseTask.new(
         translation: {backend: "deepl", deepl_api_key: "dummy-key"}.merge(translation)
@@ -108,6 +110,17 @@ RSpec.describe "DeepL Translation" do
 
       it "constructs with a dummy API key" do
         expect { build_translator }.not_to raise_error
+      end
+
+      it "warns once when deepl_version is set with deepl-rb 4.x" do
+        err = capture_stderr do
+          build_translator(deepl_version: "v2")
+          build_translator(deepl_version: "v2")
+        end
+
+        expect(err.scan("[DEPRECATED]").size).to eq(1)
+        expect(err).to include("`deepl_version` is deprecated")
+        expect(err).to include("no effect with `deepl-rb` 4.x")
       end
 
       it "passes the configured host as server_url to DeepL::Client" do
@@ -194,8 +207,8 @@ RSpec.describe "DeepL Translation" do
 
       it "uses ready glossaries from DeepL::Client#list_glossaries with the glossary option" do
         glossaries = [
-          double(id: "gid-1", ready: false, source_lang: "EN", target_lang: "ES"),
-          double(id: "gid-2", ready: true, source_lang: "EN", target_lang: "ES")
+          double(id: "gid-1", ready: false, source_lang: "en", target_lang: "es"),
+          double(id: "gid-2", ready: true, source_lang: "en", target_lang: "es")
         ]
         allow(client).to receive(:list_glossaries).and_return(glossaries)
         calls = []
@@ -255,10 +268,26 @@ RSpec.describe "DeepL Translation" do
         expect(config.to_a).to eq(["dummy-key", "https://api-free.deepl.com", "v2"])
       end
 
+      it "warns once that deepl-rb 3.x is deprecated and still translates" do
+        allow(DeepL).to receive(:translate) do |values, _source, _target, _options|
+          texts_for(values)
+        end
+        result = nil
+        err = capture_stderr do
+          result = translate_forest(build_translator, {"hello" => "Hello"})
+          build_translator
+        end
+
+        expect(result).to eq("es" => {"hello" => "Hello"})
+        expect(err.scan("[DEPRECATED]").size).to eq(1)
+        expect(err).to include("`deepl-rb` 3.x is deprecated")
+        expect(err).to include("Upgrade to `deepl-rb` 4.x")
+      end
+
       it "translates through DeepL.translate with glossary_id and legacy options" do
         glossaries = [
-          double(id: "gid-1", ready: true, source_lang: "EN", target_lang: "FR"),
-          double(id: "gid-2", ready: true, source_lang: "EN", target_lang: "ES")
+          double(id: "gid-1", ready: true, source_lang: "en", target_lang: "fr"),
+          double(id: "gid-2", ready: true, source_lang: "en", target_lang: "es")
         ]
         allow(DeepL).to receive(:glossaries).and_return(double(list: glossaries))
         calls = []

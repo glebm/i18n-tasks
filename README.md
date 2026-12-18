@@ -578,7 +578,7 @@ translation:
   backend: deepl
   deepl_api_key: <DeepL API key>
   deepl_host: <optional, see note below>
-  deepl_version: <optional>
+  deepl_version: <optional, deepl-rb 3.x only (deprecated)>
   deepl_glossary_ids:
     - uuid
   deepl_options:
@@ -596,7 +596,7 @@ DEEPL_HOST=<optional, see note below>
 DEEPL_VERSION=<optional, see note below>
 ```
 
-`deepl_version` is only used with `deepl-rb` 3.x; `deepl-rb` 4.x has no API version setting and ignores it.
+`deepl-rb` 3.x is deprecated and will be removed in the next major release; upgrade to `deepl-rb` 4.x. `deepl_version` is deprecated and only used with `deepl-rb` 3.x; `deepl-rb` 4.x has no API version setting and warns when it is set.
 
 > **Free API:** If you are using a DeepL Free account, set `deepl_host` to `https://api-free.deepl.com` (or set the `DEEPL_HOST` environment variable).
 >
@@ -604,7 +604,6 @@ DEEPL_VERSION=<optional, see note below>
 > translation:
 >   deepl_api_key: "your-free-api-key"
 >   deepl_host: "https://api-free.deepl.com"
->   deepl_version: "v2"
 > ```
 
 ### Yandex
