@@ -255,6 +255,36 @@ RSpec.describe "Prism scanner extensions" do
         ]
       )
     end
+
+    it "resolves models for matchers like the Rails rules do" do
+      seen = []
+      matcher = Class.new(I18n::Tasks::Scanners::PrismMatchers::Extension) do
+        define_method(:messages) { %i[record] }
+        define_method(:match) do |node, context|
+          model = context.model_key(node.receiver)
+          seen << [model, context.model_ancestors(model), context.model_includes(model)]
+          nil
+        end
+      end
+      stub_const("PrismExtensionsSpec::ModelMatcher", matcher)
+      source = <<~RUBY
+        module Shop
+          class Product < ApplicationRecord
+            include ::Searchable
+          end
+
+          class Book < Product
+            include Shop::Priced
+            record
+          end
+
+          Book.record
+        end
+      RUBY
+      scan(source, path: "app/models/shop/book.rb", extensions: %w[PrismExtensionsSpec::ModelMatcher])
+      book = ["shop/book", ["shop/product"], %w[Shop::Priced Searchable]]
+      expect(seen).to eq([book, book])
+    end
   end
 
   describe "key scopes" do

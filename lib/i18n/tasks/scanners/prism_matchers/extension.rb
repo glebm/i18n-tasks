@@ -89,7 +89,7 @@ module I18n::Tasks::Scanners
       # so they can replace a Rails rule.
       #
       # @param node [Prism::CallNode]
-      # @param context [Context] the file, class and method around the call. Do not keep it:
+      # @param context [Context] the file, class and method around the call, and model lookups. Do not keep it:
       #   the scanner reuses it for the next call.
       # @return [nil, false, Match, Array<Match>] nil or false when the matcher does not handle the call.
       def match(node, context)

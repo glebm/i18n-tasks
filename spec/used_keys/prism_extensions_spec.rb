@@ -2,7 +2,8 @@
 
 require "spec_helper"
 
-# Extensions as a project would write them, for cells and ViewComponent in another folder.
+# Extensions as a project would write them, for cells, ViewComponent in another
+# folder, and ActiveModel attributes of AttrJson models (#738).
 module PrismExtensionExamples
   # Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to
   # "decidim.hero.title", as Cell::Translation does.
@@ -28,9 +29,28 @@ module PrismExtensionExamples
       %r{\A(?:.*/)?app/frontend/components/}
     end
   end
+
+  # `human_attribute_name` of AttrJson models uses `activemodel`, not `activerecord`.
+  class AttrJsonMatcher < I18n::Tasks::Scanners::PrismMatchers::Extension
+    def messages
+      %i[human_attribute_name]
+    end
+
+    def match(node, context)
+      model = context.model_key(node.receiver)
+      return unless model && context.model_includes(model).include?("AttrJson::Model")
+
+      args, = arguments(node)
+      attribute = literal_string(args.first)
+      return unless attribute
+
+      keys = [model, *context.model_ancestors(model)].map { |key| "activemodel.attributes.#{key}.#{attribute}" }
+      translation(keys.first, candidate_keys: [*keys.drop(1), "attributes.#{attribute}"])
+    end
+  end
 end
 
-RSpec.describe "Prism extensions for cells and ViewComponent" do
+RSpec.describe "Prism extensions for cells, ViewComponent and AttrJson" do
   def used_keys
     I18n::Tasks::BaseTask.new.used_tree.key_names.map(&:to_s)
   end
@@ -97,6 +117,39 @@ RSpec.describe "Prism extensions for cells and ViewComponent" do
 
     it "resolves relative keys there and in app/components" do
       expect(used_keys).to match_array(%w[blog.card_component.title blog.card_component.footer blog.list_component.empty])
+    end
+  end
+
+  describe "a matcher for AttrJson models" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        "base_locale" => "en",
+        "locales" => ["en"],
+        "search" => {"prism" => "rails", "extensions" => %w[PrismExtensionExamples::AttrJsonMatcher]}
+      }.to_yaml,
+      "app/models/attr_json_models/foo/bar.rb" => <<~RUBY,
+        module AttrJsonModels
+          module Foo
+            class Bar
+              include AttrJson::Model
+
+              def label = self.class.human_attribute_name(:label)
+            end
+          end
+        end
+      RUBY
+      "app/models/user.rb" => "class User < ApplicationRecord\nend\n",
+      "app/views/users/show.html.erb" => <<~ERB
+        <%= AttrJsonModels::Foo::Bar.human_attribute_name(:attribute) %>
+        <%= User.human_attribute_name(:name) %>
+      ERB
+    )
+
+    it "replaces the Rails rule for those models only" do
+      expect(used_keys).to match_array(
+        %w[activemodel.attributes.attr_json_models/foo/bar.label activemodel.attributes.attr_json_models/foo/bar.attribute
+          activerecord.attributes.user.name]
+      )
     end
   end
 end
