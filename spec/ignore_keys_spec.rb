@@ -34,7 +34,7 @@ RSpec.describe "Ignore Missing" do
     )
 
     it "ignores keys specified for all locales" do
-      missing_keys = task.missing_keys(locales: ["es", "fr"])
+      missing_keys = task.missing_locale_forest(locales: ["es", "fr"]).to_siblings
 
       expect(missing_keys["es.common.ignored_for_all"]).to be_nil
       expect(missing_keys["fr.common.ignored_for_all"]).to be_nil
@@ -43,14 +43,14 @@ RSpec.describe "Ignore Missing" do
     end
 
     it "ignores keys specified for specific locale (es only)" do
-      missing_keys = task.missing_keys(locales: ["es", "fr"])
+      missing_keys = task.missing_locale_forest(locales: ["es", "fr"]).to_siblings
 
       expect(missing_keys["es.specific.ignored_for_es"]).to be_nil
       expect(missing_keys["fr.specific.ignored_for_es"]).not_to be_nil
     end
 
     it "ignores keys specified for multiple locales (es,fr)" do
-      missing_keys = task.missing_keys(locales: ["es", "fr", "de"])
+      missing_keys = task.missing_locale_forest(locales: ["es", "fr", "de"]).to_siblings
 
       expect(missing_keys["es.specific.ignored_for_es_and_fr"]).to be_nil
       expect(missing_keys["fr.specific.ignored_for_es_and_fr"]).to be_nil
@@ -70,7 +70,7 @@ RSpec.describe "Ignore Missing" do
     )
 
     it "still works with array syntax" do
-      missing_keys = task.missing_keys(locales: ["es"])
+      missing_keys = task.missing_locale_forest(locales: ["es"]).to_siblings
 
       expect(missing_keys["es.common.ignored"]).to be_nil
     end

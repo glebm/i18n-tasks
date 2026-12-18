@@ -5,6 +5,9 @@ require "i18n/tasks/translators/base_translator"
 module I18n::Tasks::Translators
   class YandexTranslator < BaseTranslator
     def initialize(*)
+      warn_deprecated "The yandex translation backend is deprecated and will be removed in the next major release. " \
+                      "Yandex stopped its free Translate API in 2020, and the yandex-translator gem it needs has had " \
+                      "no release since. Use another translation backend, such as deepl, google or openai."
       begin
         require "yandex-translator"
       rescue LoadError

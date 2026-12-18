@@ -7,10 +7,14 @@ module I18n::Tasks
     end
     @variable_regex = /(?<!%)%{[^}]+}/
 
-    # @return [Siblings] a forest whose roots are the locales.
-    #   Adapter for {#inconsistent_interpolations_locale_forest}, which new code should use. Kept, not deprecated: specs
-    #   that apps copied from the templates before they used it call this. DEPRECATIONS.md lists it to deprecate.
+    # @deprecated Use {#inconsistent_interpolations_locale_forest}, and `to_siblings` on it for a forest whose roots
+    #   are the locales.
+    # @return [Siblings] a forest whose roots are the locales. Adapter for
+    #   {#inconsistent_interpolations_locale_forest}. Specs that apps copied from the templates before they used it
+    #   call this.
     def inconsistent_interpolations(locales: nil, base_locale: nil)
+      warn_deprecated_method "inconsistent_interpolations",
+        "inconsistent_interpolations_locale_forest(locales:, base_locale:)", "Check it with empty? and key_count, or call to_siblings on it for the old Siblings with locale roots."
       inconsistent_interpolations_locale_forest(locales: locales, base_locale: base_locale).to_siblings.tap do |forest|
         forest.each { |root| root.data[:type] = :inconsistent_interpolations }
       end
@@ -111,10 +115,11 @@ module I18n::Tasks
       value.is_a?(String) ? Set.new(value.scan(I18n::Tasks::Interpolations.variable_regex)) : Set.new
     end
 
-    # @return [Siblings] a forest whose roots are the locales.
-    #   Adapter for {#reserved_interpolations_locale_forest}, which new code should use. Kept, not deprecated, like
-    #   {#unused_keys}: it is part of the API that apps' specs call.
+    # @deprecated Use {#reserved_interpolations_locale_forest}, and `to_siblings` on it for a forest whose roots are
+    #   the locales.
+    # @return [Siblings] a forest whose roots are the locales. Adapter for {#reserved_interpolations_locale_forest}.
     def reserved_interpolations(locales: nil)
+      warn_deprecated_method "reserved_interpolations", "reserved_interpolations_locale_forest(locales:)", "Check it with empty? and key_count, or call to_siblings on it for the old Siblings with locale roots."
       reserved_interpolations_locale_forest(locales: locales).to_siblings.tap do |forest|
         forest.each { |root| root.data[:type] = :inconsistent_interpolations }
       end
