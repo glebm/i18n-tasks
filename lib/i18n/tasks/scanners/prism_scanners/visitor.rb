@@ -40,7 +40,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @current_class = nil
       @current_method = nil
       @root = Root.new(file_path:, rails: rails, scopes_extensions:)
-      # One context for every call, pointed at this visitor and the current node before the matchers run.
+      # One context for every call, pointed at this visitor and the current node before the extensions run.
       @context = context || I18n::Tasks::Scanners::PrismExtensions::Context.new(node: @root)
       @processed_magic_comment_ids = []
 

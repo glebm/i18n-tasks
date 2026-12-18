@@ -1,13 +1,13 @@
 ---
 name: i18n-tasks-prism-extension
-description: Write, port or debug an i18n-tasks Prism matcher or key scope, so that i18n-tasks finds the translation keys used by a project's own helpers (e.g. `page_title(".title")`, `It.it("key")`, `I18nUtils.optional_t(key)`) or the relative keys of cells and components. Use when keys used through custom methods show up as unused or missing, or when porting `ast_matchers` or `receiver_messages` from the whitequark/parser scanner, which the Prism scanner does not read.
+description: Write, port or debug an i18n-tasks Prism extension (its match or scopes method), so that i18n-tasks finds the translation keys used by a project's own helpers (e.g. `page_title(".title")`, `It.it("key")`, `I18nUtils.optional_t(key)`) or the relative keys of cells and components. Use when keys used through custom methods show up as unused or missing, or when porting `ast_matchers` or `receiver_messages` from the whitequark/parser scanner, which the Prism scanner does not read.
 ---
 
-# Writing an i18n-tasks Prism matcher
+# Writing an i18n-tasks Prism extension
 
 i18n-tasks finds used keys by scanning Ruby with Prism (`search.prism: "rails"` or `"ruby"`). It knows `t`,
 `I18n.t` and, in Rails mode, Rails helpers such as `human_attribute_name`. Calls to a project's own helpers need a
-**matcher**: a Ruby class listed in `search.extensions`. The reference is
+**extension**: a Ruby class listed in `search.extensions` that implements `match`. The reference is
 [references/prism-extensions.md](references/prism-extensions.md), next to this file; it matches the installed version.
 
 ## 1. Find the calls
@@ -19,7 +19,7 @@ else), the position of the key, keyword options such as `scope:`, and whether ke
 grep -rnE "\b(page_title|optional_t)\b" app lib   # with and without parentheses: page_title ".title"
 ```
 
-Also read the helper's definition, so the matcher returns the keys it really looks up.
+Also read the helper's definition, so `match` returns the keys it really looks up.
 
 ## 2. Pick the base class
 
@@ -27,7 +27,7 @@ Also read the helper's definition, so the matcher returns the keys it really loo
   `I18n::Tasks::Scanners::PrismExtensions::TranslationMethod` and set two methods. Nothing else is needed.
 
   ```ruby
-  class OptionalTMatcher < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
+  class OptionalTMethod < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
     def messages = %i[optional_t]       # method names
     def receivers = ["I18nUtils"]       # constant names, or nil for a call without a receiver
   end
@@ -58,14 +58,13 @@ Also read the helper's definition, so the matcher returns the keys it really loo
 ## 3. Rules for `match`
 
 - Return `nil` (or `false`, e.g. from `condition && translation(key)`) when the call is not one you handle, so
-  later matchers still see it.
+  later extensions still see it.
 - Return one `Match` or an Array of them, always built with `translation(key, options:, candidate_keys:)`.
-  Anything else raises an `ArgumentError` that names the matcher and stops the scan.
+  Anything else raises an `ArgumentError` that names the extension and stops the scan.
 - `key` is a String or Symbol. A key starting with `.` is relative and is resolved like `t(".key")` where the call
-  is (view, partial, controller action, mailer, or a key scope of the project). Do not resolve it yourself. If
-  relative keys in some folder (e.g. `app/cells`) are not resolved at all, write a key scope instead of a matcher:
-  see "Key scopes" in the reference. Key scopes are `Extension` subclasses too, implementing
-  `scopes`, and one class can implement both `match` and `scopes`.
+  is (view, partial, controller action, mailer, or a `scopes` extension of the project). Do not resolve it yourself. If
+  relative keys in some folder (e.g. `app/cells`) are not resolved at all, implement `scopes`
+  instead of `match`: see "scopes" in the reference. One class can implement both `match` and `scopes`.
 - `context` gives `file_path`, `class_name`, `superclass_name`, `method_name`, `private_method?`, and model lookups:
   `model_key(node.receiver)`, `model_ancestors(model_key)` and `model_includes(model_key)`. Use them to decide
   whether the call is yours, e.g. only for models that `include AttrJson::Model`. Do not keep `context`: it is
@@ -79,10 +78,10 @@ Also read the helper's definition, so the matcher returns the keys it really loo
   can know.
 - No state between calls, and no file or network access: `match` runs for every matching call in every file.
 
-The scanner asks, for each call: the built-in `TranslationMethod`, then the matchers in `extensions` (first those whose
+The scanner asks, for each call: the built-in `TranslationMethod`, then the extensions in `extensions` that implement `match` (first those whose
 `messages` include the method name, then those with `messages` `nil`, each in the order listed), then (Rails mode)
-the built-in Rails rules. So listing a catch-all matcher first does not make it run before a named one, and a
-matcher for `human_attribute_name` replaces the Rails rule for the calls it claims; return `nil` for the rest. The
+the built-in Rails rules. So listing a catch-all extension first does not make it run before a named one, and
+an extension for `human_attribute_name` replaces the Rails rule for the calls it claims; return `nil` for the rest. The
 first that returns a match claims the call. The call's arguments are still scanned, so `page_title(t(".a"))` finds both keys.
 
 ## 4. Register it
@@ -106,9 +105,9 @@ handles both. With `prism: "ruby"`, both are ignored: use `prism: "rails"` for R
 ## 5. Check it
 
 1. Run `bundle exec i18n-tasks find <key>` for a key used only through the helper: it must list the call.
-2. Run `bundle exec i18n-tasks unused` and `missing` before and after adding the matcher. Keys used through the
+2. Run `bundle exec i18n-tasks unused` and `missing` before and after adding the extension. Keys used through the
    helper should leave `unused`, and no unrelated keys should change. Explain every difference.
-3. Check that `ast_matchers` and `receiver_messages` hold nothing that the new matchers do not replace: the Prism
+3. Check that `ast_matchers` and `receiver_messages` hold nothing that the new extensions do not replace: the Prism
    scanner ignores them silently.
 4. If the project has specs for its tooling, add one that scans a small source string:
 

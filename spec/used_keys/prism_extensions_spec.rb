@@ -55,7 +55,7 @@ RSpec.describe "Prism extensions for cells, ViewComponent and AttrJson" do
     I18n::Tasks::BaseTask.new.used_tree.key_names.map(&:to_s)
   end
 
-  describe "a key scope for cells" do
+  describe "scopes for cells" do
     in_test_app(
       "config/i18n-tasks.yml" => {
         "base_locale" => "en",
@@ -120,7 +120,7 @@ RSpec.describe "Prism extensions for cells, ViewComponent and AttrJson" do
     end
   end
 
-  describe "a matcher for AttrJson models" do
+  describe "an extension for AttrJson models" do
     in_test_app(
       "config/i18n-tasks.yml" => {
         "base_locale" => "en",

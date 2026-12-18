@@ -21,7 +21,7 @@
 - Prism: Supports `search.strict: false`. Dynamic keys of `t` and `translate` calls are found as with the legacy scanner instead of being skipped and their keys reported as unused, e.g. `t("category.#{key}.title")` gives `category.#{key}.title`, and `I18n.t(:subject, scope: ["devise.mailer", action_name])` gives `devise.mailer.#{action_name}.subject`. [#827](https://github.com/glebm/i18n-tasks/pull/827)
   - `human_attribute_name` and `model_name.human` still only use static arguments.
 - Prism: `search.extensions` lists classes that extend the Prism scanner: `match` finds the keys of your own translation methods and helpers, and `scopes` resolves relative keys, e.g. in cells. See [Prism extensions](README.md#prism-extensions) and [the Prism extensions reference](skills/i18n-tasks-prism-extension/references/prism-extensions.md). [#880](https://github.com/glebm/i18n-tasks/pull/880)
-- [skills/i18n-tasks-prism-extension](skills/i18n-tasks-prism-extension/SKILL.md) is an agent skill for writing, porting and checking a Prism matcher or key scope. [#884](https://github.com/glebm/i18n-tasks/pull/884)
+- [skills/i18n-tasks-prism-extension](skills/i18n-tasks-prism-extension/SKILL.md) is an agent skill for writing, porting and checking a Prism extension. [#884](https://github.com/glebm/i18n-tasks/pull/884)
 
 ### Changed
 
