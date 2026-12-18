@@ -468,6 +468,21 @@ RSpec.describe "PrismScanner" do
         .to eq(%w[activerecord.attributes.shop/admin/book.title])
     end
 
+    it "ignores a leading :: in model keys" do
+      source = <<~RUBY
+        module ::Shop
+          class Item < ApplicationRecord
+          end
+
+          class Ware < Item
+            def label = self.class.human_attribute_name(:title)
+          end
+        end
+      RUBY
+      expect(process_string("app/models/shop/ware.rb", source).map { |_, occurrence| occurrence.candidate_keys })
+        .to eq([%w[activerecord.attributes.shop/ware.title activerecord.attributes.shop/item.title attributes.title]])
+    end
+
     it "resolves relative keys in and around a class with a dynamic name" do
       source = <<~RUBY
         class EventsController < ApplicationController
