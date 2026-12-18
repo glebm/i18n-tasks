@@ -476,6 +476,33 @@ search:
   prism: "ruby"
 ```
 
+##### Prism extensions
+
+The Prism scanner is extended with classes listed in `search.extensions`. Each one implements `match`, which finds the keys used by method calls. For your own translation methods, subclass `TranslationMethod`, which finds `t` and `I18n.t`:
+
+```ruby
+# lib/i18n_tasks/it_method.rb
+class ItMethod < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
+  def messages = %i[it]          # method names
+  def receivers = [nil, "It"]    # constant names, or nil for no receiver: it(".key") and It.it("key")
+end
+```
+
+```yaml
+# config/i18n-tasks.yml
+<% require "./lib/i18n_tasks/it_method" %>
+search:
+  prism: "rails"
+  extensions:
+    - ItMethod
+```
+
+For other calls, subclass `I18n::Tasks::Scanners::PrismExtensions::Extension` and implement `match(node, context)`, which gets the call and where it is: the file, class and method. Extensions from the config run before the Rails rules, so one can take over `human_attribute_name` for some models.
+
+The Prism scanner does not read `ast_matchers` or `receiver_messages`, which are for the whitequark/parser scanner. The Rails mode handles what the built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` do on its own.
+
+The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by extensions that implement `scopes`: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers.
+
 ##### Help us out with testing
 
 Please install the latest version of the gem and run `bundle exec i18n-tasks check-prism` which will parse everything with the whitequark/parser-based scanner and then everything with the Prism-scanner and try to compare the results.

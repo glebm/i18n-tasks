@@ -2,17 +2,18 @@
 
 # These classes are used in the PrismScanners::Visitor class to store the translations found in the parsed code
 # Used in the PrismScanners::Visitor class.
-require_relative "../prism_matchers/context"
+require_relative "../prism_extensions/context"
 
 module I18n::Tasks::Scanners::PrismScanners
   class Root
     attr_reader(:calls, :translation_calls, :children, :node, :parent)
 
-    NO_KEY_SCOPES = [].freeze
+    NO_EXTENSIONS = [].freeze
 
-    # @param key_scopes [Array<PrismMatchers::Extension>] resolve relative keys, set on the root only.
-    def initialize(node: nil, parent: nil, file_path: nil, rails: false, key_scopes: nil)
-      @key_scopes = key_scopes
+    # @param scopes_extensions [Array<PrismExtensions::Extension>] the extensions that resolve relative keys, set on
+    #   the root only.
+    def initialize(node: nil, parent: nil, file_path: nil, rails: false, scopes_extensions: nil)
+      @scopes_extensions = scopes_extensions
       @calls = []
       @translation_calls = []
       @children = []
@@ -44,7 +45,7 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     # The node that a relative key used here is resolved for: the file, or the class or method around the call.
-    # @return [Array<Array<String>>, nil] the scopes from the first key scope that applies, or nil.
+    # @return [Array<Array<String>>, nil] the scopes from the first extension that applies, or nil.
     #   Read once per node, after the file is scanned.
     def relative_scopes
       return @relative_scopes if defined?(@relative_scopes)
@@ -52,9 +53,9 @@ module I18n::Tasks::Scanners::PrismScanners
       @relative_scopes = find_relative_scopes
     end
 
-    # @return [Array<PrismMatchers::Extension>]
-    def key_scopes
-      @key_scopes || @parent&.key_scopes || NO_KEY_SCOPES
+    # @return [Array<PrismExtensions::Extension>]
+    def scopes_extensions
+      @scopes_extensions || @parent&.scopes_extensions || NO_EXTENSIONS
     end
 
     # The parts of the names of the classes and modules this node is in, for model keys.
@@ -90,24 +91,24 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def find_relative_scopes
-      scopes = key_scopes
+      scopes = scopes_extensions
       return nil if scopes.empty?
 
-      context = I18n::Tasks::Scanners::PrismMatchers::Context.new(node: self)
-      scopes.each do |key_scope|
-        result = key_scope.scopes(context)
-        return check_scopes(key_scope, result) unless result.nil?
+      context = I18n::Tasks::Scanners::PrismExtensions::Context.new(node: self)
+      scopes.each do |extension|
+        result = extension.scopes(context)
+        return check_scopes(extension, result) unless result.nil?
       end
       nil
     end
 
-    def check_scopes(key_scope, result)
+    def check_scopes(extension, result)
       valid = result.is_a?(Array) && result.all? do |scope|
         scope.is_a?(Array) && scope.all? { |part| part.is_a?(String) || part.is_a?(Symbol) }
       end
       return result if valid
 
-      fail ArgumentError, "#{key_scope.class.name}#scopes must return nil or an Array of key parts lists, " \
+      fail ArgumentError, "#{extension.class.name}#scopes must return nil or an Array of key parts lists, " \
                           "e.g. [[\"users\", \"show\"]], got #{result.inspect}"
     end
   end
@@ -172,7 +173,7 @@ module I18n::Tasks::Scanners::PrismScanners
       return [] unless key.is_a?(String)
 
       if relative_key?
-        # The key scopes give the scopes, most specific first, e.g. [["events", "create"], ["events"]] for
+        # The extensions give the scopes, most specific first, e.g. [["events", "create"], ["events"]] for
         # `t(".success")` in EventsController#create.
         scopes = parent.relative_scopes || []
         scopes.map { |relative_scope| join_key(scope, relative_scope, key[1..]) }

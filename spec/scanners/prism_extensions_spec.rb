@@ -1,0 +1,338 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+
+# Extensions used by the specs below, as they would be defined in a project.
+module PrismExtensionsSpec
+  # `it(".key")` and `It.it("key")`.
+  class ItMethod < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
+    def messages
+      %w[it]
+    end
+
+    def receivers
+      [nil, "It"]
+    end
+  end
+
+  # A legacy matcher on Parser nodes that Prism cannot run.
+  class LegacyMatcher < I18n::Tasks::Scanners::AstMatchers::BaseMatcher
+    def convert_to_key_occurrences(_send_node, _method_name, location: nil)
+      nil
+    end
+  end
+
+  # `page_title(".title", scope: ...)` uses the key relative to the current action.
+  class PageTitleExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
+    def messages
+      %i[page_title]
+    end
+
+    def match(node, _context)
+      return unless node.receiver.nil?
+
+      args, keywords = arguments(node)
+      key = literal_string(args.first)
+      translation(key, options: keywords.slice("scope")) if key
+    end
+  end
+end
+
+RSpec.describe "Prism scanner extensions" do
+  def scan(source, path: "app/models/event.rb", **config)
+    results = Prism.parse(source, **I18n::Tasks::Scanners::RubyScanner::PRISM_PARSE_OPTIONS)
+    I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails", **config})
+      .send(:process_prism_results, path, results)
+  end
+
+  def keys(source, **config)
+    scan(source, **config).map(&:first)
+  end
+
+  describe "translation calls" do
+    let(:source) do
+      <<~RUBY
+        it("no_receiver")
+        It.it("on_it")
+        ::It.it("on_top_level_it")
+        It.t("t_on_it")
+        I18n.it("it_on_i18n")
+        I18n.t("i18n_t")
+        ::I18n.translate!(:top_level_i18n)
+      RUBY
+    end
+
+    it "finds t, t!, translate and translate! without a receiver or on I18n" do
+      expect(keys(source)).to eq(%w[i18n_t top_level_i18n])
+    end
+
+    it "finds the calls of TranslationMethod subclasses" do
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::ItMethod]))
+        .to eq(%w[no_receiver on_it on_top_level_it i18n_t top_level_i18n])
+    end
+
+    it "reads dynamic keys of TranslationMethod subclasses with search.strict: false, as of t" do
+      source = <<~'RUBY'
+        it("category.#{kind}.title")
+        t("status.#{state}")
+      RUBY
+
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::ItMethod])).to eq([])
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::ItMethod], strict: false))
+        .to eq(["category.\#{kind}.title", "status.\#{state}"])
+    end
+
+    it "keeps the literal default: of TranslationMethod subclasses for add-missing" do
+      source = <<~RUBY
+        it("greeting", default: "Hello")
+        t("farewell", default: "Bye")
+      RUBY
+
+      occurrences = scan(source, extensions: %w[PrismExtensionsSpec::ItMethod])
+      expect(occurrences.to_h { |key, occurrence| [key, occurrence.default_arg] })
+        .to eq("greeting" => "Hello", "farewell" => "Bye")
+    end
+
+    it "resolves relative keys of calls without a receiver only" do
+      source = "it('.title')\nIt.it('.not_relative')\nI18n.t('.not_relative_either')\n"
+      expect(keys(source, path: "app/views/events/show.html.erb.rb", extensions: %w[PrismExtensionsSpec::ItMethod]))
+        .to eq(%w[events.show.title not_relative not_relative_either])
+    end
+
+    it "is used in magic comments" do
+      source = <<~RUBY
+        # i18n-tasks-use it("from_comment")
+        foo
+      RUBY
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::ItMethod])).to eq(%w[from_comment])
+    end
+
+    it "keeps the key as written for highlighting" do
+      raw_keys = scan("I18n.t('.absolute')\nt('plain')\n").map { |key, occurrence| [key, occurrence.raw_key] }
+      expect(raw_keys).to eq([%w[absolute .absolute], %w[plain plain]])
+    end
+
+    it "fails loudly when receivers is not an Array" do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::TranslationMethod) do
+        def self.name = "BadReceiversMethod"
+
+        def messages = %i[it]
+
+        def receivers = "It"
+      end
+      stub_const("PrismExtensionsSpec::BadReceiversMethod", extension)
+      expect { keys("it('a')\n", extensions: %w[PrismExtensionsSpec::BadReceiversMethod]) }
+        .to raise_error(ArgumentError, /BadReceiversMethod#receivers must return an Array/)
+    end
+
+    it "scans the arguments of calls on other receivers" do
+      expect(keys('Service.translate(I18n.t("inner"))')).to eq(%w[inner])
+    end
+  end
+
+  describe "search.extensions" do
+    it "runs the extensions listed" do
+      expect(keys("page_title('a')\n", extensions: %w[PrismExtensionsSpec::PageTitleExtension])).to eq(%w[a])
+    end
+
+    it "rejects a whitequark/parser matcher" do
+      expect { keys("1", extensions: %w[PrismExtensionsSpec::LegacyMatcher]) }
+        .to raise_error(ArgumentError, /search.extensions: PrismExtensionsSpec::LegacyMatcher must be a subclass of .*Extension/)
+    end
+
+    it "rejects an extension that does not implement match" do
+      stub_const("PrismExtensionsSpec::EmptyExtension", Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension))
+      expect { keys("1", extensions: %w[PrismExtensionsSpec::EmptyExtension]) }
+        .to raise_error(ArgumentError, /must implement #match\./)
+    end
+
+    it "can be added to with I18n::Tasks.add_extension" do
+      extensions = I18n::Tasks::Configuration::DEFAULTS[:search][:extensions]
+      I18n::Tasks.add_extension("PrismExtensionsSpec::PageTitleExtension")
+      I18n::Tasks.add_extension("PrismExtensionsSpec::PageTitleExtension")
+      expect(extensions).to eq(%w[PrismExtensionsSpec::PageTitleExtension])
+    ensure
+      extensions.clear
+    end
+  end
+
+  it "keeps candidate keys of calls in before_action methods" do
+    source = <<~RUBY
+      class EventsController < ApplicationController
+        before_action :load_event
+
+        def show; end
+
+        private
+
+        def load_event
+          Event.human_attribute_name(:title)
+        end
+      end
+    RUBY
+    results = scan(source, path: "app/controllers/events_controller.rb")
+    expect(results.map { |_key, occurrence| occurrence.candidate_keys }.uniq)
+      .to eq([%w[activerecord.attributes.event.title attributes.title]])
+  end
+
+  describe "context" do
+    it "gives #match the file, class, superclass and method around the call" do
+      seen = []
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+        define_method(:messages) { %i[record] }
+        define_method(:match) do |_node, context|
+          seen << [context.file_path, context.template?, context.rails?, context.class_name, context.class_path,
+            context.superclass_name, context.method_name, context.private_method?]
+          nil
+        end
+      end
+      stub_const("PrismExtensionsSpec::ContextExtension", extension)
+      source = <<~RUBY
+        record
+        module Admin
+          class EventsController < Admin::BaseController
+            record
+
+            def show = record
+
+            private
+
+            def load = record
+          end
+        end
+      RUBY
+      scan(source, path: "app/controllers/admin/events_controller.rb",
+        extensions: %w[PrismExtensionsSpec::ContextExtension])
+      path = "app/controllers/admin/events_controller.rb"
+      class_path = %w[admin events_controller]
+      expect(seen).to eq(
+        [
+          [path, false, true, nil, [], nil, nil, false],
+          [path, false, true, "Admin::EventsController", class_path, "Admin::BaseController", nil, false],
+          [path, false, true, "Admin::EventsController", class_path, "Admin::BaseController", "show", false],
+          [path, false, true, "Admin::EventsController", class_path, "Admin::BaseController", "load", true]
+        ]
+      )
+    end
+  end
+
+  describe "match" do
+    let(:extensions) { {extensions: %w[PrismExtensionsSpec::PageTitleExtension]} }
+
+    it "resolve relative keys, scope and magic comments" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          def show
+            page_title(".title")
+            page_title("title", scope: [:events, :seo])
+            something.page_title("other_receiver")
+          end
+
+          def index
+            # i18n-tasks-use page_title(".from_comment")
+            load_events
+          end
+        end
+      RUBY
+      expect(keys(source, path: "app/controllers/events_controller.rb", **extensions)).to eq(
+        %w[events.show.title events.seo.title events.index.from_comment]
+      )
+    end
+
+    it "run after the translation calls and before the Rails rules" do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+        def match(node, _context)
+          translation("matched.#{node.name}")
+        end
+      end
+      stub_const("PrismExtensionsSpec::AnyCallExtension", extension)
+      source = "t('a')\nUser.human_attribute_name(:name)\nfoo\n"
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::AnyCallExtension])).to eq(
+        %w[a matched.human_attribute_name matched.foo]
+      )
+    end
+
+    it "still visit the arguments of the calls they claim" do
+      source = "page_title('outer', t('inner'))\n"
+      expect(keys(source, extensions: %w[PrismExtensionsSpec::PageTitleExtension])).to eq(%w[outer inner])
+    end
+
+    it "keep the keys of controller methods that the calls they claim call" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          def create
+            page_title(".title")
+            notify
+          end
+
+          private
+
+          def notify = flash[:notice] = t(".done")
+        end
+      RUBY
+      notify_extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+        def messages = %i[notify]
+
+        def match(_node, _context) = translation(".notified")
+      end
+      stub_const("PrismExtensionsSpec::NotifyExtension", notify_extension)
+      expect(keys(source, path: "app/controllers/events_controller.rb",
+        extensions: %w[PrismExtensionsSpec::NotifyExtension PrismExtensionsSpec::PageTitleExtension]))
+        .to match_array(%w[events.create.title events.create.notified events.create.done])
+    end
+
+    it "treat false as no match" do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+        def messages = %i[page_title]
+
+        def match(node, _context) = node.receiver.nil? && translation("events.title")
+      end
+      stub_const("PrismExtensionsSpec::FalseExtension", extension)
+      expect(keys("page_title\nFoo.page_title\n", extensions: %w[PrismExtensionsSpec::FalseExtension]))
+        .to eq(%w[events.title])
+    end
+
+    it "take string messages and symbol keys" do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+        def messages = %w[page_title]
+
+        def match(_node, _context) = translation(:"events.title")
+      end
+      stub_const("PrismExtensionsSpec::SymbolExtension", extension)
+      expect(keys("page_title\n", extensions: %w[PrismExtensionsSpec::SymbolExtension])).to eq(%w[events.title])
+    end
+
+    it "fail loudly when #match returns something other than matches" do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+        def self.name = "BadExtension"
+
+        def messages = %i[page_title]
+
+        def match(_node, _context) = "events.title"
+      end
+      stub_const("PrismExtensionsSpec::BadExtension", extension)
+      expect { keys("page_title\n", extensions: %w[PrismExtensionsSpec::BadExtension]) }
+        .to raise_error(ArgumentError, /BadExtension#match must return nil, false, a Match or an Array of Matches/)
+    end
+
+    it "fail loudly when messages are not method names" do
+      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+        def self.name = "BadMessagesExtension"
+
+        def messages = :page_title
+
+        def match(_node, _context) = nil
+      end
+      stub_const("PrismExtensionsSpec::BadMessagesExtension", extension)
+      expect { keys("page_title\n", extensions: %w[PrismExtensionsSpec::BadMessagesExtension]) }
+        .to raise_error(ArgumentError, /BadMessagesExtension#messages must return nil or an Array of method names/)
+    end
+
+    it "reject keys that are not strings and candidate keys of relative keys" do
+      extension = I18n::Tasks::Scanners::PrismExtensions::Extension.new(scanner: nil)
+      expect { extension.send(:translation, 1) }.to raise_error(ArgumentError, /must be a String or Symbol/)
+      expect { extension.send(:translation, ".title", candidate_keys: "title") }
+        .to raise_error(ArgumentError, /candidate keys are not supported/)
+    end
+  end
+end

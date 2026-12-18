@@ -1,16 +1,21 @@
 # frozen_string_literal: true
 
 module I18n::Tasks::Scanners
-  module PrismMatchers
+  module PrismExtensions
     # Where in the code a call is: the file, the class and the method around it.
     #
-    # Key scopes get one as the argument of {Extension#scopes}.
+    # Extensions get one as the second argument of {Extension#match} and as the argument of {Extension#scopes}.
+    # The scanner reuses the object that #match gets for the next calls, so read what you need in
+    # #match and do not keep the object.
     class Context
       # @param node [PrismScanners::Root] the place in the scanner's tree: the file, a module, a class, a method or
       #   a `before_action`.
       def initialize(node:)
         @node = node
       end
+
+      # @api private
+      attr_writer :node
 
       # @return [String, nil] the path of the file as the scanner reads it, e.g. "app/views/users/show.html.erb".
       #   nil for `i18n-tasks-use` comments that are read on their own.
