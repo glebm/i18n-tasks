@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "i18n/tasks/scanners/prism_matchers/extension"
+require_relative "extension"
 
 module I18n::Tasks::Scanners::PrismMatchers
   # The matchers of a scanner, indexed by method name, with their results checked.

@@ -4,8 +4,8 @@ require "prism/visitor"
 require_relative "nodes"
 require_relative "arguments"
 require_relative "model_hierarchy"
-require "i18n/tasks/scanners/prism_matchers/matcher_set"
-require "i18n/tasks/scanners/prism_matchers/translate_matcher"
+require_relative "../prism_matchers/matcher_set"
+require_relative "../prism_matchers/translate_matcher"
 
 # Implementation of Prism::Visitor (https://ruby.github.io/prism/rb/Prism/Visitor.html)
 # It processes the parsed AST from Prism and creates a new AST with the nodes defined in prism_scanners/nodes.rb
