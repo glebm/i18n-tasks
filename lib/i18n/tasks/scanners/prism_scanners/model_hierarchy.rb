@@ -114,37 +114,30 @@ module I18n::Tasks::Scanners::PrismScanners
     # the ancestors that respond to `model_name`.
     def ancestors_for(model_key)
       chain = superclass_chain(model_key)
-      unless active_record?(model_key, chain)
-        last_active_model = [model_key, *chain].rindex { |key| active_model_class?(key) }
-        chain = chain.first(last_active_model) if last_active_model
-      end
+      chain = chain.first([model_key, *chain].rindex { |key| active_model_class?(key) }) if active_model?(model_key)
       chain.take_while do |key|
         !BASE_CLASS_KEYS.include?(key) && !@abstract_classes.include?(key)
       end
     end
 
-    # @return ["activerecord", "activemodel"] the scope of the model's translations, as Rails's `i18n_scope`:
-    #   `activemodel` for a class that includes ActiveModel::Model, ActiveModel::API or ActiveModel::Validations, or
-    #   extends ActiveModel::Translation, itself or in a superclass, and is not an Active Record model; `activerecord`
-    #   otherwise, also for a class not defined in the scanned files.
+    # @return ["activerecord", "activemodel"] the scope of the model's translations, as Rails's `i18n_scope`.
     def i18n_scope(model_key)
-      chain = superclass_chain(model_key)
-      return "activerecord" if active_record?(model_key, chain)
-
-      ([model_key, *chain].any? { |key| active_model_class?(key) }) ? "activemodel" : "activerecord"
+      active_model?(model_key) ? "activemodel" : "activerecord"
     end
 
-    # A class that inherits from ActiveRecord::Base, ApplicationRecord or an abstract class: an Active Record model, as
-    # including an Active Model module there changes nothing.
-    private def active_record?(model_key, chain)
-      [model_key, *chain].any? { |key| ACTIVE_RECORD_BASE_KEYS.include?(key) || @abstract_classes.include?(key) }
+    # A class that includes or extends an Active Model module, itself or in a superclass, and does not inherit from
+    # ActiveRecord::Base, ApplicationRecord or an abstract class: in an Active Record model, the module changes nothing.
+    # A class not defined in the scanned files is taken for an Active Record model.
+    private def active_model?(model_key)
+      classes = [model_key, *superclass_chain(model_key)]
+      classes.none? { |key| ACTIVE_RECORD_BASE_KEYS.include?(key) || @abstract_classes.include?(key) } &&
+        classes.any? { |key| active_model_class?(key) }
     end
 
-    # @return [Boolean] whether the class itself includes or extends an Active Model module that gives it
-    #   `i18n_scope`.
+    # Whether the class itself includes or extends an Active Model module that gives it `i18n_scope`.
     private def active_model_class?(key)
       @includes[key]&.any? { |name| ACTIVE_MODEL_INCLUDES.include?(name) } ||
-        @extends[key]&.any? { |name| ACTIVE_MODEL_EXTENDS.include?(name) } || false
+        @extends[key]&.any? { |name| ACTIVE_MODEL_EXTENDS.include?(name) }
     end
 
     # @return [Array<String>] the superclasses of the class defined in the scanned files, nearest first, without
@@ -221,11 +214,7 @@ module I18n::Tasks::Scanners::PrismScanners
             name = constant_name(argument)
             next unless name
 
-            if node.name == :include
-              @hierarchy.add_include(@current_class_key, name)
-            else
-              @hierarchy.add_extend(@current_class_key, name)
-            end
+            (node.name == :include) ? @hierarchy.add_include(@current_class_key, name) : @hierarchy.add_extend(@current_class_key, name)
           end
           return
         end
