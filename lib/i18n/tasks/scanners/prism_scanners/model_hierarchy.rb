@@ -6,8 +6,17 @@ require "set"
 module I18n::Tasks::Scanners::PrismScanners
   # Collects Ruby class inheritance from Prism ASTs so Rails model translation
   # lookups (`human_attribute_name` and `model_name.human`) can follow
-  # single-table inheritance chains.
+  # single-table inheritance chains, and use the `activemodel` scope for Active Model classes.
   class ModelHierarchy
+    # Classes whose subclasses are Active Record models, so their translations are under `activerecord`.
+    ACTIVE_RECORD_BASE_KEYS = %w[active_record/base application_record].to_set.freeze
+
+    # Modules whose `include` gives a class the `activemodel` translation scope: each extends ActiveModel::Translation.
+    ACTIVE_MODEL_INCLUDES = %w[ActiveModel::Model ActiveModel::API ActiveModel::Validations].to_set.freeze
+
+    # Modules whose `extend` gives a class the `activemodel` translation scope.
+    ACTIVE_MODEL_EXTENDS = %w[ActiveModel::Translation].to_set.freeze
+
     BASE_CLASS_KEYS = %w[
       active_record/base
       application_record
@@ -55,6 +64,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @superclasses = {}
       @abstract_classes = Set.new
       @includes = {}
+      @extends = {}
     end
 
     def add_ast(node)
@@ -76,6 +86,11 @@ module I18n::Tasks::Scanners::PrismScanners
       (@includes[class_key] ||= []) << module_name
     end
 
+    # @param module_name [String] as written, e.g. "ActiveModel::Translation".
+    def add_extend(class_key, module_name)
+      (@extends[class_key] ||= []) << module_name
+    end
+
     # @return [Array<String>] the modules that the class and its superclasses defined in the scanned files include,
     #   as written, the class's own first.
     def includes_for(model_key)
@@ -95,10 +110,34 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # Returns ancestor model i18n keys (excluding `model_key` itself) in Rails
     # lookup order, stopping before abstract or framework base classes.
+    # For an Active Model class, only the superclasses that are Active Model classes themselves, as Rails looks up only
+    # the ancestors that respond to `model_name`.
     def ancestors_for(model_key)
-      superclass_chain(model_key).take_while do |key|
+      chain = superclass_chain(model_key)
+      chain = chain.first([model_key, *chain].rindex { |key| active_model_class?(key) }) if active_model?(model_key)
+      chain.take_while do |key|
         !BASE_CLASS_KEYS.include?(key) && !@abstract_classes.include?(key)
       end
+    end
+
+    # @return ["activerecord", "activemodel"] the scope of the model's translations, as Rails's `i18n_scope`.
+    def i18n_scope(model_key)
+      active_model?(model_key) ? "activemodel" : "activerecord"
+    end
+
+    # A class that includes or extends an Active Model module, itself or in a superclass, and does not inherit from
+    # ActiveRecord::Base, ApplicationRecord or an abstract class: in an Active Record model, the module changes nothing.
+    # A class not defined in the scanned files is taken for an Active Record model.
+    private def active_model?(model_key)
+      classes = [model_key, *superclass_chain(model_key)]
+      classes.none? { |key| ACTIVE_RECORD_BASE_KEYS.include?(key) || @abstract_classes.include?(key) } &&
+        classes.any? { |key| active_model_class?(key) }
+    end
+
+    # Whether the class itself includes or extends an Active Model module that gives it `i18n_scope`.
+    private def active_model_class?(key)
+      @includes[key]&.any? { |name| ACTIVE_MODEL_INCLUDES.include?(name) } ||
+        @extends[key]&.any? { |name| ACTIVE_MODEL_EXTENDS.include?(name) }
     end
 
     # @return [Array<String>] the superclasses of the class defined in the scanned files, nearest first, without
@@ -170,10 +209,12 @@ module I18n::Tasks::Scanners::PrismScanners
           @hierarchy.mark_abstract(@current_class_key)
           return
         end
-        if @current_class_key && node.name == :include && node.receiver.nil?
+        if @current_class_key && (node.name == :include || node.name == :extend) && node.receiver.nil?
           node.arguments&.arguments&.each do |argument|
             name = constant_name(argument)
-            @hierarchy.add_include(@current_class_key, name) if name
+            next unless name
+
+            (node.name == :include) ? @hierarchy.add_include(@current_class_key, name) : @hierarchy.add_extend(@current_class_key, name)
           end
           return
         end
