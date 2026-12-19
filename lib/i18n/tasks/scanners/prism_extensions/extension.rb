@@ -5,7 +5,7 @@ require_relative "../prism_scanners/arguments"
 require_relative "context"
 
 module I18n::Tasks::Scanners
-  # Extensions of the Prism scanner. See "Prism extensions" in the README.
+  # Extensions of the Prism scanner. See skills/i18n-tasks-prism-extension/references/prism-extensions.md.
   module PrismExtensions
     # A key used by a call that an extension's {Extension#match} found. Build it with {Extension#translation}.
     #
