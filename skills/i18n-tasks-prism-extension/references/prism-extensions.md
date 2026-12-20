@@ -132,7 +132,7 @@ For each method call, the Prism scanner asks, in this order:
    `default_i18n_subject`).
 
 The first that matches claims the call, and later ones are not asked. This prevents duplicate occurrences, and lets
-an extension replace a Rails rule for the calls it claims, e.g. `human_attribute_name` of ActiveModel classes.
+an extension replace a Rails rule for the calls it claims, e.g. `human_attribute_name` of AttrJson models.
 `match` returning `nil` leaves the call to the Rails rules. The arguments and block of a call claimed by an extension are
 still visited, so `page_title(t(".a"))` finds both keys, and in a controller an action that calls a method of the
 controller still gets that method's keys. Calls the built-in Rails rules handle are an exception: their arguments
@@ -140,9 +140,10 @@ and block are not visited (except for `before_action`).
 
 ### ActiveModel attributes (AttrJson)
 
-The Rails rules use `activemodel` keys for classes that include `ActiveModel::Model`, `ActiveModel::API` or
-`ActiveModel::Validations`, or extend `ActiveModel::Translation`, themselves. They don't follow other modules, so an
-AttrJson model (`include AttrJson::Model`) still gets `activerecord.attributes`
+The Rails rules use `activemodel` keys for a class that includes `ActiveModel::Model`, `ActiveModel::API` or
+`ActiveModel::Validations`, or extends `ActiveModel::Translation`, and for its subclasses. The module must be named in
+the class or a superclass: other modules are not followed, so an AttrJson model (`include AttrJson::Model`) still gets
+`activerecord.attributes`
 ([#738](https://github.com/glebm/i18n-tasks/issues/738)). An extension claims those calls and leaves the others to the
 Rails rule:
 
