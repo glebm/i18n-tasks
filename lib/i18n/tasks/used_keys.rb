@@ -155,7 +155,33 @@ module I18n::Tasks
 
     # @return [Array<Scanners::Results::KeyOccurrences>] frozen, kept for each strictness
     def used_key_occurrences(strict)
-      (@keys_used_in_source_tree ||= {})[strict?(strict)] ||= scanner(strict: strict).keys.freeze
+      scanned_key_occurrences(strict).first
+    end
+
+    # The calls that may look keys up with `count:` without using them, from the strict scan, for `missing`.
+    # See {Scanners::Results::Occurrence#hint}.
+    # @return [Array<Scanners::Results::KeyOccurrences>] frozen
+    def plural_hint_occurrences
+      scanned_key_occurrences(true).last
+    end
+
+    # @return [Array(Array<Scanners::Results::KeyOccurrences>, Array<Scanners::Results::KeyOccurrences>)] the used keys
+    #   and the hints, frozen, kept for each strictness
+    def scanned_key_occurrences(strict)
+      (@keys_used_in_source_tree ||= {})[strict?(strict)] ||= begin
+        used = []
+        hints = []
+        scanner(strict: strict).keys.each do |key_occurrences|
+          occurrences = key_occurrences.occurrences
+          # Most keys have no hints: keep them as they are
+          next used << key_occurrences if occurrences.none?(&:hint)
+
+          hinted, own = occurrences.partition(&:hint)
+          used << Scanners::Results::KeyOccurrences.new(key: key_occurrences.key, occurrences: own) if own.any?
+          hints << Scanners::Results::KeyOccurrences.new(key: key_occurrences.key, occurrences: hinted)
+        end
+        [used.freeze, hints.freeze].freeze
+      end
     end
 
     # Puts the key tree under a `used` root in place, without copying it.
@@ -171,22 +197,20 @@ module I18n::Tasks
     end
 
     # keys in the source that end with a ., e.g. t("category.#{ cat.i18n_key }") or t("category." + category.key)
-    def expr_key_re
-      @expr_key_re ||= compile_key_pattern "{#{expr_key_patterns.values * ","}}"
-    end
-
-    # @return [Hash{String => String}] dynamic keys used in the source, mapped to key patterns that match them.
     # @param [String] replacement for interpolated values.
-    def expr_key_patterns(replacement: "*:")
-      @expr_key_patterns ||= begin
+    def expr_key_re(replacement: "*:")
+      @expr_key_re ||= begin
         # disallow patterns with no keys
         ignore_pattern_re = /\A[.#{replacement}]*\z/
-        used_in_source_tree(strict: false).key_names.each_with_object({}) do |k, patterns|
-          next unless k.end_with?(".") || k =~ /\#{/
-
+        patterns = used_in_source_tree(strict: false).key_names.select do |k|
+          k.end_with?(".") || k =~ /\#{/
+        end.map do |k|
           pattern = "#{replace_key_exp(k, replacement)}#{replacement if k.end_with?(".")}"
-          patterns[k] = pattern unless pattern =~ ignore_pattern_re
-        end
+          next if pattern =~ ignore_pattern_re
+
+          pattern
+        end.compact
+        compile_key_pattern "{#{patterns * ","}}"
       end
     end
 

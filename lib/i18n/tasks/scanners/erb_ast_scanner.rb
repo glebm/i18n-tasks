@@ -114,7 +114,8 @@ module I18n::Tasks::Scanners
             raw_key: occurrence.raw_key,
             default_arg: occurrence.default_arg,
             candidate_keys: occurrence.candidate_keys,
-            plural: occurrence.plural
+            plural: occurrence.plural,
+            hint: occurrence.hint
           )
         ]
       end
@@ -137,7 +138,8 @@ module I18n::Tasks::Scanners
             raw_key: occurrence.raw_key,
             default_arg: occurrence.default_arg,
             candidate_keys: occurrence.candidate_keys,
-            plural: occurrence.plural
+            plural: occurrence.plural,
+            hint: occurrence.hint
           )
         ]
       end

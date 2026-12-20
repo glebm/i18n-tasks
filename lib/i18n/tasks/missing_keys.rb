@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "set"
+require "i18n/tasks/plural_usage"
 module I18n::Tasks
   module MissingKeys # rubocop:disable Metrics/ModuleLength
     MISSING_TYPES = %w[
@@ -104,7 +105,8 @@ module I18n::Tasks
     end
 
     # @return [Data::LocaleForest]
-    def missing_plural_locale_forest(locales, _base = base_locale)
+    def missing_plural_locale_forest(locales, base = base_locale)
+      usage = plural_usage(base)
       locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
         required_keys = required_plural_keys_for_locale(locale)
         next if required_keys.empty?
@@ -117,7 +119,7 @@ module I18n::Tasks
           present_keys = Set.new(children.map { |c| c.key.to_sym })
           next if ignore_key?(full_key, :missing)
           next if present_keys.superset?(required_keys)
-          next if prism_scanner_active? && key_used_only_without_count?(full_key)
+          next if usage&.skip?(full_key)
 
           # `derive` copies the data, so the stored node's data is not created or changed
           copy = node.derive(value: children.to_hash, children: nil).tap do |c|
@@ -334,64 +336,37 @@ module I18n::Tasks
 
     private
 
-    # @return [Hash{String => Set<Results::Occurrence>}] every key the source may use, including candidate keys.
-    def source_key_occurrences_map
-      @source_key_occurrences_map ||= {}.tap do |map|
-        # used_tree replaces the occurrences of keys it resolves references for, so read both trees.
-        [used_in_source_tree(strict: false), used_tree(strict: false)].each do |tree|
-          tree.nodes do |node|
-            occurrences = node.data[:occurrences]
-            next if occurrences.blank?
+    # @return [PluralUsage, nil] the plural groups that the source never uses with `count:`, or nil when none can be
+    #   skipped: without Prism, with `search.plural_usage: false`, or when the base locale has all plural forms.
+    def plural_usage(base)
+      return unless search_config.fetch(:plural_usage, true) && prism_scanner_active?
 
-            occurrences.each do |occurrence|
-              [node.full_key(root: false), *occurrence.candidate_keys].compact.each do |key|
-                (map[key] ||= Set.new) << occurrence
-              end
-            end
-          end
-        end
-      end
+      candidates = incomplete_plural_groups(base)
+      return if candidates.empty?
+
+      PluralUsage.new(
+        candidates:,
+        used: used_key_tree,
+        hints: plural_hint_occurrences,
+        replace_key_exp: method(:replace_key_exp),
+        log: ->(message) { log_verbose message }
+      )
     end
 
-    # A key is skipped only when it is used, every use is known to omit `count:` (`plural: false`),
-    # and no dynamic key that may be used with `count:` could be this key.
-    def key_used_only_without_count?(key)
-      (@key_used_only_without_count ||= {}).fetch(key) do
-        occurrences = source_key_occurrences_map.fetch(key, []).to_a +
-          dynamic_source_key_patterns.flat_map { |pattern, occs| pattern.match?(key) ? occs.to_a : [] }
-        @key_used_only_without_count[key] = occurrences.any? &&
-          occurrences.all? { |occ| occ.plural == false } &&
-          dynamic_plural_key_patterns.none? { |pattern| pattern.match?(key) }
-      end
-    end
+    # @return [Set<String>] the plural groups of the locale that lack some of its plural forms
+    def incomplete_plural_groups(locale)
+      required_keys = required_plural_keys_for_locale(locale)
+      groups = Set.new
+      return groups if required_keys.empty?
 
-    # Dynamic keys that may be used with `count:`, such as `t("items.#{type}", count: n)` or `t(key, count: n)`.
-    # Unlike for `unused`, each `#{...}` matches any number of key segments, and a key with no static text
-    # matches every key, so that such a call never hides missing plural forms.
-    def dynamic_plural_key_patterns
-      @dynamic_plural_key_patterns ||= source_key_occurrences_map.filter_map do |source_key, occurrences|
-        next unless source_key.include?('#{') || source_key.end_with?(".")
-        next if occurrences.all? { |occ| occ.plural == false }
-
-        placeholder = "\u0000"
-        pattern = Regexp.escape(replace_key_exp(source_key, placeholder)).gsub(placeholder, ".*")
-        pattern += ".*" if source_key.end_with?(".")
-        /\A#{pattern}\z/
+      each_stored_plural_group(locale_tree_view(locale)) do |path, node|
+        groups << path.to_s unless Set.new(node.children.map { |c| c.key.to_sym }).superset?(required_keys)
       end
-    end
-
-    # Dynamic keys such as `"items.#{type}"`, with their occurrences, matched the same way as for `unused`.
-    def dynamic_source_key_patterns
-      @dynamic_source_key_patterns ||= expr_key_patterns.filter_map do |source_key, pattern|
-        occurrences = source_key_occurrences_map[source_key]
-        [compile_key_pattern(pattern), occurrences] if occurrences
-      end
+      groups
     end
 
     def prism_scanner_active?
-      return @prism_scanner_active if defined?(@prism_scanner_active)
-
-      @prism_scanner_active = search_config[:prism].present? ||
+      search_config[:prism].present? ||
         search_config[:scanners].any? { |(_class_name, args)| args&.dig(:prism).present? }
     end
   end

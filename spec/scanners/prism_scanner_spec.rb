@@ -1980,19 +1980,66 @@ RSpec.describe "PrismScanner" do
       expect(occurrences.first.first).to eq("items.\#{ {type: :book}[:type] }")
     end
 
-    it "reports calls with count: whose key cannot be read as dynamic keys when not strict" do
-      source = <<~'RUBY'
+    it "keeps calls with count: whose key cannot be read out of the keys when not strict" do
+      source = <<~RUBY
         t(key, count: n)
         t(:items, scope: scope, count: n)
-        t(:"shop.#{type}", count: n)
         t(:label, scope: scope)
       RUBY
 
-      occurrences = process_string("app/views/example.html.erb", source, strict: false)
+      expect(process_string("app/views/example.html.erb", source, strict: false)).to be_empty
+    end
 
-      expect(occurrences.map { |key, occurrence| [key, occurrence.plural] }).to eq(
-        [["\#{key}", true], ["\#{scope}.items", true], ["shop.\#{type}", true]]
-      )
+    describe "hints: keys that a call may look up with count: without using them" do
+      def hints(source, strict: true)
+        process_string("app/lib/a.rb", source, strict:).select { |_key, occ| occ.hint }
+          .map { |key, occ| [key, occ.plural] }
+      end
+
+      it "records default: Symbol fallbacks, with the scope" do
+        source = <<~RUBY
+          t("nope", default: :items, count: 2)
+          t("nope", default: [:"a.b", "Text", :c], scope: "shop", count: 2)
+          t("nope", default: :ignored)
+        RUBY
+
+        expect(hints(source)).to eq([["items", true], ["shop.a.b", true], ["shop.c", true]])
+      end
+
+      it "records Array keys" do
+        expect(hints("I18n.t([:items, :foo], count: 2)")).to eq([["items", true], ["foo", true]])
+      end
+
+      it "records the keys of calls on other receivers and through send" do
+        source = <<~RUBY
+          helpers.t("items", count: 2)
+          view_context.translate(:labels, **opts)
+          I18n.public_send(:t, "sizes", count: 2)
+          ::I18n.t("own", count: 2)
+          helpers.t("plain")
+        RUBY
+
+        expect(hints(source)).to eq([["items", true], ["labels", nil], ["sizes", true]])
+      end
+
+      it "records interpolated keys, strict or not" do
+        source = <<~'RUBY'
+          t("items.#{type}", count: 2)
+          t("labels.#{type}")
+        RUBY
+
+        expect(hints(source)).to eq([["items.\#{type}", true]])
+        expect(hints(source, strict: false)).to eq([["items.\#{type}", true]])
+      end
+
+      it "leaves out relative keys and dynamic scopes" do
+        source = <<~RUBY
+          helpers.t(".items", count: 2)
+          t("x", default: :items, scope: scope, count: 2)
+        RUBY
+
+        expect(hints(source)).to be_empty
+      end
     end
 
     it "does not report calls whose key cannot be read when strict" do

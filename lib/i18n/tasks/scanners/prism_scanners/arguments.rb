@@ -15,17 +15,14 @@ module I18n::Tasks::Scanners::PrismScanners
     # @param strict [Boolean] if false, interpolated strings and symbols are read with the source of their dynamic
     #   parts kept, e.g. `"a.#{x}"`, and an element of an array that cannot be read statically is read as its
     #   source, e.g. `\#{action_name}`, as the legacy scanner does with `search.strict: false`.
-    # @param sources [Boolean] with `strict: false`, also read any other value that cannot be read statically as its
-    #   source, e.g. `t(key, count: n)` as `\#{key}`, so that the call is reported as a dynamic key.
     # @return [Array(Array, Hash)] the positional arguments and the keyword arguments, with String keys
-    def read(call_node, strict: true, sources: false)
+    def read(call_node, strict: true)
       arguments = call_node.arguments&.arguments || []
       keywords, positional = arguments.partition { |argument| argument.is_a?(Prism::KeywordHashNode) }
-      sources &&= !strict
 
       [
-        positional.map { |argument| value(argument, strict:, sources:) },
-        keywords.first ? keywords(keywords.first, strict:, sources:) : {}
+        positional.map { |argument| value(argument, strict:) },
+        keywords.first ? keywords(keywords.first, strict:) : {}
       ]
     end
 
@@ -42,6 +39,18 @@ module I18n::Tasks::Scanners::PrismScanners
 
       keys = options_node.elements.map { |element| element.is_a?(Prism::AssocNode) ? value(element.key) : DYNAMIC }
       keys.include?("count") unless keys.any? { |key| !key.is_a?(String) }
+    end
+
+    # The keys of a `default:` keyword argument: Symbols, alone or in an Array, are keys that I18n looks up with the
+    # same options, e.g. `count:`, if the key is missing. Strings are text, and are left out.
+    # @return [Array<String>]
+    def default_keys(call_node)
+      keywords = call_node.arguments&.arguments&.find { |argument| argument.is_a?(Prism::KeywordHashNode) }
+      default = keywords&.elements&.find do |element|
+        element.is_a?(Prism::AssocNode) && key_name(element.key) == "default"
+      end&.value
+      nodes = default.is_a?(Prism::ArrayNode) ? default.elements : [default]
+      nodes.grep(Prism::SymbolNode).map(&:unescaped)
     end
 
     # The text of a literal `default:` keyword argument, which `add-missing` writes as the value.
@@ -83,25 +92,24 @@ module I18n::Tasks::Scanners::PrismScanners
       DYNAMIC.equal?(value)
     end
 
-    def value(node, strict: true, sources: false) # rubocop:disable Metrics/CyclomaticComplexity
+    def value(node, strict: true) # rubocop:disable Metrics/CyclomaticComplexity
       case node
       when Prism::StringNode then node.content
       when Prism::SymbolNode then node.value
       when Prism::IntegerNode then node.value
-      when Prism::ArrayNode then node.elements.map { |element| array_element(element, strict:, sources:) }
+      when Prism::ArrayNode then node.elements.map { |element| array_element(element, strict:) }
       # Shorthand hash syntax, e.g. `scope:` for `scope: scope`.
-      when Prism::ImplicitNode then value(node.value, strict:, sources:)
+      when Prism::ImplicitNode then value(node.value, strict:)
       when Prism::InterpolatedStringNode, Prism::InterpolatedSymbolNode then interpolated(node, strict:)
-      when Prism::NilNode, Prism::TrueNode, Prism::FalseNode then DYNAMIC
-      else sources ? source(node) : DYNAMIC
+      else DYNAMIC
       end
     end
 
-    def keywords(node, strict: true, sources: false)
+    def keywords(node, strict: true)
       node.elements.each_with_object({}) do |element, hash|
         next if element.is_a?(Prism::AssocSplatNode)
 
-        hash[value(element.key)] = value(element.value, strict:, sources:)
+        hash[value(element.key)] = value(element.value, strict:)
       end
     end
 
@@ -125,8 +133,8 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # In non-strict mode, an element that cannot be read statically, e.g. `action_name` in
     # `scope: ["devise.mailer", action_name]`, is read as its source: `\#{action_name}`.
-    def array_element(node, strict:, sources: false)
-      element = value(node, strict:, sources:)
+    def array_element(node, strict:)
+      element = value(node, strict:)
       return element if strict || !dynamic?(element)
       return element if node.is_a?(Prism::NilNode) || node.is_a?(Prism::TrueNode) || node.is_a?(Prism::FalseNode)
 

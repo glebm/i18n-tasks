@@ -29,14 +29,9 @@ module I18n::Tasks::Scanners::PrismExtensions
       return unless receiver?(node.receiver)
 
       # With `search.strict: false`, dynamic keys are kept with the source of their dynamic parts.
-      # Calls that may pass `count:` also keep the source of any other key or scope, e.g. `t(key, count: n)` as
-      # `\#{key}`, so that `missing` still checks the plural forms of the keys they may use.
       # Read without #arguments and #translation, which copy the arguments, as this runs for every translation call.
       # A value that cannot be read stays Arguments::DYNAMIC, which the scope check rejects like nil.
-      plural = I18n::Tasks::Scanners::PrismScanners::Arguments.plural(node)
-      args, keywords = I18n::Tasks::Scanners::PrismScanners::Arguments.read(
-        node, strict: strict?, sources: plural != false
-      )
+      args, keywords = I18n::Tasks::Scanners::PrismScanners::Arguments.read(node, strict: strict?)
       key = args.first
       return unless key.is_a?(String)
 
@@ -48,7 +43,8 @@ module I18n::Tasks::Scanners::PrismExtensions
         candidate_keys: NO_CANDIDATE_KEYS,
         # The literal `default:` text, which `add-missing` writes as the value.
         default_arg: I18n::Tasks::Scanners::PrismScanners::Arguments.default_text(node),
-        plural:
+        # Whether the call passes `count:`, for `missing`
+        plural: I18n::Tasks::Scanners::PrismScanners::Arguments.plural(node)
       )
     end
 

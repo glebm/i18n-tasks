@@ -22,6 +22,8 @@ module I18n::Tasks::Scanners::PrismScanners
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
     VISIBILITY_CALLS = %i[private protected public].freeze
+    TRANSLATE_CALLS = %i[t t! translate translate!].freeze
+    SEND_CALLS = %i[send public_send __send__].freeze
     BUILT_IN_EXTENSIONS = I18n::Tasks::Scanners::PrismExtensions::ExtensionSet.new(
       [I18n::Tasks::Scanners::PrismExtensions::TranslationMethod.new(scanner: nil)]
     )
@@ -116,6 +118,7 @@ module I18n::Tasks::Scanners::PrismScanners
       if VISIBILITY_CALLS.include?(node.name)
         handle_visibility_call(node)
       else
+        add_plural_hints(node)
         unless add_matches(node, @extensions)
           handled_call = handle_rails_call_node(node) { super } if @rails
           return if handled_call
@@ -231,6 +234,73 @@ module I18n::Tasks::Scanners::PrismScanners
         )
       end
       true
+    end
+
+    # Records the keys that a translation call may look up with `count:` without using them as its key, for `missing`
+    # to check their plural forms (see Results::Occurrence#hint): `default: :key` fallbacks, Array keys, interpolated
+    # keys with some static text, e.g. `t("items.#{type}", count: n)` with `search.strict: true`, and the keys of
+    # calls on other receivers, e.g. `helpers.t("items", count: n)`, or through `send(:t, ...)`.
+    # Calls known not to pass `count:` are left out.
+    def add_plural_hints(node)
+      if TRANSLATE_CALLS.include?(node.name)
+        add_plural_hints_for(node, key_index: 0, own_key: !i18n_receiver?(node.receiver))
+      elsif SEND_CALLS.include?(node.name) && translate_name?(node.arguments&.arguments&.first)
+        add_plural_hints_for(node, key_index: 1, own_key: true)
+      end
+    end
+
+    def add_plural_hints_for(node, key_index:, own_key:)
+      # Most calls are `t("key", ...)` on I18n or no receiver, with no default: Symbol: skip them without reading them
+      return unless own_key || hint_shape?(node.arguments&.arguments || [], key_index)
+
+      plural = Arguments.plural(node, positional: key_index + 1)
+      return if plural == false
+
+      args, kwargs = Arguments.read(node, strict: false)
+      scope = kwargs["scope"]
+      static_scope = scope.nil? || scope.is_a?(String) || (scope.is_a?(Array) && scope.all?(String))
+      return unless static_scope
+
+      key = args[key_index]
+      keys = Arguments.default_keys(node)
+      if key.is_a?(Array)
+        keys.concat(key)
+      elsif key.is_a?(String) && (own_key || key.include?("\#{"))
+        keys << key
+      end
+
+      keys.each do |hint_key|
+        # Relative keys depend on where they are looked up, which a hint does not follow.
+        next unless hint_key.is_a?(String) && !hint_key.empty? && !hint_key.start_with?(".")
+
+        parent.add_translation_call(
+          TranslationCall.new(
+            node:, key: hint_key, receiver: nil, options: scope ? {"scope" => scope} : {}, parent:, plural:, hint: true
+          )
+        )
+      end
+    end
+
+    # Whether the key is an Array or interpolated, or there is a `default:` keyword, which may hold Symbols.
+    def hint_shape?(arguments, key_index)
+      key = arguments[key_index]
+      return true if key.is_a?(Prism::ArrayNode) || key.is_a?(Prism::InterpolatedStringNode) ||
+        key.is_a?(Prism::InterpolatedSymbolNode)
+
+      options = arguments.last
+      options.is_a?(Prism::KeywordHashNode) && options.elements.any? do |element|
+        element.is_a?(Prism::AssocNode) && element.key.is_a?(Prism::SymbolNode) && element.key.unescaped == "default"
+      end
+    end
+
+    # @return [Boolean] whether the receiver is none or I18n, as the translation calls the scanner reads have.
+    def i18n_receiver?(node)
+      node.nil? || (node.is_a?(Prism::ConstantReadNode) && node.name == :I18n) ||
+        (node.is_a?(Prism::ConstantPathNode) && node.parent.nil? && node.name == :I18n)
+    end
+
+    def translate_name?(node)
+      (node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)) && TRANSLATE_CALLS.include?(node.unescaped.to_sym)
     end
 
     def handle_comments(node)
