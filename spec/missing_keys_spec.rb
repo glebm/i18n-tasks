@@ -381,167 +381,188 @@ RSpec.describe "MissingKeys" do
     end
   end
 
-  describe "plural detection from scanner" do
-    let(:i18n) { I18n::Tasks::BaseTask.new }
-    let(:plural_config) do
+  # With Prism, `missing` skips the plural forms of a key that every call uses without `count:`.
+  describe "plural forms of keys used without count: (Prism)" do
+    let(:search) { {"paths" => ["app/"], "prism" => "rails"} }
+    let(:locale) do
       {
-        en: {
-          i18n: {
-            plural: {
-              keys: %i[one other],
-              rule: -> {}
-            }
-          }
-        }
+        "items" => {"one" => "Item"},
+        "labels" => {"one" => "Label"},
+        "unused" => {"one" => "Unused"},
+        "label_ref" => :labels,
+        "shop" => {"book" => {"one" => "Book"}, "pen" => {"title" => {"one" => "Pen"}}}
       }
     end
-    let(:locale_data_with_partial_plural) do
-      {"en" => {"en" => {"foo" => {"one" => "One"}}}}
+    let(:app_files) { {} }
+
+    in_test_app do
+      {
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "search" => search}.to_yaml,
+        "config/locales/en.yml" => {"en" => locale}.to_yaml,
+        **app_files
+      }
     end
 
-    before do
-      allow(i18n).to receive_messages(load_rails_i18n_pluralization!: plural_config, external_key?: false, ignore_key?: false)
-      allow(i18n).to receive(:prism_scanner_active?).and_return(true)
-      allow(i18n).to receive(:data) do
-        double("data").tap do |d| # rubocop:disable RSpec/VerifiedDoubles
-          allow(d).to receive(:[]) do |locale|
-            ::I18n::Tasks::Data::Tree::Siblings.from_nested_hash(
-              locale_data_with_partial_plural[locale] || {}
-            )
-          end
+    # @return [Array<String>] the plural groups reported as missing forms in `en`
+    def missing_plural_groups
+      forest = I18n::Tasks::BaseTask.new.missing_plural_locale_forest(%w[en])
+      # Each reported group is a leaf whose value holds the forms it has
+      forest.to_siblings.leaves.map { |node| node.full_key.delete_prefix("en.") }.sort
+    end
+
+    def model(body)
+      {"app/models/item.rb" => "class Item\n  def x\n#{body.gsub(/^/, "    ")}\n  end\nend\n"}
+    end
+
+    context "with a key used only without count:" do
+      let(:app_files) { model(%(t("items")\nt("labels.one"))) }
+
+      it "skips it, and still reports keys used another way or not at all" do
+        expect(missing_plural_groups).to eq(%w[labels shop.book shop.pen.title unused])
+      end
+    end
+
+    context "with a key used in ERB only without count:" do
+      let(:app_files) { {"app/views/items/index.html.erb" => %(<%= t("items") %>\n)} }
+
+      it "skips it" do
+        expect(missing_plural_groups).not_to include("items")
+      end
+    end
+
+    context "with a key used with count:" do
+      let(:app_files) { model(%(t("items", count: n))) }
+
+      it "reports it" do
+        expect(missing_plural_groups).to include("items")
+      end
+    end
+
+    context "with a key used both with and without count:" do
+      let(:app_files) { model(%(t("items")\nt(:items, count: 2))) }
+
+      it "reports it" do
+        expect(missing_plural_groups).to include("items")
+      end
+    end
+
+    context "with options that may hold count:" do
+      let(:app_files) { model(%(t("items", **opts)\nt("labels", opts))) }
+
+      it "reports the keys" do
+        expect(missing_plural_groups).to include("items", "labels")
+      end
+    end
+
+    context "with a key used only through a magic comment" do
+      let(:app_files) { model(%(# i18n-tasks-use t("items")\nfoo)) }
+
+      it "reports it, as the comment does not say how it is used" do
+        expect(missing_plural_groups).to include("items")
+      end
+    end
+
+    context "with a key used in a file read by the pattern scanner" do
+      let(:app_files) { {"app/views/items/index.html.haml" => %(= t("items")\n)} }
+
+      it "reports it, as that scanner does not tell whether count: is passed" do
+        expect(missing_plural_groups).to include("items")
+      end
+    end
+
+    context "with a reference to a key" do
+      context "when used without count:" do
+        let(:app_files) { model(%(t("label_ref"))) }
+
+        it "skips the key it points to" do
+          expect(missing_plural_groups).not_to include("labels")
+        end
+      end
+
+      context "when used with count:" do
+        let(:app_files) { model(%(t("labels")\nt("label_ref", count: 2))) }
+
+        it "reports the key it points to" do
+          expect(missing_plural_groups).to include("labels")
         end
       end
     end
 
-    def make_plural_source_map(key, plural_value)
-      occ = ::I18n::Tasks::Scanners::Results::Occurrence.new(
-        path: "app/views/example.html.erb",
-        line: "t('#{key}')",
-        pos: 0, line_pos: 0, line_num: 1,
-        raw_key: key,
-        plural: plural_value
-      )
-      {key => [occ]}
-    end
+    context "without Prism" do
+      let(:search) { {"paths" => ["app/"]} }
+      let(:app_files) { model(%(t("items"))) }
 
-    context "when a key is used only without count: (Prism scanner, plural: false)" do
-      it "does not report missing plural forms" do
-        allow(i18n).to receive(:source_key_occurrences_map).and_return(make_plural_source_map("foo", false))
-
-        missing = i18n.missing_plural_forest(%w[en])
-        expect(missing.leaves.to_a).to be_empty
+      it "reports every plural group" do
+        expect(missing_plural_groups).to include("items")
       end
     end
 
-    context "when a key is used with count: (Prism scanner, plural: true)" do
-      it "reports missing plural forms" do
-        allow(i18n).to receive(:source_key_occurrences_map).and_return(make_plural_source_map("foo", true))
+    context "with search.strict: false" do
+      let(:search) { {"paths" => ["app/"], "prism" => "rails", "strict" => false} }
 
-        missing = i18n.missing_plural_forest(%w[en])
-        missing_keys = missing.leaves.map { |l| l.full_key(root: false) }
-        expect(missing_keys).to include("foo")
+      context "with a dynamic key used without count:" do
+        let(:app_files) { model(%(t("shop.\#{ {type: :book}[:type] }"))) }
+
+        it "skips the keys it matches, one segment deep" do
+          expect(missing_plural_groups).to include("shop.pen.title")
+          expect(missing_plural_groups).not_to include("shop.book")
+        end
+      end
+
+      context "with a dynamic key used with count:" do
+        let(:app_files) { model(%(t("shop.\#{type}", count: n)\nt("shop.pen.title")\nt("items"))) }
+
+        it "reports the keys it matches at any depth" do
+          expect(missing_plural_groups).to include("shop.book", "shop.pen.title")
+          expect(missing_plural_groups).not_to include("items")
+        end
       end
     end
 
-    context "when a key is not in the source" do
-      it "still reports missing plural forms (conservative: absent keys are always checked)" do
-        allow(i18n).to receive(:source_key_occurrences_map).and_return({})
-
-        missing = i18n.missing_plural_forest(%w[en])
-        missing_keys = missing.leaves.map { |l| l.full_key(root: false) }
-        expect(missing_keys).to include("foo")
-      end
-    end
-
-    context "when scanner produces nil plural (non-Prism scanner)" do
-      it "still reports missing plural forms (backward-compatible behavior)" do
-        allow(i18n).to receive(:source_key_occurrences_map).and_return(make_plural_source_map("foo", nil))
-
-        missing = i18n.missing_plural_forest(%w[en])
-        missing_keys = missing.leaves.map { |l| l.full_key(root: false) }
-        expect(missing_keys).to include("foo")
-      end
-    end
-
-    it "does not scan source files without Prism" do
-      allow(i18n).to receive(:prism_scanner_active?).and_return(false)
-
-      expect(i18n).not_to receive(:source_key_occurrences_map)
-
-      i18n.missing_plural_forest(%w[en])
-    end
-
-    describe "#source_key_occurrences_map" do
-      def occurrence_for(key, candidate_keys: [key])
-        ::I18n::Tasks::Scanners::Results::Occurrence.new(
-          path: "app/views/example.html.erb",
-          line: "t('#{key}')",
-          pos: 0, line_pos: 0, line_num: 1,
-          raw_key: key,
-          candidate_keys: candidate_keys
-        )
+    # A call that may pass count: with a key Prism cannot read may use any key, so it turns the skip off for the
+    # whole app, whatever search.strict says.
+    describe "a call that may pass count: with a key that cannot be read" do
+      shared_examples "turns the skip off for every key" do
+        it "reports keys that are only used without count:" do
+          expect(missing_plural_groups).to include("items")
+        end
       end
 
-      def used_tree_from(*key_occurrences)
-        children = ::I18n::Tasks::Data::Tree::Siblings.from_key_occurrences(key_occurrences)
-        ::I18n::Tasks::Data::Tree::Node.new(key: "used", children: children).to_siblings
+      context "when it is t(key, count: n)" do
+        let(:app_files) { model(%(t("items"))).merge("app/models/other.rb" => "t(key, count: n)\n") }
+
+        include_examples "turns the skip off for every key"
       end
 
-      it "includes occurrences on parent nodes" do
-        parent_occurrence = occurrence_for("foo")
-        child_occurrence = occurrence_for("foo.one")
-        tree = used_tree_from(
-          ::I18n::Tasks::Scanners::Results::KeyOccurrences.new(key: "foo", occurrences: [parent_occurrence]),
-          ::I18n::Tasks::Scanners::Results::KeyOccurrences.new(key: "foo.one", occurrences: [child_occurrence])
-        )
-        allow(i18n).to receive_messages(used_in_source_tree: tree, used_tree: tree)
+      context "when it is in ERB" do
+        let(:app_files) do
+          model(%(t("items"))).merge("app/views/a/b.html.erb" => %(<%= t(key, count: n) %>\n))
+        end
 
-        expect(i18n.send(:source_key_occurrences_map)["foo"]).to include(parent_occurrence)
+        include_examples "turns the skip off for every key"
       end
 
-      it "indexes resolved keys without replacing direct occurrences" do
-        direct_occurrence = occurrence_for("foo")
-        resolved_occurrence = occurrence_for("label", candidate_keys: ["label"])
-        source_tree = used_tree_from(
-          ::I18n::Tasks::Scanners::Results::KeyOccurrences.new(key: "foo", occurrences: [direct_occurrence])
-        )
-        resolved_tree = used_tree_from(
-          ::I18n::Tasks::Scanners::Results::KeyOccurrences.new(key: "foo", occurrences: [resolved_occurrence])
-        )
-        allow(i18n).to receive_messages(used_in_source_tree: source_tree, used_tree: resolved_tree)
+      context "when it is a wrapper passing **opts" do
+        let(:app_files) do
+          model(%(t("items"))).merge("app/helpers/tr_helper.rb" => "def tr(key, **opts) = I18n.t(key, **opts)\n")
+        end
 
-        expect(i18n.send(:source_key_occurrences_map)["foo"]).to contain_exactly(direct_occurrence, resolved_occurrence)
+        include_examples "turns the skip off for every key"
       end
-    end
 
-    it "matches dynamic keys with braces in their interpolation" do
-      dynamic_key = "items.\#{ {type: :book}[:type] }"
-      allow(i18n).to receive_messages(
-        expr_key_patterns: {dynamic_key => "items.*:"},
-        source_key_occurrences_map: make_plural_source_map(dynamic_key, false)
-      )
+      context "when it is t(*args)" do
+        let(:app_files) { model(%(t("items"))).merge("app/models/other.rb" => "t(*args)\n") }
 
-      expect(i18n.send(:key_used_only_without_count?, "items.book")).to be(true)
-      expect(i18n.send(:key_used_only_without_count?, "items.book.title")).to be(false)
-    end
+        include_examples "turns the skip off for every key"
+      end
 
-    it "checks every key when a call with count: has a key with no static text" do
-      allow(i18n).to receive(:source_key_occurrences_map).and_return(
-        make_plural_source_map("foo", false).merge(make_plural_source_map("\#{key}", true))
-      )
+      context "when the call does not pass count:" do
+        let(:app_files) { model(%(t("items"))).merge("app/models/other.rb" => "t(key)\n") }
 
-      expect(i18n.send(:key_used_only_without_count?, "foo")).to be(false)
-    end
-
-    it "checks keys at any depth below a dynamic key used with count:" do
-      allow(i18n).to receive(:source_key_occurrences_map).and_return(
-        make_plural_source_map("items.book.title", false)
-          .merge(make_plural_source_map("other", false))
-          .merge(make_plural_source_map("items.\#{type}", true))
-      )
-
-      expect(i18n.send(:key_used_only_without_count?, "items.book.title")).to be(false)
-      expect(i18n.send(:key_used_only_without_count?, "other")).to be(true)
+        it "keeps the skip" do
+          expect(missing_plural_groups).not_to include("items")
+        end
+      end
     end
   end
 end
