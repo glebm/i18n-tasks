@@ -520,7 +520,7 @@ RSpec.describe "MissingKeys" do
     end
 
     # A call with count: whose key has no static text may use any key. It does not keep every group in the report:
-    # a group it would use with count: lacks forms in the base locale, so the call would already fail there.
+    # a group it would use with count: lacks forms in the base locale, so the call would likely miss a form there too.
     describe "a call with count: whose key cannot be read" do
       shared_examples "keeps the skip" do
         it "skips groups used only without count:" do

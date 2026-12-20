@@ -34,11 +34,17 @@ module I18n::Tasks
       locales ||= self.locales
       types ||= missing_keys_types
       base = base_locale || self.base_locale
+      # The used and plural types read the same used key tree: build it once for this call
+      @missing_used_key_tree = nil
+      @reuse_missing_used_key_tree = true
       types.each_with_object(Data::LocaleForest.new) do |type, forest|
         # A key missing as used (`q`) and keys under it missing from the base locale (`q.r`) are both reported: no
         # warning that the leaf `q` gets children, as it is not in the data
         forest.merge_quietly! send(:"missing_#{type}_locale_forest", locales, base)
       end
+    ensure
+      @missing_used_key_tree = nil
+      @reuse_missing_used_key_tree = false
     end
 
     # @deprecated Use {#eq_base_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
@@ -98,7 +104,7 @@ module I18n::Tasks
 
     # @return [Data::LocaleForest]
     def missing_used_locale_forest(locales, _base = base_locale)
-      used = used_key_tree
+      used = missing_used_key_tree
       locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
         forest.merge! locale => missing_used_keys(locale, used)
       end
@@ -346,11 +352,18 @@ module I18n::Tasks
 
       PluralUsage.new(
         candidates:,
-        used: used_key_tree,
+        used: missing_used_key_tree,
         hints: plural_hint_occurrences,
         replace_key_exp: method(:replace_key_exp),
         log: ->(message) { log_verbose message }
       )
+    end
+
+    # @return [Data::Tree::Siblings] the used key tree, kept while {#missing_locale_forest} runs, as it only reads it
+    def missing_used_key_tree
+      return used_key_tree unless @reuse_missing_used_key_tree
+
+      @missing_used_key_tree ||= used_key_tree
     end
 
     # @return [Set<String>] the plural groups of the locale that lack some of its plural forms

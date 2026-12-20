@@ -32,7 +32,7 @@ module I18n::Tasks::Scanners::PrismScanners
     #   options passed as a variable, e.g. `t(:key, opts)`.
     def plural(call_node, positional: 1)
       arguments = call_node.arguments&.arguments || []
-      options_node = arguments.last if arguments.last.is_a?(Prism::KeywordHashNode) || arguments.last.is_a?(Prism::HashNode)
+      options_node = options_node(call_node)
       rest = options_node ? arguments[...-1] : arguments
       return nil if rest.length > positional || rest.any?(Prism::SplatNode)
       return false unless options_node
@@ -45,12 +45,18 @@ module I18n::Tasks::Scanners::PrismScanners
     # same options, e.g. `count:`, if the key is missing. Strings are text, and are left out.
     # @return [Array<String>]
     def default_keys(call_node)
-      keywords = call_node.arguments&.arguments&.find { |argument| argument.is_a?(Prism::KeywordHashNode) }
-      default = keywords&.elements&.find do |element|
+      default = options_node(call_node)&.elements&.find do |element|
         element.is_a?(Prism::AssocNode) && key_name(element.key) == "default"
       end&.value
       nodes = default.is_a?(Prism::ArrayNode) ? default.elements : [default]
       nodes.grep(Prism::SymbolNode).map(&:unescaped)
+    end
+
+    # @return [Prism::KeywordHashNode, Prism::HashNode, nil] the options: keyword arguments, or a Hash literal passed
+    #   as the last argument, e.g. `t("key", {count: 1})`
+    def options_node(call_node)
+      last = call_node.arguments&.arguments&.last
+      last if last.is_a?(Prism::KeywordHashNode) || last.is_a?(Prism::HashNode)
     end
 
     # The text of a literal `default:` keyword argument, which `add-missing` writes as the value.

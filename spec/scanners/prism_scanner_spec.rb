@@ -2006,6 +2006,16 @@ RSpec.describe "PrismScanner" do
         expect(hints(source)).to eq([["items", true], ["shop.a.b", true], ["shop.c", true]])
       end
 
+      it "records default: fallbacks in options passed as a Hash literal" do
+        expect(hints(%(I18n.t("nope", {default: :items, scope: :shop, count: n})))).to eq([["shop.items", true]])
+      end
+
+      it "resolves relative default: fallbacks of calls without a receiver, as Rails does" do
+        occurrences = process_string("app/views/users/index.html.erb", %(t("x", default: :".sizes", count: 2)))
+
+        expect(occurrences.select { |_key, occ| occ.hint }.map(&:first)).to eq(["users.index.sizes"])
+      end
+
       it "records Array keys" do
         expect(hints("I18n.t([:items, :foo], count: 2)")).to eq([["items", true], ["foo", true]])
       end
@@ -2032,9 +2042,10 @@ RSpec.describe "PrismScanner" do
         expect(hints(source, strict: false)).to eq([["items.\#{type}", true]])
       end
 
-      it "leaves out relative keys and dynamic scopes" do
+      it "leaves out relative keys of calls on a receiver, and dynamic scopes" do
         source = <<~RUBY
           helpers.t(".items", count: 2)
+          I18n.t("x", default: :".items", count: 2)
           t("x", default: :items, scope: scope, count: 2)
         RUBY
 

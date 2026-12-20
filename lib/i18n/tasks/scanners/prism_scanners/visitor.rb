@@ -251,13 +251,14 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def add_plural_hints_for(node, key_index:, own_key:)
       # Most calls are `t("key", ...)` on I18n or no receiver, with no default: Symbol: skip them without reading them
-      return unless own_key || hint_shape?(node.arguments&.arguments || [], key_index)
+      options = Arguments.options_node(node)
+      return unless own_key || hint_shape?(node.arguments&.arguments&.[](key_index), options)
 
       plural = Arguments.plural(node, positional: key_index + 1)
       return if plural == false
 
-      args, kwargs = Arguments.read(node, strict: false)
-      scope = kwargs["scope"]
+      args, = Arguments.read(node, strict: false)
+      scope = options && Arguments.keywords(options, strict: false)["scope"]
       static_scope = scope.nil? || scope.is_a?(String) || (scope.is_a?(Array) && scope.all?(String))
       return unless static_scope
 
@@ -270,8 +271,10 @@ module I18n::Tasks::Scanners::PrismScanners
       end
 
       keys.each do |hint_key|
-        # Relative keys depend on where they are looked up, which a hint does not follow.
-        next unless hint_key.is_a?(String) && !hint_key.empty? && !hint_key.start_with?(".")
+        next unless hint_key.is_a?(String) && !hint_key.empty?
+        # Relative keys, including `default: :".key"`, are resolved like the key of `t(".key")` for calls without a
+        # receiver, as Rails' `translate` helper does. Other calls do not resolve them.
+        next if hint_key.start_with?(".") && node.receiver
 
         parent.add_translation_call(
           TranslationCall.new(
@@ -282,13 +285,11 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     # Whether the key is an Array or interpolated, or there is a `default:` keyword, which may hold Symbols.
-    def hint_shape?(arguments, key_index)
-      key = arguments[key_index]
+    def hint_shape?(key, options)
       return true if key.is_a?(Prism::ArrayNode) || key.is_a?(Prism::InterpolatedStringNode) ||
         key.is_a?(Prism::InterpolatedSymbolNode)
 
-      options = arguments.last
-      options.is_a?(Prism::KeywordHashNode) && options.elements.any? do |element|
+      options&.elements&.any? do |element|
         element.is_a?(Prism::AssocNode) && element.key.is_a?(Prism::SymbolNode) && element.key.unescaped == "default"
       end
     end
