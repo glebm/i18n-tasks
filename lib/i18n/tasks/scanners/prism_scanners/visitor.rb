@@ -272,15 +272,24 @@ module I18n::Tasks::Scanners::PrismScanners
 
       keys.each do |hint_key|
         next unless hint_key.is_a?(String) && !hint_key.empty?
-        # Relative keys, including `default: :".key"`, are resolved like the key of `t(".key")` for calls without a
-        # receiver, as Rails' `translate` helper does. Other calls do not resolve them.
-        next if hint_key.start_with?(".") && node.receiver
 
-        parent.add_translation_call(
-          TranslationCall.new(
-            node:, key: hint_key, receiver: nil, options: scope ? {"scope" => scope} : {}, parent:, plural:, hint: true
+        # I18n drops a leading dot, so `I18n.t("x", default: :".key")`, and `t` in controllers and mailers, look up
+        # `key`. Only Rails' view helper resolves it like `t(".key")`: for calls without a receiver, record both.
+        if hint_key.start_with?(".")
+          absolute = hint_key.sub(/\A\.+/, "")
+          hint_keys = node.receiver ? [absolute] : [hint_key, absolute]
+        else
+          hint_keys = [hint_key]
+        end
+        hint_keys.each do |key|
+          next if key.empty?
+
+          parent.add_translation_call(
+            TranslationCall.new(
+              node:, key:, receiver: nil, options: scope ? {"scope" => scope} : {}, parent:, plural:, hint: true
+            )
           )
-        )
+        end
       end
     end
 

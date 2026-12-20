@@ -6,8 +6,8 @@ module I18n::Tasks
   #
   # A group is skipped only when all of these hold:
   # - It lacks plural forms in the base locale too, so a call with `count:` would likely already miss a form in the
-  #   base locale (the Pluralization backend of rails-i18n may still find `other`). A group that is complete in the base locale but lacks forms in another one, the usual translation gap, is
-  #   always reported.
+  #   base locale (the Pluralization backend of rails-i18n may still find `other`). A group that is complete in the
+  #   base locale but lacks forms in another one, the usual translation gap, is always reported.
   # - The Prism scanner finds the group, or its forms (`sizes.one`), used by literal keys, and none of these uses
   #   passes `count:` or may pass it (`**opts`, magic comments, literal keys found by other scanners).
   # - No call may look it up with `count:` another way: a `default: :sizes` fallback, `helpers.t("sizes", count: n)`,
@@ -15,7 +15,7 @@ module I18n::Tasks
   #
   # A dynamic key with no static text, e.g. `t(key, count: n)`, is not taken into account: it may be any key, so
   # it would turn the check off for every group, and the first rule mostly covers it. Nor are calls that the scanners
-  # cannot read: a relative key in a helper, a dynamic `scope:`, or `helpers.t` and interpolated keys in HAML or Slim.
+  # cannot read: a relative key in a helper, a dynamic `scope:`, or, in HAML or Slim, anything but a literal key.
   class PluralUsage
     # @param candidates [Set<String>] the plural groups that lack forms in the base locale
     # @param used [Data::Tree::Siblings] the used key tree (strict, references resolved)

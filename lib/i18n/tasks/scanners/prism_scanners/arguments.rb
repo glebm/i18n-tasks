@@ -49,7 +49,13 @@ module I18n::Tasks::Scanners::PrismScanners
         element.is_a?(Prism::AssocNode) && key_name(element.key) == "default"
       end&.value
       nodes = default.is_a?(Prism::ArrayNode) ? default.elements : [default]
-      nodes.grep(Prism::SymbolNode).map(&:unescaped)
+      # `:"#{kind}_sizes"` is read as a dynamic key, `\#{kind}_sizes`
+      nodes.filter_map do |node|
+        case node
+        when Prism::SymbolNode then node.unescaped
+        when Prism::InterpolatedSymbolNode then interpolated(node, strict: false)
+        end
+      end
     end
 
     # @return [Prism::KeywordHashNode, Prism::HashNode, nil] the options: keyword arguments, or a Hash literal passed
