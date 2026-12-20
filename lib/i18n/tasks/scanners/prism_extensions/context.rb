@@ -77,7 +77,8 @@ module I18n::Tasks::Scanners
 
       # @param model_key [String] e.g. "admin/user"
       # @return [Array<String>] the keys of the model's superclasses defined in the scanned files, nearest first,
-      #   stopping before abstract classes and base classes such as ApplicationRecord.
+      #   stopping before abstract classes and base classes such as ApplicationRecord. For an Active Model class, only
+      #   the superclasses that are Active Model classes too, as Rails looks keys up under those only.
       def model_ancestors(model_key)
         @visitor&.model_ancestors(model_key) || []
       end

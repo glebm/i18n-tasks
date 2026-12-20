@@ -44,6 +44,7 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
   - [Usage search](#usage-search)
     - [Prism-based scanner](#prism-based-scanner)
   - [Fine-tuning](#fine-tuning)
+    - [JavaScript and other files read by the regexp scanner](#javascript-and-other-files-read-by-the-regexp-scanner)
   - [Environment variables & dotenv](#environment-variables--dotenv)
 - [Translation backends](#translation-backends)
   - [Google Translate](#google-translate)
@@ -459,6 +460,9 @@ It handles the following cases:
 - Translations called in nested methods
 - `Model.human_attribute_name` calls
 - `Model.model_name.human` calls
+- `activemodel` keys for these calls on Active Model classes, which include `ActiveModel::Model`, `ActiveModel::API` or
+  `ActiveModel::Validations`, or extend `ActiveModel::Translation`, and `activerecord` keys for the rest. Single-table
+  inheritance is followed for both.
 
 Enable it by adding the following to your `config/i18n-tasks.yml`:
 
@@ -535,6 +539,38 @@ or a `Spree.t(key)` method that returns `t "spree.#{key}"`, use the built-in `Pa
 For more complex cases, you can implement a [custom scanner][custom-scanner-docs].
 
 See the [config file][config] to find out more.
+
+#### JavaScript and other files read by the regexp scanner
+
+The regexp scanner finds `t(...)`, `translate(...)`, `I18n.t(...)` and `I18n.translate(...)` calls, and a `scope:`
+keyword argument given first after the key. It does not read a `scope` in a JavaScript options object:
+`I18n.t("name", { scope: "user" })` gives `name`. For such a call, mark the scoped key as used with an
+`i18n-tasks-use` comment (see [Fine-tuning](#fine-tuning)), and add the bare key to `ignore_missing`:
+
+```js
+// i18n-tasks-use t("user.name")
+I18n.t("name", { scope: "user" });
+```
+
+To also find calls on another receiver, such as `i18n.t(...)` with [i18n-js](https://github.com/fnando/i18n), give your
+JavaScript files a scanner of their own with `translate_call`, a regexp of the call's name that replaces the default.
+`search.scanners` replaces the default scanners, so list those too:
+
+```yaml
+search:
+  scanners:
+    - ["::I18n::Tasks::Scanners::RubyScanner", {only: ["*.rb"]}]
+    - ["::I18n::Tasks::Scanners::ErbAstScanner", {only: ["*.erb"]}]
+    - - "::I18n::Tasks::Scanners::PatternWithScopeScanner"
+      - exclude: ["*.erb", "*.rb", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.vue"]
+    # The default translate_call, plus calls on the receiver `i18n.` but not on names such as `my_i18n.`:
+    - - "::I18n::Tasks::Scanners::PatternWithScopeScanner"
+      - only: ["*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.vue"]
+        translate_call: '(?<=^|[^\p{L}_''\-.]|I18n\.|\bi18n\.)t(?:!|ranslate!?)?'
+```
+
+If some of your JavaScript calls another library's `i18n.t`, such as i18next's, leave those files out with
+`search.exclude`.
 
 ### Environment variables & dotenv
 

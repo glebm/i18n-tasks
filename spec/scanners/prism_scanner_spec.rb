@@ -728,6 +728,123 @@ RSpec.describe "PrismScanner" do
       )
     end
 
+    it "uses the activemodel scope for Active Model classes and their subclasses" do
+      source = <<~RUBY
+        class SignupForm
+          include ActiveModel::Model
+
+          def labels
+            [human_attribute_name(:email), model_name.human]
+          end
+        end
+
+        class InviteForm < SignupForm
+          def label
+            human_attribute_name("address.city")
+          end
+        end
+
+        class Search
+          include ::ActiveModel::API
+        end
+
+        class Filter
+          include ActiveModel::Validations
+        end
+
+        class Label
+          extend ActiveModel::Translation
+        end
+
+        class Report < ApplicationRecord
+        end
+      RUBY
+      calls = <<~RUBY
+        Search.human_attribute_name(:query)
+        Filter.model_name.human(count: 2)
+        Label.human_attribute_name(:text)
+        Report.human_attribute_name(:title)
+        Unknown.human_attribute_name(:name)
+      RUBY
+
+      occurrences = process_string("app/models/forms.rb", source + calls)
+      candidates_by_key = occurrences.to_h { |key, occ| [key, occ.candidate_keys] }
+
+      expect(candidates_by_key.keys).to contain_exactly(
+        "activemodel.attributes.signup_form.email",
+        "activemodel.models.signup_form.one",
+        "activemodel.attributes.invite_form/address.city",
+        "activemodel.attributes.search.query",
+        "activemodel.models.filter.other",
+        "activemodel.attributes.label.text",
+        "activerecord.attributes.report.title",
+        "activerecord.attributes.unknown.name"
+      )
+      expect(candidates_by_key["activemodel.attributes.invite_form/address.city"]).to eq(
+        %w[
+          activemodel.attributes.invite_form/address.city
+          activemodel.attributes.signup_form/address.city
+          activemodel.attributes.address.city
+          attributes.address.city
+          attributes.city
+        ]
+      )
+      expect(candidates_by_key["activemodel.models.signup_form.one"]).to eq(
+        %w[activemodel.models.signup_form.one activemodel.models.signup_form]
+      )
+    end
+
+    it "looks up only the superclasses that are Active Model classes" do
+      source = <<~RUBY
+        class Base
+        end
+
+        class Form < Base
+          include ActiveModel::Model
+        end
+
+        class ContactForm < Form
+          def label
+            human_attribute_name(:name)
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/models/contact_form.rb", source)
+      expect(occurrences.first.last.candidate_keys).to eq(
+        %w[
+          activemodel.attributes.contact_form.name
+          activemodel.attributes.form.name
+          attributes.name
+        ]
+      )
+    end
+
+    it "keeps the activerecord scope for Active Record models that include Active Model modules" do
+      source = <<~RUBY
+        class Location < ApplicationRecord
+          include ActiveModel::Validations
+        end
+
+        class Datacenter < Location
+          include ActiveModel::Model
+
+          def label
+            human_attribute_name(:identifier)
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/models/datacenter.rb", source)
+      expect(occurrences.first.last.candidate_keys).to eq(
+        %w[
+          activerecord.attributes.datacenter.identifier
+          activerecord.attributes.location.identifier
+          attributes.identifier
+        ]
+      )
+    end
+
     it "handles cyclic class inheritance without looping" do
       source = <<~RUBY
         class Alpha < Beta

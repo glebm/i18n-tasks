@@ -140,9 +140,11 @@ and block are not visited (except for `before_action`).
 
 ### ActiveModel attributes (AttrJson)
 
-`human_attribute_name` of an ActiveModel class, such as an AttrJson model, uses `activemodel.attributes`, and the
-Rails rule reports `activerecord.attributes` ([#738](https://github.com/glebm/i18n-tasks/issues/738)). An extension
-claims those calls and leaves the others to the Rails rule:
+The Rails rules use `activemodel` keys for classes that include `ActiveModel::Model`, `ActiveModel::API` or
+`ActiveModel::Validations`, or extend `ActiveModel::Translation`, themselves. They don't follow other modules, so an
+AttrJson model (`include AttrJson::Model`) still gets `activerecord.attributes`
+([#738](https://github.com/glebm/i18n-tasks/issues/738)). An extension claims those calls and leaves the others to the
+Rails rule:
 
 ```ruby
 class AttrJsonExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
