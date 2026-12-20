@@ -111,7 +111,7 @@ search:
   ##   `I18n::Tasks::Scanners::PrismExtensions::TranslationMethod`.
   ## - `scopes` resolves relative keys (t(".title")) instead of `relative_roots`. The Rails mode has extensions for
   ##   views, ViewComponent, controllers and mailers; add your own for others, e.g. cells.
-  ## See https://github.com/glebm/i18n-tasks#prism-extensions
+  ## See https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md
   # extensions:
   #   - 'PageTitleExtension'
   #   - 'CellExtension'

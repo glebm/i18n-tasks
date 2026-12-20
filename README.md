@@ -507,6 +507,15 @@ The Prism scanner does not read `ast_matchers` or `receiver_messages`, which are
 
 The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by extensions that implement `scopes`: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. For cells, or components in another folder, implement `scopes(context)` in an `Extension` subclass. One class can implement both `match` and `scopes`.
 
+See [the Prism extensions reference](skills/i18n-tasks-prism-extension/references/prism-extensions.md). The agent skill [i18n-tasks-prism-extension](skills/i18n-tasks-prism-extension/SKILL.md) writes, ports and checks extensions. To install it in Claude Code from this repository's plugin marketplace:
+
+```
+/plugin marketplace add glebm/i18n-tasks
+/plugin install i18n-tasks@i18n-tasks
+```
+
+The plugin follows the `main` branch, not the version of the gem. Claude Code doesn't update plugins from third-party marketplaces by default: run `/plugin marketplace update i18n-tasks` to get the latest, or turn on auto-update under `/plugin` → Marketplaces. Other agents can use the `skills/i18n-tasks-prism-extension` folder from this repository as it is.
+
 ##### Help us out with testing
 
 Please install the latest version of the gem and run `bundle exec i18n-tasks check-prism` which will parse everything with the whitequark/parser-based scanner and then everything with the Prism-scanner and try to compare the results.
