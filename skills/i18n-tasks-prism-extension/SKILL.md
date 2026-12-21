@@ -5,9 +5,9 @@ description: Write, port or debug an i18n-tasks Prism extension (its match or sc
 
 # Writing an i18n-tasks Prism extension
 
-i18n-tasks finds used keys by scanning Ruby with Prism (`search.prism: "rails"` or `"ruby"`). It knows `t`,
-`I18n.t` and, in Rails mode, Rails helpers such as `human_attribute_name`. Calls to a project's own helpers need an
-**extension**: a Ruby class listed in `search.extensions` that implements `match`. The reference is
+When `search.prism` is set to `"rails"` or `"ruby"`, i18n-tasks finds used keys by scanning Ruby with Prism.
+It knows `t`, `I18n.t` and, in Rails mode, Rails helpers such as `human_attribute_name`. Calls to a project's own
+helpers need an **extension**: a Ruby class listed in `search.extensions` that implements `match`. The reference is
 [references/prism-extensions.md](references/prism-extensions.md), next to this file. It describes i18n-tasks `main`.
 `search.extensions` needs i18n-tasks 1.3.0 or later: 1.2.1 and earlier ignore it without a warning. Check the project's
 version first (`bundle exec i18n-tasks --version`).
