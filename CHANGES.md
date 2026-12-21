@@ -1,10 +1,10 @@
-## Unreleased
+## v1.3.0
 
 ### Highlights
 
 - Fixes a v1.2.0 regression that wrote every locale into each file when `data.read` paths lack `%{locale}`. See _Upgrading_. [#813](https://github.com/glebm/i18n-tasks/issues/813)
 - Every command handles keys with a dot in a segment (`"a.b"`) or a blank segment (`nested.`) as themselves, not as a nested key or their parent.
-- Prism: supports `search.strict: false`, and fixes several crashes and wrong keys in controllers.
+- Prism, opt-in with `search.prism`: `search.extensions` finds the keys of your own translation helpers, `search.strict: false` is supported, and several crashes and wrong keys in controllers are fixed. The default scanner is unchanged.
 - `mv`, `cp`, `rm`, `unused` and `missing` are much faster on large projects, and they and `add-missing` use less memory.
 - `i18n-tasks config` no longer prints API keys. [#872](https://github.com/glebm/i18n-tasks/pull/872)
 
