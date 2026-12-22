@@ -76,7 +76,11 @@ module I18n
             # `"a.b"` key as used. That errs on the side of keeping keys.
             next false if !strict && (used_in_expr?(key) || (!depluralized.equal?(path) && used_in_expr?(depluralized.to_s)))
 
-            !key_used?(depluralized, used_keys, extra_used_paths)
+            next false if key_used?(depluralized, used_keys, extra_used_paths)
+
+            # A plural group is reported, and removed, as a whole: it is used if any of its forms is
+            group = plural_group_path(path, depluralized, node)
+            !(group && plural_form_used?(group, used_keys, extra_used_paths, strict: strict))
           end
           forest.merge! root.key => collapse_plural_nodes!(keys)
         end
@@ -95,6 +99,24 @@ module I18n
 
         nodes = node&.parent&.children.presence || data[base_locale].dig(base_locale, *path.parent)&.children
         (nodes && plural_forms?(nodes)) ? path.parent : path
+      end
+
+      # @param depluralized [KeyPath] the result of {#depluralize_path_in} for `path`
+      # @return [KeyPath, nil] the path of the plural group that `path` is a form of, also for the explicit `0` and `1`
+      #   forms, which are not depluralized. nil if it is not a plural form.
+      def plural_group_path(path, depluralized, node)
+        return depluralized unless depluralized.equal?(path)
+
+        path.parent if path.size > 1 && plural_suffix?(node.key) && plural_forms?(node.parent.children)
+      end
+
+      # @param group [KeyPath] the path of a plural group
+      # @return [Boolean] whether the source uses one of its forms by its own key, e.g. `t("cats.one")`
+      def plural_form_used?(group, used_keys, extra_used_paths, strict:)
+        (PluralKeys::CLDR_CATEGORY_KEYS + PluralKeys::EXPLICIT_0_1).any? do |form|
+          path = group.child(form)
+          key_used?(path, used_keys, extra_used_paths) || (!strict && used_in_expr?(path.to_s))
+        end
       end
 
       # @return [UsedPaths, nil] the candidate keys of the source that resolve in the locale, and the keys they
@@ -157,14 +179,14 @@ module I18n
       # Walks the used keys' tree down the path, so that it allocates nothing for each key.
       # @param path [KeyPath]
       # @param used_keys [Data::Tree::Siblings, nil] the key tree of the keys used in the source: a key is used if it
-      #   is a leaf.
+      #   is a leaf, or has occurrences of its own (`t(:section)` next to `t("section.title")`).
       # @param extra_used_paths [UsedPaths, nil]
       def key_used?(path, used_keys, extra_used_paths)
         nodes = used_keys
         path.segments.each do |segment|
           node = nodes&.key_to_node&.[](segment)
           break unless node
-          return true if node.leaf?
+          return true if node.leaf? || (node.data? && node.data[:occurrences].present?)
 
           nodes = node.children
         end

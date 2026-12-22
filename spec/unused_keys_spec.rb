@@ -502,4 +502,87 @@ RSpec.describe "Unused keys" do
       expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly("en.категория.misc")
     end
   end
+
+  describe "keys used next to a key under them" do
+    let(:unused) { task.unused_locale_forest.to_siblings.key_names(root: true) }
+
+    in_test_app do
+      plural = {"one" => "%{count} cat", "other" => "%{count} cats"}
+      {
+        "config/i18n-tasks.yml" => {
+          "base_locale" => "en", "locales" => %w[en sv], "search" => {"paths" => ["app/"]}.merge(search)
+        }.to_yaml,
+        "config/locales/en.yml" => {"en" => {
+          "section" => {"title" => "Title", "body" => "Body"},
+          "referenced" => {"title" => "Title", "body" => "Body"},
+          "ref" => :referenced,
+          "cats" => plural,
+          "sizes" => {"one" => "Small", "two" => "Large"},
+          "versions" => {"0" => "Draft", "1" => "First"},
+          "mixed" => {"1" => "A cat", "other" => "Cats"},
+          "preferences" => {"other" => "Other", "posting" => "Posting"},
+          "dead" => plural,
+          "dead_versions" => {"0" => "Draft", "1" => "First"}
+        }}.to_yaml,
+        "config/locales/sv.yml" => {"sv" => {
+          "sizes" => {"two" => "Stor"}, "preferences" => {"other" => "Annat"}, "dead" => {"other" => "x"}
+        }}.to_yaml,
+        "app/models/example.rb" => <<~RUBY
+          class Example
+            def keys(n)
+              I18n.t("section")
+              I18n.t("section.title")
+              I18n.t("ref")
+              I18n.t("referenced.title")
+              I18n.t("cats", count: n)
+              I18n.t("cats.one")
+              I18n.t("sizes.one")
+              I18n.t("versions.1")
+              I18n.t("mixed.other")
+              I18n.t("preferences.other")
+              I18n.t("preferences.posting")
+            end
+          end
+        RUBY
+      }
+    end
+
+    [{}, {"prism" => "rails"}, {"strict" => false}].each do |search_options|
+      context "with search options #{search_options}" do
+        let(:search) { search_options }
+
+        it "keeps the other keys under a used key, and the plural groups with a used form" do
+          expect(unused).to contain_exactly("en.dead", "en.dead_versions", "sv.dead")
+        end
+
+        it "remove-unused keeps them in the files" do
+          TestCodebase.run_cmd("remove-unused", "--confirm")
+
+          en = YAML.load_file("config/locales/en.yml", permitted_classes: [Symbol])["en"]
+          expect(en.keys).to contain_exactly(
+            "section", "referenced", "ref", "cats", "sizes", "versions", "mixed", "preferences"
+          )
+          expect(en["cats"].keys).to eq %w[one other]
+          expect(en["sizes"].keys).to eq %w[one two]
+          expect(en["versions"].keys).to eq %w[0 1]
+          expect(en["mixed"].keys).to eq %w[1 other]
+          expect(YAML.load_file("config/locales/sv.yml")["sv"].keys).to contain_exactly("sizes", "preferences")
+        end
+      end
+    end
+  end
+
+  describe "a plural group with a form that a dynamic key matches" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        "base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"], "strict" => false}
+      }.to_yaml,
+      "config/locales/en.yml" => {"en" => {"cats" => {"one" => "Cat", "other" => "Cats"}}}.to_yaml,
+      "app/models/example.rb" => %(I18n.t("cats.o\#{x}er")\n)
+    )
+
+    it "is used as a whole" do
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to be_empty
+    end
+  end
 end
