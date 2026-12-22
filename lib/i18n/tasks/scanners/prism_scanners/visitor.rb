@@ -22,6 +22,8 @@ module I18n::Tasks::Scanners::PrismScanners
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
     VISIBILITY_CALLS = %i[private protected public].freeze
+    TRANSLATE_CALLS = %i[t t! translate translate!].freeze
+    SEND_CALLS = %i[send public_send __send__].freeze
     BUILT_IN_EXTENSIONS = I18n::Tasks::Scanners::PrismExtensions::ExtensionSet.new(
       [I18n::Tasks::Scanners::PrismExtensions::TranslationMethod.new(scanner: nil)]
     )
@@ -116,6 +118,7 @@ module I18n::Tasks::Scanners::PrismScanners
       if VISIBILITY_CALLS.include?(node.name)
         handle_visibility_call(node)
       else
+        add_plural_hints(node)
         unless add_matches(node, @extensions)
           handled_call = handle_rails_call_node(node) { super } if @rails
           return if handled_call
@@ -225,11 +228,89 @@ module I18n::Tasks::Scanners::PrismScanners
             options: match.options || {},
             candidate_keys: match.candidate_keys,
             default_arg: match.default_arg,
+            plural: match.plural,
             parent: parent
           )
         )
       end
       true
+    end
+
+    # Records the keys that a translation call may look up with `count:` without using them as its key, for `missing`
+    # to check their plural forms (see Results::Occurrence#hint): `default: :key` fallbacks, Array keys, interpolated
+    # keys with some static text, e.g. `t("items.#{type}", count: n)` with `search.strict: true`, and the keys of
+    # calls on other receivers, e.g. `helpers.t("items", count: n)`, or through `send(:t, ...)`.
+    # Calls known not to pass `count:` are left out.
+    def add_plural_hints(node)
+      if TRANSLATE_CALLS.include?(node.name)
+        add_plural_hints_for(node, key_index: 0, own_key: !i18n_receiver?(node.receiver))
+      elsif SEND_CALLS.include?(node.name) && translate_name?(node.arguments&.arguments&.first)
+        add_plural_hints_for(node, key_index: 1, own_key: true)
+      end
+    end
+
+    def add_plural_hints_for(node, key_index:, own_key:)
+      # Most calls are `t("key", ...)` on I18n or no receiver, with no default: Symbol: skip them without reading them
+      options = Arguments.options_node(node)
+      return unless own_key || hint_shape?(node.arguments&.arguments&.[](key_index), options)
+
+      plural = Arguments.plural(node, positional: key_index + 1)
+      return if plural == false
+
+      args, = Arguments.read(node, strict: false)
+      scope = options && Arguments.keywords(options, strict: false)["scope"]
+      static_scope = scope.nil? || scope.is_a?(String) || (scope.is_a?(Array) && scope.all?(String))
+      return unless static_scope
+
+      key = args[key_index]
+      keys = Arguments.default_keys(node)
+      if key.is_a?(Array)
+        keys.concat(key)
+      elsif key.is_a?(String) && (own_key || key.include?("\#{"))
+        keys << key
+      end
+
+      keys.each do |hint_key|
+        next unless hint_key.is_a?(String) && !hint_key.empty?
+
+        # I18n drops a leading dot, so `I18n.t("x", default: :".key")`, and `t` in controllers and mailers, look up
+        # `key`. Only Rails' view helper resolves it like `t(".key")`: for calls without a receiver, record both.
+        if hint_key.start_with?(".")
+          absolute = hint_key.sub(/\A\.+/, "")
+          hint_keys = node.receiver ? [absolute] : [hint_key, absolute]
+        else
+          hint_keys = [hint_key]
+        end
+        hint_keys.each do |key|
+          next if key.empty?
+
+          parent.add_translation_call(
+            TranslationCall.new(
+              node:, key:, receiver: nil, options: scope ? {"scope" => scope} : {}, parent:, plural:, hint: true
+            )
+          )
+        end
+      end
+    end
+
+    # Whether the key is an Array or interpolated, or there is a `default:` keyword, which may hold Symbols.
+    def hint_shape?(key, options)
+      return true if key.is_a?(Prism::ArrayNode) || key.is_a?(Prism::InterpolatedStringNode) ||
+        key.is_a?(Prism::InterpolatedSymbolNode)
+
+      options&.elements&.any? do |element|
+        element.is_a?(Prism::AssocNode) && element.key.is_a?(Prism::SymbolNode) && element.key.unescaped == "default"
+      end
+    end
+
+    # @return [Boolean] whether the receiver is none or I18n, as the translation calls the scanner reads have.
+    def i18n_receiver?(node)
+      node.nil? || (node.is_a?(Prism::ConstantReadNode) && node.name == :I18n) ||
+        (node.is_a?(Prism::ConstantPathNode) && node.parent.nil? && node.name == :I18n)
+    end
+
+    def translate_name?(node)
+      (node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)) && TRANSLATE_CALLS.include?(node.unescaped.to_sym)
     end
 
     def handle_comments(node)
@@ -255,7 +336,9 @@ module I18n::Tasks::Scanners::PrismScanners
 
         # Process and remap the found translation calls to be for the found comment
         visitor.process.each do |comment_node|
-          parent.add_translation_call(comment_node.with_parent(parent).with_node(commented_node(node, comment)))
+          parent.add_translation_call(
+            comment_node.with_parent(parent).with_node(commented_node(node, comment)).with_plural(nil)
+          )
         end
       end
     end
@@ -317,7 +400,9 @@ module I18n::Tasks::Scanners::PrismScanners
               receiver: nil,
               key: ".subject",
               parent: parent,
-              options: {}
+              options: {},
+              # Rails looks up the subject without `count:`
+              plural: false
             )
           )
           true
@@ -329,7 +414,9 @@ module I18n::Tasks::Scanners::PrismScanners
             receiver: nil,
             key: ".subject",
             parent: parent,
-            options: {}
+            options: {},
+            # The interpolations are passed to the lookup, so they may include `count:`
+            plural: Arguments.plural(node, positional: 0)
           )
         )
         true
@@ -397,7 +484,9 @@ module I18n::Tasks::Scanners::PrismScanners
           key: all_keys.first,
           candidate_keys: all_keys[1..],
           parent: parent,
-          options: kwargs
+          options: kwargs,
+          # Rails passes `count:` to look up the model name
+          plural: true
         )
       )
     end
@@ -415,8 +504,9 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def rails_handle_human_attribute_name(node)
       array_args, keywords = process_arguments(node)
-      # Arguments empty or cannot be processed, e.g. if it is a call
-      return unless array_args.size == 1 && keywords.empty?
+      # Arguments empty or cannot be processed, e.g. if it is a call.
+      # Other options, e.g. `default:`, may stop Rails from using the key.
+      return unless array_args.size == 1 && keywords.except("count").empty?
 
       attribute_name = array_args.first
       return unless attribute_name.is_a?(String)
@@ -437,7 +527,9 @@ module I18n::Tasks::Scanners::PrismScanners
           candidate_keys: attribute_keys[1..],
           receiver: nil,
           parent: parent,
-          options: {}
+          options: keywords,
+          # Rails passes `count:` to look up the attribute name
+          plural: true
         )
       )
     end

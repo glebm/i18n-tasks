@@ -380,4 +380,219 @@ RSpec.describe "MissingKeys" do
       end
     end
   end
+
+  # With Prism, `missing` skips the plural groups that lack forms in the base locale too, when the source only uses
+  # them without `count:`. See I18n::Tasks::PluralUsage.
+  describe "plural groups used without count: (Prism)" do
+    let(:search) { {"paths" => ["app/"], "prism" => "rails"} }
+    let(:en) do
+      {
+        "items" => {"one" => "Item"},
+        "sizes" => {"one" => "Small", "two" => "Large"},
+        "labels" => {"one" => "Label"},
+        "unused" => {"one" => "Unused"},
+        "label_ref" => :labels,
+        "shop" => {"book" => {"one" => "Book"}, "pen" => {"title" => {"one" => "Pen"}}},
+        "complete" => {"one" => "One", "other" => "Other"}
+      }
+    end
+    let(:app_files) { {} }
+
+    in_test_app do
+      {
+        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en ru], "search" => search}.to_yaml,
+        "config/locales/en.yml" => {"en" => en}.to_yaml,
+        "config/locales/ru.yml" => {"ru" => {"complete" => {"one" => "Один", "other" => "Другое"}}}.to_yaml,
+        **app_files
+      }
+    end
+
+    # @return [Array<String>] the plural groups reported as missing forms in the locale
+    def missing_plural_groups(locale = "en")
+      forest = I18n::Tasks::BaseTask.new.missing_plural_locale_forest([locale])
+      # Each reported group is a leaf whose value holds the forms it has
+      forest.to_siblings.leaves.map { |node| node.full_key.delete_prefix("#{locale}.") }.sort
+    end
+
+    def model(body)
+      {"app/models/item.rb" => "class Item\n  def x\n#{body.gsub(/^/, "    ")}\n  end\nend\n"}
+    end
+
+    context "with groups used only without count:" do
+      let(:app_files) { model(%(t("items")\nt("sizes.one")\nt("sizes.two")\nt("complete"))) }
+
+      it "skips them, as a group or by its forms, and reports the others" do
+        expect(missing_plural_groups).to eq(%w[labels shop.book shop.pen.title unused])
+      end
+
+      it "reports a group complete in the base locale that another locale lacks forms of" do
+        expect(missing_plural_groups("ru")).to include("complete")
+      end
+    end
+
+    context "with a group used in ERB only without count:" do
+      let(:app_files) { {"app/views/items/index.html.erb" => %(<%= t("items") %>\n)} }
+
+      it "skips it" do
+        expect(missing_plural_groups).not_to include("items")
+      end
+    end
+
+    context "with a group used with count:" do
+      let(:app_files) { model(%(t("items", count: n)\nt("sizes.one")\nt(:sizes, count: 2))) }
+
+      it "reports it, even when also used without count:" do
+        expect(missing_plural_groups).to include("items", "sizes")
+      end
+    end
+
+    context "with options that may hold count:" do
+      let(:app_files) { model(%(t("items", **opts)\nt("labels", opts))) }
+
+      it "reports the groups" do
+        expect(missing_plural_groups).to include("items", "labels")
+      end
+    end
+
+    context "with a group used only through a magic comment" do
+      let(:app_files) { model(%(t("sizes")\n# i18n-tasks-use t("items")\nfoo)) }
+
+      it "reports it, as the comment does not say how it is used" do
+        expect(missing_plural_groups).to include("items")
+      end
+    end
+
+    context "with a group used in a file read by the pattern scanner" do
+      let(:app_files) { model(%(t("items"))).merge("app/views/items/index.html.haml" => %(= t("items")\n)) }
+
+      it "reports it, as that scanner does not tell whether count: is passed" do
+        expect(missing_plural_groups).to include("items")
+      end
+    end
+
+    context "with a reference to a group" do
+      context "when used without count:" do
+        let(:app_files) { model(%(t("label_ref"))) }
+
+        it "skips the group it points to" do
+          expect(missing_plural_groups).not_to include("labels")
+        end
+      end
+
+      context "when used with count:" do
+        let(:app_files) { model(%(t("labels")\nt("label_ref", count: 2))) }
+
+        it "reports the group it points to" do
+          expect(missing_plural_groups).to include("labels")
+        end
+      end
+    end
+
+    context "with calls that may look a group up with count: without using it" do
+      let(:app_files) do
+        model(<<~'RUBY')
+          t("items")
+          t("sizes")
+          t("labels")
+          t("shop.book")
+          t("unused")
+          t("nope", default: :items, count: 2)
+          helpers.t("sizes", count: 2)
+          I18n.t([:labels, :other], count: 2)
+          t("shop.#{kind}", count: 2)
+          I18n.send(:t, "unused", count: 2)
+        RUBY
+      end
+
+      it "reports the groups they may look up" do
+        expect(missing_plural_groups).to include("items", "sizes", "labels", "shop.book", "unused")
+      end
+
+      it "names the dynamic call with --verbose" do
+        task = I18n::Tasks::BaseTask.new
+        messages = []
+        allow(task).to receive(:log_verbose) { |message = nil| messages << message }
+        task.missing_plural_locale_forest(%w[en])
+        expect(messages).to include(
+          "Checks the plural forms of shop.book: app/models/item.rb:11 may look it up as shop.\#{kind} with count:"
+        )
+      end
+    end
+
+    # A call with count: whose key has no static text may use any key. It does not keep every group in the report:
+    # a group it would use with count: lacks forms in the base locale, so the call would likely miss a form there too.
+    describe "a call with count: whose key cannot be read" do
+      shared_examples "keeps the skip" do
+        it "skips groups used only without count:" do
+          expect(missing_plural_groups).not_to include("items")
+        end
+      end
+
+      context "when it is t(key, count: n)" do
+        let(:app_files) { model(%(t("items"))).merge("app/models/other.rb" => "t(key, count: n)\n") }
+
+        include_examples "keeps the skip"
+      end
+
+      context "when it is in ERB" do
+        let(:app_files) do
+          model(%(t("items"))).merge("app/views/a/b.html.erb" => %(<%= t(key, count: n) %>\n))
+        end
+
+        include_examples "keeps the skip"
+      end
+
+      context "when it is a wrapper passing **opts" do
+        let(:app_files) do
+          model(%(t("items"))).merge("app/helpers/tr_helper.rb" => "def tr(key, **opts) = I18n.t(key, **opts)\n")
+        end
+
+        include_examples "keeps the skip"
+      end
+
+      context "when it is t(*args)" do
+        let(:app_files) { model(%(t("items"))).merge("app/models/other.rb" => "t(*args)\n") }
+
+        include_examples "keeps the skip"
+      end
+
+      context "when the key is interpolated without static text" do
+        let(:app_files) { model(%(t("items")\nt("\#{key}", count: n))) }
+
+        include_examples "keeps the skip"
+      end
+    end
+
+    context "with search.strict: false" do
+      let(:search) { {"paths" => ["app/"], "prism" => "rails", "strict" => false} }
+      let(:app_files) { model(%(t("items")\nt("shop.\#{type}", count: n)\nt("shop.book")\nt(key, count: n))) }
+
+      it "decides the same way" do
+        expect(missing_plural_groups).to include("shop.book")
+        expect(missing_plural_groups).not_to include("items")
+      end
+
+      it "keeps unreadable keys out of the used keys" do
+        expect(I18n::Tasks::BaseTask.new.used_tree.key_names).to contain_exactly("items", "shop.\#{type}", "shop.book")
+      end
+    end
+
+    context "with search.plural_usage: false" do
+      let(:search) { {"paths" => ["app/"], "prism" => "rails", "plural_usage" => false} }
+      let(:app_files) { model(%(t("items"))) }
+
+      it "reports every plural group" do
+        expect(missing_plural_groups).to include("items")
+      end
+    end
+
+    context "without Prism" do
+      let(:search) { {"paths" => ["app/"]} }
+      let(:app_files) { model(%(t("items"))) }
+
+      it "reports every plural group" do
+        expect(missing_plural_groups).to include("items")
+      end
+    end
+  end
 end

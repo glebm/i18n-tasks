@@ -42,7 +42,9 @@ module I18n::Tasks::Scanners::PrismExtensions
         options: keywords,
         candidate_keys: NO_CANDIDATE_KEYS,
         # The literal `default:` text, which `add-missing` writes as the value.
-        default_arg: I18n::Tasks::Scanners::PrismScanners::Arguments.default_text(node)
+        default_arg: I18n::Tasks::Scanners::PrismScanners::Arguments.default_text(node),
+        # Whether the call passes `count:`, for `missing`
+        plural: I18n::Tasks::Scanners::PrismScanners::Arguments.plural(node)
       )
     end
 
