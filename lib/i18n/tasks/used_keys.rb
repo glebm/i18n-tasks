@@ -219,7 +219,8 @@ module I18n::Tasks
       @expr_key_re ||= begin
         # disallow patterns with no keys
         ignore_pattern_re = /\A[.#{replacement}]*\z/
-        patterns = used_in_source_tree(strict: false).key_names.select do |k|
+        # Not from the key tree: there, `a.#{x}` is not a leaf when the source also uses `a.#{x}.title`
+        patterns = used_key_occurrences(false).map(&:key).select do |k|
           k.end_with?(".") || k =~ /\#{/
         end.map do |k|
           pattern = "#{replace_key_exp(k, replacement)}#{replacement if k.end_with?(".")}"
