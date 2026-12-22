@@ -735,11 +735,13 @@ WATSONX_MODEL=<optional>
 in rails-i18n: e.g. `ru` needs `one`, `few` and `many`. Forms that only decimals use, such as the `other` of `ru`, `uk`,
 `be` and `pl`, are not reported: keep them if you pass such counts (`count: 1.5`), as I18n raises an error without them.
 An explicit `1` form replaces `one` where `one` is only used for 1, and `0` replaces `zero` in the same way. This needs
-the pluralization rules of rails-i18n in your app: without them, I18n does not read `0` and `1`.
+the pluralization rules of rails-i18n in your app: without them, I18n does not read `0` and `1`. Quote these keys in YAML
+(`"1": A cat`), as I18n does not find a bare `1:` either. `i18n-tasks normalize` quotes them.
 
 A hash is a plural group if all of its keys are plural forms, in the base locale too if it has the hash. With
 `status: {other: "Other", open: "Open"}` in the base locale, `status.other` is a key like any other in every locale. So
-are the keys of a hash that only has `0` or `1`.
+are the keys of a hash that only has `0` or `1`. If the base locale has `one` and `other` next to ordinary keys, e.g.
+`{one: , other: , title: }`, a translation that only has plural forms there is still a plural group.
 
 With the Prism scanner, a group that lacks plural forms in the base locale too, and that the source only
 reads without `count:`, is not reported: it is a hash that happens to use plural names, such as

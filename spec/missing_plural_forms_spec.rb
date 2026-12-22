@@ -59,6 +59,24 @@ RSpec.describe "Missing plural forms, by the keys of the base locale and the rul
     expect(TestCodebase.run_cmd("missing", "-l", "sv", "-t", "diff")).to include("status.other")
   end
 
+  describe "plural forms next to an ordinary key in the base locale" do
+    before do
+      File.write("config/locales/en.yml", {en: {cats: {one: "a", other: "b", title: "c"}}}.to_yaml)
+      File.write("config/locales/pl.yml", {"pl" => {"cats" => {"one" => "a", "few" => "b", "many" => "c"}}}.to_yaml)
+      File.write("config/locales/sv.yml", {sv: {cats: {"1": "a"}}}.to_yaml)
+    end
+
+    it "`prune` keeps the forms that only the translation needs" do
+      TestCodebase.run_cmd("prune", "--confirm")
+      expect(YAML.load_file("config/locales/pl.yml")["pl"]["cats"].keys).to contain_exactly("one", "few", "many")
+    end
+
+    it "`missing` does not ask for them in the base locale, and reports the forms that a translation lacks" do
+      expect(task.missing_diff_keys("en", "pl")).to be_empty
+      expect(missing_forms).to eq("sv.cats" => %i[other])
+    end
+  end
+
   it "a key of another locale is not hidden by other keys of the base locale" do
     File.write("config/locales/en.yml", {en: base_keys.merge(status: {open: "Open"})}.to_yaml)
     expect(task.missing_diff_keys("en", "sv").key_names(root: true)).to include("status.other")

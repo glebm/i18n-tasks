@@ -73,16 +73,20 @@ module I18n::Tasks::PluralKeys
     plural_form_names?(s) && s.any? { |node| PLURAL_KEY_SUFFIXES.include?(node.key) }
   end
 
-  # Whether the keys under `path` are a plural group: all of them are plural forms, and so are those of the base locale
-  # if it has any there. With `status: {other: , open: }` in the base locale, a translation that only has
-  # `status.other` so far is not a plural group.
+  # Whether the keys under `path` are a plural group: all of them are plural forms, and the base locale, if it has any
+  # keys there, has a plural group too. With `status: {other: , open: }` in the base locale, a translation that only has
+  # `status.other` so far is not a plural group. With `{one: , other: , title: }`, which can be read with `count:`, a
+  # translation without `title` is one: its `few` and `many` are not keys that the base locale lacks.
   # @param path [::I18n::Tasks::KeyPath] the path of the keys' parent, without the locale
   # @param children [Enumerable<::I18n::Tasks::Data::Tree::Node>, nil] the keys, in any locale
   # @param base [String] the base locale
   def plural_group?(path, children, base = base_locale)
     return false unless plural_form_names?(children)
 
-    plural_forms?(locale_tree_view(base).dig(*path)&.children.presence || children)
+    base_children = locale_tree_view(base).dig(*path)&.children.presence
+    return plural_forms?(children) unless base_children
+
+    plural_forms?(base_children) || plural_forms_with_other_keys?(base_children)
   end
 
   def plural_suffix?(key)
@@ -150,6 +154,12 @@ module I18n::Tasks::PluralKeys
 
   def plural_form_names?(nodes)
     nodes.present? && nodes.all? { |node| node.leaf? && plural_suffix?(node.key) }
+  end
+
+  # Whether the nodes have `one` and a form for larger counts, next to any other keys.
+  def plural_forms_with_other_keys?(nodes)
+    keys = nodes.key_to_node
+    keys.key?("one") && %w[few many other].any? { |form| keys.key?(form) }
   end
 
   # The form I18n::Backend::Pluralization picks for the count.
