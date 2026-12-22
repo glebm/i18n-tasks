@@ -155,7 +155,33 @@ module I18n::Tasks
 
     # @return [Array<Scanners::Results::KeyOccurrences>] frozen, kept for each strictness
     def used_key_occurrences(strict)
-      (@keys_used_in_source_tree ||= {})[strict?(strict)] ||= scanner(strict: strict).keys.freeze
+      scanned_key_occurrences(strict).first
+    end
+
+    # The calls that may look keys up with `count:` without using them, from the strict scan, for `missing`.
+    # See {Scanners::Results::Occurrence#hint}.
+    # @return [Array<Scanners::Results::KeyOccurrences>] frozen
+    def plural_hint_occurrences
+      scanned_key_occurrences(true).last
+    end
+
+    # @return [Array(Array<Scanners::Results::KeyOccurrences>, Array<Scanners::Results::KeyOccurrences>)] the used keys
+    #   and the hints, frozen, kept for each strictness
+    def scanned_key_occurrences(strict)
+      (@keys_used_in_source_tree ||= {})[strict?(strict)] ||= begin
+        used = []
+        hints = []
+        scanner(strict: strict).keys.each do |key_occurrences|
+          occurrences = key_occurrences.occurrences
+          # Most keys have no hints: keep them as they are
+          next used << key_occurrences if occurrences.none?(&:hint)
+
+          hinted, own = occurrences.partition(&:hint)
+          used << Scanners::Results::KeyOccurrences.new(key: key_occurrences.key, occurrences: own) if own.any?
+          hints << Scanners::Results::KeyOccurrences.new(key: key_occurrences.key, occurrences: hinted)
+        end
+        [used.freeze, hints.freeze].freeze
+      end
     end
 
     # Puts the key tree under a `used` root in place, without copying it.

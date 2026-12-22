@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "set"
+require "i18n/tasks/plural_usage"
 module I18n::Tasks
   module MissingKeys # rubocop:disable Metrics/ModuleLength
     MISSING_TYPES = %w[
@@ -33,11 +34,17 @@ module I18n::Tasks
       locales ||= self.locales
       types ||= missing_keys_types
       base = base_locale || self.base_locale
+      # The used and plural types read the same used key tree: build it once for this call
+      @missing_used_key_tree = nil
+      @reuse_missing_used_key_tree = true
       types.each_with_object(Data::LocaleForest.new) do |type, forest|
         # A key missing as used (`q`) and keys under it missing from the base locale (`q.r`) are both reported: no
         # warning that the leaf `q` gets children, as it is not in the data
         forest.merge_quietly! send(:"missing_#{type}_locale_forest", locales, base)
       end
+    ensure
+      @missing_used_key_tree = nil
+      @reuse_missing_used_key_tree = false
     end
 
     # @deprecated Use {#eq_base_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
@@ -97,14 +104,15 @@ module I18n::Tasks
 
     # @return [Data::LocaleForest]
     def missing_used_locale_forest(locales, _base = base_locale)
-      used = used_key_tree
+      used = missing_used_key_tree
       locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
         forest.merge! locale => missing_used_keys(locale, used)
       end
     end
 
     # @return [Data::LocaleForest]
-    def missing_plural_locale_forest(locales, _base = base_locale)
+    def missing_plural_locale_forest(locales, base = base_locale)
+      usage = plural_usage(base)
       locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
         required_keys = required_plural_keys_for_locale(locale)
         next if required_keys.empty?
@@ -112,10 +120,12 @@ module I18n::Tasks
         tree = empty_forest
         # Reads the stored tree, not a copy, and copies only the reported groups
         each_stored_plural_group(locale_tree_view(locale)) do |path, node|
+          full_key = path.to_s
           children = node.children
           present_keys = Set.new(children.map { |c| c.key.to_sym })
-          next if ignore_key?(path.to_s, :missing)
+          next if ignore_key?(full_key, :missing)
           next if present_keys.superset?(required_keys)
+          next if usage&.skip?(full_key)
 
           # `derive` copies the data, so the stored node's data is not created or changed
           copy = node.derive(value: children.to_hash, children: nil).tap do |c|
@@ -328,6 +338,49 @@ module I18n::Tasks
         end
       end
       forest
+    end
+
+    private
+
+    # @return [PluralUsage, nil] the plural groups that the source never uses with `count:`, or nil when none can be
+    #   skipped: without Prism, with `search.plural_usage: false`, or when the base locale has all plural forms.
+    def plural_usage(base)
+      return unless search_config.fetch(:plural_usage, true) && prism_scanner_active?
+
+      candidates = incomplete_plural_groups(base)
+      return if candidates.empty?
+
+      PluralUsage.new(
+        candidates:,
+        used: missing_used_key_tree,
+        hints: plural_hint_occurrences,
+        replace_key_exp: method(:replace_key_exp),
+        log: ->(message) { log_verbose message }
+      )
+    end
+
+    # @return [Data::Tree::Siblings] the used key tree, kept while {#missing_locale_forest} runs, as it only reads it
+    def missing_used_key_tree
+      return used_key_tree unless @reuse_missing_used_key_tree
+
+      @missing_used_key_tree ||= used_key_tree
+    end
+
+    # @return [Set<String>] the plural groups of the locale that lack some of its plural forms
+    def incomplete_plural_groups(locale)
+      required_keys = required_plural_keys_for_locale(locale)
+      groups = Set.new
+      return groups if required_keys.empty?
+
+      each_stored_plural_group(locale_tree_view(locale)) do |path, node|
+        groups << path.to_s unless Set.new(node.children.map { |c| c.key.to_sym }).superset?(required_keys)
+      end
+      groups
+    end
+
+    def prism_scanner_active?
+      search_config[:prism].present? ||
+        search_config[:scanners].any? { |(_class_name, args)| args&.dig(:prism).present? }
     end
   end
 end

@@ -731,6 +731,26 @@ WATSONX_MODEL=<optional>
 
 ✔ Plural keys, such as `key.{one,many,other,...}` are fully supported.
 
+`missing` reports a plural group that lacks some of the locale's plural forms, e.g. `ru` needs `one`, `few`, `many`
+and `other`. With the Prism scanner, a group that lacks plural forms in the base locale too, and that the source only
+reads without `count:`, is not reported: it is a hash that happens to use plural names, such as
+`sizes: {one: "Small", two: "Large"}` read as `t("sizes")` or `t("sizes.one")`. A group is still reported when any
+call uses it, or may use it, with `count:`: e.g. `t("sizes", count: n)`, `t("sizes", **options)`,
+`t("x", default: :sizes, count: n)`, `helpers.t("sizes", count: n)`, a dynamic key such as `t("#{kind}_sizes", count: n)`
+(`--verbose` names it), a magic comment (`# i18n-tasks-use t("sizes")`), or a literal key in a file read by another
+scanner, such as `= t("sizes")` in HAML. Calls that the scanners cannot read are not seen: a key with no static text
+(`t(key, count: n)`, a helper that passes its argument on), a relative key in a helper, a dynamic `scope:`, or, in
+HAML, Slim and other files without Prism, anything but a literal key, such as `default:` Symbols, Array keys,
+`helpers.t` and interpolated keys. If such a call uses a group with
+`count:`, add a magic comment for it, e.g. `# i18n-tasks-use t("sizes", count: 1)`.
+To report every plural group, set `search.plural_usage: false`:
+
+```yaml
+search:
+  prism: "rails"
+  plural_usage: false
+```
+
 ### Reference keys
 
 ✔ Reference keys (keys with `:symbol` values) are fully supported. These keys are copied as-is in
