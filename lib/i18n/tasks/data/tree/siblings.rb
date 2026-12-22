@@ -163,10 +163,12 @@ module I18n::Tasks::Data::Tree
     # @param on_leaves_merge [Proc] invoked when a leaf is merged with another leaf
     # @param warn_key_prefix [String, nil] prepended to the keys in warnings, e.g. the locale of a key tree
     # @param warn [Boolean] false not to warn when a leaf gets children, e.g. when merging reports rather than data
-    def merge!(nodes, on_leaves_merge: nil, warn_key_prefix: nil, warn: true)
+    # @param adopt [Boolean] take the nodes that are new here as they are instead of copying them. Only for a tree that
+    #   nothing else holds, e.g. one just built from a file: it must not be used afterwards.
+    def merge!(nodes, on_leaves_merge: nil, warn_key_prefix: nil, warn: true, adopt: false)
       nodes = Siblings.from_nested_hash(nodes) if nodes.is_a?(Hash)
       nodes.each do |node|
-        merge_node! node, on_leaves_merge: on_leaves_merge, warn_key_prefix: warn_key_prefix, warn: warn
+        merge_node! node, on_leaves_merge: on_leaves_merge, warn_key_prefix: warn_key_prefix, warn: warn, adopt: adopt
       end
       self
     end
@@ -204,7 +206,8 @@ module I18n::Tasks::Data::Tree
     end
 
     # @param on_leaves_merge [Proc] invoked when a leaf is merged with another leaf
-    def merge_node!(node, on_leaves_merge: nil, warn_key_prefix: nil, warn: true) # rubocop:disable Metrics/AbcSize
+    # @param adopt (see #merge!)
+    def merge_node!(node, on_leaves_merge: nil, warn_key_prefix: nil, warn: true, adopt: false) # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
       if key_to_node.key?(node.key)
         our = key_to_node[node.key]
         return if our == node
@@ -213,7 +216,7 @@ module I18n::Tasks::Data::Tree
         our.data.merge!(node.data) if node.data?
         if node.children?
           if our.children
-            our.children.merge!(node.children, warn_key_prefix: warn_key_prefix, warn: warn)
+            our.children.merge!(node.children, warn_key_prefix: warn_key_prefix, warn: warn, adopt: adopt)
           else
             conditionally_warn_add_children_to_leaf(our, node.children, warn_key_prefix) if warn
             our.children = node.children
@@ -222,7 +225,7 @@ module I18n::Tasks::Data::Tree
           on_leaves_merge.call(our, node)
         end
       else
-        @list << (key_to_node[node.key] = node.derive(parent: parent))
+        @list << (key_to_node[node.key] = adopt ? node.adopt!(parent) : node.derive(parent: parent))
       end
     end
 

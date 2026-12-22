@@ -1,3 +1,9 @@
+## Unreleased
+
+### Performance
+
+- `normalize`, `check-normalized`, `mv`, `cp` and `rm` are faster on projects with many or large locale files. [#PRNUM](https://github.com/glebm/i18n-tasks/pull/PRNUM)
+
 ## v1.3.0
 
 ### Highlights
