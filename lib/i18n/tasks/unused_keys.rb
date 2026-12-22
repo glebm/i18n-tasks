@@ -78,9 +78,9 @@ module I18n
 
             next false if key_used?(depluralized, used_keys, extra_used_paths)
 
-            # A plural group is reported, and removed, as a whole: it is used if any of its forms is
+            # A plural group is reported, and removed, as a whole: it is kept if any of its forms is used or ignored
             group = plural_group_path(path, depluralized, node)
-            !(group && plural_form_used?(group, used_keys, extra_used_paths, strict: strict))
+            !(group && plural_form_kept?(group, used_keys, extra_used_paths, strict: strict))
           end
           # `remove-unused` removes all of a collapsed group, so only those with every stored key selected are
           forest.merge! root.key => collapse_plural_nodes!(keys) { |node| all_children_selected?(node, root) }
@@ -121,11 +121,13 @@ module I18n
       end
 
       # @param group [KeyPath] the path of a plural group
-      # @return [Boolean] whether the source uses one of its forms by its own key, e.g. `t("cats.one")`
-      def plural_form_used?(group, used_keys, extra_used_paths, strict:)
+      # @return [Boolean] whether the source uses one of its forms by its own key, e.g. `t("cats.one")`, or
+      #   `ignore_unused` lists one. `cats.{one,other}` there also keeps the `few` of a locale that has it.
+      def plural_form_kept?(group, used_keys, extra_used_paths, strict:)
         (PluralKeys::CLDR_CATEGORY_KEYS + PluralKeys::EXPLICIT_0_1).any? do |form|
           path = group.child(form)
-          key_used?(path, used_keys, extra_used_paths) || (!strict && used_in_expr?(path.to_s))
+          key_used?(path, used_keys, extra_used_paths) || ignore_key?(path.to_s, :unused) ||
+            (!strict && used_in_expr?(path.to_s))
         end
       end
 

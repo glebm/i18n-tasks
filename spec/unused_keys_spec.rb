@@ -600,9 +600,9 @@ RSpec.describe "Unused keys" do
       }
     end
 
-    it "are reported on their own" do
+    it "are reported on their own, but not the other forms of a plural group with an ignored form" do
       expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly(
-        "en.preferences.other", "en.cats.other", "ga.preferences.other", "ga.cats.other"
+        "en.preferences.other", "ga.preferences.other"
       )
     end
 
@@ -611,7 +611,7 @@ RSpec.describe "Unused keys" do
 
       %w[en ga].each do |locale|
         expect(YAML.load_file("config/locales/#{locale}.yml")).to eq(
-          locale => {"cats" => {"one" => "Cat"}, "preferences" => {"title" => "Title"}}
+          locale => {"cats" => {"one" => "Cat", "other" => "Cats"}, "preferences" => {"title" => "Title"}}
         )
       end
     end
@@ -690,6 +690,33 @@ RSpec.describe "Unused keys" do
 
       it "keeps the other keys of both" do
         expect(unused).not_to include(a_string_starting_with("en.section"), "en.other")
+      end
+    end
+  end
+
+  describe "a dynamic key and a dynamic key under it" do
+    keys = ["category.\#{key}", "category.\#{key}.title"]
+    [keys, keys.reverse].product([{}, {"prism" => "ruby"}]).each do |ordered_keys, search_options|
+      context "when the source uses #{ordered_keys.join(" before ")} with #{search_options}" do
+        let(:task) { I18n::Tasks::BaseTask.new }
+
+        around do |ex|
+          TestCodebase.setup(
+            "config/i18n-tasks.yml" => {
+              "base_locale" => "en", "locales" => %w[en], "search" => {"strict" => false}.merge(search_options)
+            }.to_yaml,
+            "config/locales/en.yml" => {
+              "en" => {"category" => {"books" => "Books", "films" => {"title" => "Films", "body" => "Body"}}}
+            }.to_yaml,
+            "app/models/example.rb" => ordered_keys.map { |key| "I18n.t(\"#{key}\")\n" }.join
+          )
+          TestCodebase.in_test_app_dir { ex.run }
+          TestCodebase.teardown
+        end
+
+        it "counts both as used" do
+          expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to eq ["en.category.films.body"]
+        end
       end
     end
   end
