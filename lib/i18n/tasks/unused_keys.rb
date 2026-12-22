@@ -82,8 +82,18 @@ module I18n
             group = plural_group_path(path, depluralized, node)
             !(group && plural_form_used?(group, used_keys, extra_used_paths, strict: strict))
           end
-          forest.merge! root.key => collapse_plural_nodes!(keys)
+          # `remove-unused` removes all of a collapsed group, so only those with every stored key selected are
+          forest.merge! root.key => collapse_plural_nodes!(keys) { |node| all_children_selected?(node, root) }
         end
+      end
+
+      # @param node [Data::Tree::Node] a node of a tree selected from the keys under `root`
+      # @return [Boolean] whether it has all the children it has in the data, e.g. not if only `other` was selected
+      #   from `preferences: {other:, title:}`
+      def all_children_selected?(node, root)
+        path = []
+        node.walk_to_root { |ancestor| path.unshift(ancestor.key) }
+        node.children.size == root.children.dig(*path).children.size
       end
 
       # {#depluralize_key} for a key whose node is in hand: looks for the plural forms next to `node`, then in the

@@ -585,4 +585,35 @@ RSpec.describe "Unused keys" do
       expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to be_empty
     end
   end
+
+  describe "unused keys with plural names next to keys to keep" do
+    in_test_app do
+      locale = {"preferences" => {"other" => "Other", "title" => "Title"}, "cats" => {"one" => "Cat", "other" => "Cats"}}
+      {
+        "config/i18n-tasks.yml" => {
+          "base_locale" => "en", "locales" => %w[en ga], "search" => {"paths" => ["app/"]},
+          "ignore_unused" => ["cats.one"]
+        }.to_yaml,
+        "config/locales/en.yml" => {"en" => locale}.to_yaml,
+        "config/locales/ga.yml" => {"ga" => locale}.to_yaml,
+        "app/models/example.rb" => %(I18n.t("preferences.title")\n)
+      }
+    end
+
+    it "are reported on their own" do
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly(
+        "en.preferences.other", "en.cats.other", "ga.preferences.other", "ga.cats.other"
+      )
+    end
+
+    it "remove-unused keeps the used and the ignored keys" do
+      TestCodebase.run_cmd("remove-unused", "--confirm")
+
+      %w[en ga].each do |locale|
+        expect(YAML.load_file("config/locales/#{locale}.yml")).to eq(
+          locale => {"cats" => {"one" => "Cat"}, "preferences" => {"title" => "Title"}}
+        )
+      end
+    end
+  end
 end

@@ -45,6 +45,7 @@
 - `unused` and `remove-unused` no longer report or remove keys that are in use: [#894](https://github.com/glebm/i18n-tasks/pull/894)
   - A plural group whose forms are read by their own keys, e.g. `t("sizes.one")`, was reported as unused, and `remove-unused` deleted all of it. A group is now used if any of its forms is.
   - When the source uses both a key and a key under it, e.g. `t("cats", count: n)` and `t("cats.one")`, or `t("section")` and `t("section.title")`, the other keys under it were reported as unused.
+  - When only some keys of a group were unused and all of those had plural names, `remove-unused` deleted the whole group: with `preferences: {other:, title:}` and only `t("preferences.title")` in the source, it removed `title` too. The same happened to keys in `ignore_unused`, e.g. `cats.one` when `cats.other` is unused.
 - With `search.strict: false`, a dynamic key with multibyte characters before an interpolation, e.g. `t("категория.#{key}.title")`, keeps the part after the interpolation, so matching keys are no longer reported as unused. Dynamic keys are split without `StringScanner`, and i18n-tasks no longer requires `strscan`. [#875](https://github.com/glebm/i18n-tasks/pull/875)
 - Locale files read through `data.read` paths without `%{locale}`, or holding several locales: [#813](https://github.com/glebm/i18n-tasks/issues/813) [#588](https://github.com/glebm/i18n-tasks/issues/588) [#834](https://github.com/glebm/i18n-tasks/pull/834)
   - `normalize` and other commands no longer write every locale into each file, a regression in v1.2.0.
