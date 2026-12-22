@@ -11,12 +11,22 @@ module I18n::Tasks::PluralKeys
   EXPLICIT_0_1 = %w[0 1].freeze
 
   # Turns the groups of plural forms into leaves with a Hash value, in place.
-  # @yieldparam node [::I18n::Tasks::Data::Tree::Node] a group. It is left as it is if the block returns false.
+  # @param tree [::I18n::Tasks::Data::Tree::Siblings]
+  # @yieldparam node [::I18n::Tasks::Data::Tree::Node] a node whose children all have the name of a plural form
+  # @yieldparam path [::I18n::Tasks::KeyPath] its path in the tree
+  # @yieldreturn [Boolean] whether to collapse it. Without a block, {#plural_forms?} decides. A tree with only some of
+  #   the stored keys needs a block: `other` alone may be left of `{other: , title: }`.
   def collapse_plural_nodes!(tree)
     tree.leaves.map(&:parent).compact.uniq.each do |node|
       children = node.children
-      next unless plural_forms?(children)
-      next if block_given? && !yield(node)
+      next unless plural_form_names?(children)
+
+      collapse = if block_given?
+        yield(node, ::I18n::Tasks::KeyPath.new(node.walk_from_root.map(&:key)))
+      else
+        plural_forms?(children)
+      end
+      next unless collapse
 
       node.value = children.to_hash
       node.children = nil
@@ -34,7 +44,7 @@ module I18n::Tasks::PluralKeys
     key_name = last_key_part(key)
     parent_key = key[0..- (key_name.length + 2)]
     nodes = tree("#{locale}.#{parent_key}").presence || (locale != base_locale && tree("#{base_locale}.#{parent_key}"))
-    if nodes && plural_forms?(nodes)
+    if nodes && plural_group?(::I18n::Tasks::KeyPath.parse(parent_key), nodes)
       parent_key
     else
       key
@@ -57,8 +67,22 @@ module I18n::Tasks::PluralKeys
     self
   end
 
+  # Whether the keys of these nodes can be a plural group. {#plural_group?} also looks at the base locale.
+  # Explicit `0` and `1` forms alone are not: they need a form for the other counts, and are e.g. versions or ids.
   def plural_forms?(s)
-    s.present? && s.all? { |node| node.leaf? && plural_suffix?(node.key) }
+    plural_form_names?(s) && s.any? { |node| PLURAL_KEY_SUFFIXES.include?(node.key) }
+  end
+
+  # Whether the keys under `path` are a plural group: all of them are plural forms, and so are those of the base locale
+  # if it has any there. With `status: {other: , open: }` in the base locale, a translation that only has
+  # `status.other` so far is not a plural group.
+  # @param path [::I18n::Tasks::KeyPath] the path of the keys' parent, without the locale
+  # @param children [Enumerable<::I18n::Tasks::Data::Tree::Node>, nil] the keys, in any locale
+  # @param base [String] the base locale
+  def plural_group?(path, children, base = base_locale)
+    return false unless plural_form_names?(children)
+
+    plural_forms?(locale_tree_view(base).dig(*path)&.children.presence || children)
   end
 
   def plural_suffix?(key)
@@ -102,7 +126,31 @@ module I18n::Tasks::PluralKeys
       PLURAL_RULE_COUNTS.map { |count| plural_form_for_count(rule, form_keys, count) }.tally
   end
 
+  # The plural forms that a group in the locale needs: those that the locale's rails-i18n rule selects for some whole
+  # number. Not all the forms that rails-i18n lists: the Polish `other` is only used for decimals. An explicit `0` or
+  # `1` form replaces a form that is only used for that count, such as the English `one`.
+  # @param [String] locale
+  # @param [Array<String>] form_keys the plural forms that the group has
+  # @return [Array<Symbol>] empty if rails-i18n has no plural forms for the locale.
+  def required_plural_forms(locale, form_keys = [])
+    config = rails_i18n_plural_config(locale) || {}
+    listed = config[:keys] || []
+    return listed unless config[:rule].respond_to?(:call)
+
+    # I18n looks these forms up for the counts 0 and 1 before it asks the rule
+    explicit_counts = []
+    explicit_counts << 0 if form_keys.include?("zero") || form_keys.include?("0")
+    explicit_counts << 1 if form_keys.include?("1")
+    @required_plural_forms ||= {}
+    @required_plural_forms[[locale, explicit_counts]] ||=
+      listed & (PLURAL_RULE_COUNTS.to_a - explicit_counts).map { |count| config[:rule].call(count) }
+  end
+
   private
+
+  def plural_form_names?(nodes)
+    nodes.present? && nodes.all? { |node| node.leaf? && plural_suffix?(node.key) }
+  end
 
   # The form I18n::Backend::Pluralization picks for the count.
   def plural_form_for_count(rule, form_keys, count)

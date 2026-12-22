@@ -100,7 +100,9 @@ module I18n::Tasks::Reports
     def missing_rows(forest)
       used_rows = {}
       rows = []
-      forest.each_locale { |_locale, tree| task.collapse_plural_nodes!(tree) }
+      forest.each_locale do |_locale, tree|
+        task.collapse_plural_nodes!(tree) { |node, path| task.plural_group?(path, node.children) }
+      end
       forest.keys do |locale, path, node|
         if node.data[:type] == :missing_used && used_rows.key?(path)
           used_rows[path][:locales] << locale

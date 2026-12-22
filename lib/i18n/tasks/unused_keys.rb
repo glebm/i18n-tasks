@@ -83,17 +83,10 @@ module I18n
             !(group && plural_form_used?(group, used_keys, extra_used_paths, strict: strict))
           end
           # `remove-unused` removes all of a collapsed group, so only those with every stored key selected are
-          forest.merge! root.key => collapse_plural_nodes!(keys) { |node| all_children_selected?(node, root) }
+          forest.merge! root.key => collapse_plural_nodes!(keys) { |node, path|
+            node.children.size == root.children.dig(*path).children.size && plural_group?(path, node.children)
+          }
         end
-      end
-
-      # @param node [Data::Tree::Node] a node of a tree selected from the keys under `root`
-      # @return [Boolean] whether it has all the children it has in the data, e.g. not if only `other` was selected
-      #   from `preferences: {other:, title:}`
-      def all_children_selected?(node, root)
-        path = []
-        node.walk_to_root { |ancestor| path.unshift(ancestor.key) }
-        node.children.size == root.children.dig(*path).children.size
       end
 
       # {#depluralize_key} for a key whose node is in hand: looks for the plural forms next to `node`, then in the
@@ -108,7 +101,7 @@ module I18n
         return path unless path.size > 1 && PluralKeys::PLURAL_KEY_SUFFIXES.include?(path.last)
 
         nodes = node&.parent&.children.presence || data[base_locale].dig(base_locale, *path.parent)&.children
-        (nodes && plural_forms?(nodes)) ? path.parent : path
+        plural_group?(path.parent, nodes) ? path.parent : path
       end
 
       # @param depluralized [KeyPath] the result of {#depluralize_path_in} for `path`
@@ -117,7 +110,7 @@ module I18n
       def plural_group_path(path, depluralized, node)
         return depluralized unless depluralized.equal?(path)
 
-        path.parent if path.size > 1 && plural_suffix?(node.key) && plural_forms?(node.parent.children)
+        path.parent if path.size > 1 && plural_suffix?(node.key) && plural_group?(path.parent, node.parent.children)
       end
 
       # @param group [KeyPath] the path of a plural group

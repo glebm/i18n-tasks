@@ -12,7 +12,7 @@ RSpec.describe "MissingKeys" do
           i18n: {
             plural: {
               keys: %i[one other],
-              rule: -> {}
+              rule: ->(n) { (n == 1) ? :one : :other }
             }
           }
         }

@@ -731,8 +731,17 @@ WATSONX_MODEL=<optional>
 
 ✔ Plural keys, such as `key.{one,many,other,...}` are fully supported.
 
-`missing` reports a plural group that lacks some of the locale's plural forms, e.g. `ru` needs `one`, `few`, `many`
-and `other`. With the Prism scanner, a group that lacks plural forms in the base locale too, and that the source only
+`missing` reports a plural group that lacks some of the plural forms that whole numbers need in the locale, by its rule
+in rails-i18n: e.g. `ru` needs `one`, `few` and `many`. Forms that only decimals use, such as the `other` of `ru`, `uk`,
+`be` and `pl`, are not reported: keep them if you pass such counts (`count: 1.5`), as I18n raises an error without them.
+An explicit `1` form replaces `one` where `one` is only used for 1, and `0` replaces `zero` in the same way. This needs
+the pluralization rules of rails-i18n in your app: without them, I18n does not read `0` and `1`.
+
+A hash is a plural group if all of its keys are plural forms, in the base locale too if it has the hash. With
+`status: {other: "Other", open: "Open"}` in the base locale, `status.other` is a key like any other in every locale. So
+are the keys of a hash that only has `0` or `1`.
+
+With the Prism scanner, a group that lacks plural forms in the base locale too, and that the source only
 reads without `count:`, is not reported: it is a hash that happens to use plural names, such as
 `sizes: {one: "Small", two: "Large"}` read as `t("sizes")` or `t("sizes.one")`. A group is still reported when any
 call uses it, or may use it, with `count:`: e.g. `t("sizes", count: n)`, `t("sizes", **options)`,

@@ -518,11 +518,9 @@ RSpec.describe "Unused keys" do
           "ref" => :referenced,
           "cats" => plural,
           "sizes" => {"one" => "Small", "two" => "Large"},
-          "versions" => {"0" => "Draft", "1" => "First"},
           "mixed" => {"1" => "A cat", "other" => "Cats"},
           "preferences" => {"other" => "Other", "posting" => "Posting"},
-          "dead" => plural,
-          "dead_versions" => {"0" => "Draft", "1" => "First"}
+          "dead" => plural
         }}.to_yaml,
         "config/locales/sv.yml" => {"sv" => {
           "sizes" => {"two" => "Stor"}, "preferences" => {"other" => "Annat"}, "dead" => {"other" => "x"}
@@ -537,7 +535,6 @@ RSpec.describe "Unused keys" do
               I18n.t("cats", count: n)
               I18n.t("cats.one")
               I18n.t("sizes.one")
-              I18n.t("versions.1")
               I18n.t("mixed.other")
               I18n.t("preferences.other")
               I18n.t("preferences.posting")
@@ -552,7 +549,7 @@ RSpec.describe "Unused keys" do
         let(:search) { search_options }
 
         it "keeps the other keys under a used key, and the plural groups with a used form" do
-          expect(unused).to contain_exactly("en.dead", "en.dead_versions", "sv.dead")
+          expect(unused).to contain_exactly("en.dead", "sv.dead")
         end
 
         it "remove-unused keeps them in the files" do
@@ -560,15 +557,61 @@ RSpec.describe "Unused keys" do
 
           en = YAML.load_file("config/locales/en.yml", permitted_classes: [Symbol])["en"]
           expect(en.keys).to contain_exactly(
-            "section", "referenced", "ref", "cats", "sizes", "versions", "mixed", "preferences"
+            "section", "referenced", "ref", "cats", "sizes", "mixed", "preferences"
           )
           expect(en["cats"].keys).to eq %w[one other]
           expect(en["sizes"].keys).to eq %w[one two]
-          expect(en["versions"].keys).to eq %w[0 1]
           expect(en["mixed"].keys).to eq %w[1 other]
           expect(YAML.load_file("config/locales/sv.yml")["sv"].keys).to contain_exactly("sizes", "preferences")
         end
       end
+    end
+  end
+
+  describe "keys named like plural forms that are not a plural group" do
+    in_test_app do
+      {
+        "config/i18n-tasks.yml" => {
+          "base_locale" => "en", "locales" => %w[en ga], "search" => {"paths" => ["app/"]}
+        }.to_yaml,
+        "config/locales/en.yml" => {"en" => {
+          "preferences" => {"other" => "Other", "posting" => "Posting"},
+          "status" => {"other" => "Other", "open" => "Open"},
+          "versions" => {"0" => "Draft", "1" => "First"}
+        }}.to_yaml,
+        "config/locales/ga.yml" => {"ga" => {
+          "preferences" => {"other" => "Eile"},
+          "status" => {"other" => "Eile", "open" => "Oscailte"},
+          "own" => {"other" => "Eile", "open" => "Oscailte"}
+        }}.to_yaml,
+        "app/models/example.rb" => <<~RUBY
+          I18n.t("preferences.other")
+          I18n.t("preferences.posting")
+          I18n.t("status.open")
+          I18n.t("own.open")
+          I18n.t("versions.1")
+        RUBY
+      }
+    end
+
+    # `ga.preferences.other` is used, although all keys under `ga.preferences` are plural forms:
+    # https://github.com/glebm/i18n-tasks/issues/516
+    it "are reported on their own" do
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly(
+        "en.status.other", "en.versions.0", "ga.status.other", "ga.own.other"
+      )
+    end
+
+    it "remove-unused keeps the used keys next to them" do
+      TestCodebase.run_cmd("remove-unused", "--confirm")
+
+      expect(YAML.load_file("config/locales/en.yml")).to eq("en" => {
+        "preferences" => {"other" => "Other", "posting" => "Posting"},
+        "status" => {"open" => "Open"}, "versions" => {"1" => "First"}
+      })
+      expect(YAML.load_file("config/locales/ga.yml")).to eq("ga" => {
+        "preferences" => {"other" => "Eile"}, "status" => {"open" => "Oscailte"}, "own" => {"open" => "Oscailte"}
+      })
     end
   end
 

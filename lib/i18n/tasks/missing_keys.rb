@@ -91,12 +91,12 @@ module I18n::Tasks
       forest = Data::LocaleForest.new
       # present in base but not locale
       (locales - [base]).each do |locale|
-        forest.merge! locale => missing_diff_keys(locale, base)
+        forest.merge! locale => missing_diff_keys(locale, base, base: base)
       end
       if locales.include?(base)
         # present in locale but not base
         (self.locales - [base]).each do |locale|
-          forest.merge! base => missing_diff_keys(base, locale)
+          forest.merge! base => missing_diff_keys(base, locale, base: base)
         end
       end
       forest
@@ -114,22 +114,18 @@ module I18n::Tasks
     def missing_plural_locale_forest(locales, base = base_locale)
       usage = plural_usage(base)
       locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
-        required_keys = required_plural_keys_for_locale(locale)
-        next if required_keys.empty?
-
         tree = empty_forest
         # Reads the stored tree, not a copy, and copies only the reported groups
-        each_stored_plural_group(locale_tree_view(locale)) do |path, node|
+        each_stored_plural_group(locale_tree_view(locale), base) do |path, node|
           full_key = path.to_s
-          children = node.children
-          present_keys = Set.new(children.map { |c| c.key.to_sym })
+          missing_forms = missing_plural_forms(locale, node)
+          next if missing_forms.empty?
           next if ignore_key?(full_key, :missing)
-          next if present_keys.superset?(required_keys)
           next if usage&.skip?(full_key)
 
           # `derive` copies the data, so the stored node's data is not created or changed
-          copy = node.derive(value: children.to_hash, children: nil).tap do |c|
-            c.data.update(type: :missing_plural, missing_keys: (required_keys - present_keys).to_a)
+          copy = node.derive(value: node.children.to_hash, children: nil).tap do |c|
+            c.data.update(type: :missing_plural, missing_keys: missing_forms)
           end
           tree.merge! key_tree_at(path, copy)
         end
@@ -137,11 +133,10 @@ module I18n::Tasks
       end
     end
 
+    # @return [Set<Symbol>] the plural forms that a group in the locale needs, unless it has explicit `0` or `1` forms:
+    #   see {#required_plural_forms}.
     def required_plural_keys_for_locale(locale)
-      @plural_keys_for_locale ||= {}
-      return @plural_keys_for_locale[locale] if @plural_keys_for_locale.key?(locale)
-
-      @plural_keys_for_locale[locale] = Set.new(rails_i18n_plural_config(locale)&.dig(:keys) || [])
+      Set.new(required_plural_forms(locale))
     end
 
     # keys present in compared_to, but not in locale
@@ -155,15 +150,17 @@ module I18n::Tasks
     end
 
     # keys present in compared_to, but not in locale
+    # @param base [String] the base locale, which decides what is a plural group: see {#plural_group?}.
     # @return [Siblings] a key tree (no locale root), its nodes' data pointing at `locale`.
-    def missing_diff_keys(locale, compared_to = base_locale)
+    def missing_diff_keys(locale, compared_to = base_locale, base: base_locale)
       locale_nodes = locale_tree_view(locale)
       external_nodes = data.external(locale)[locale.to_s]&.children
       # Copies only the selected nodes of the stored tree, so their data can be changed below
       locale_tree_view(compared_to).select_key_paths do |path, node|
         # a plural form is present if its group is: the group is the node's parent, not looked up by key.
         # Explicit `0` and `1` forms are not depluralized, as with {#depluralize_key}: they are reported themselves.
-        if path.size > 1 && PluralKeys::PLURAL_KEY_SUFFIXES.include?(node.key) && plural_forms?(node.parent.children)
+        if path.size > 1 && PluralKeys::PLURAL_KEY_SUFFIXES.include?(node.key) &&
+            plural_group?(path.parent, node.parent.children, base)
           path = path.parent
         end
         !stored_value?(locale_nodes.dig(*path)) && !external_nodes&.dig(*path) &&
@@ -262,17 +259,18 @@ module I18n::Tasks
 
     # Like {#plural_nodes}, for a tree from {#locale_tree_view}: yields each group of plural forms with its path,
     # built while walking down.
+    # @param base [String] the base locale: see {#plural_group?}
     # @yieldparam path [KeyPath] the path of the group, without the locale
     # @yieldparam node [Data::Tree::Node] the stored node of the group
-    def each_stored_plural_group(nodes, prefix = KeyPath::EMPTY, &)
+    def each_stored_plural_group(nodes, base, prefix = KeyPath::EMPTY, &)
       nodes.each do |node|
         next unless node.children?
 
         path = prefix.child(node.key)
-        if plural_forms?(node.children)
+        if plural_group?(path, node.children, base)
           yield path, node
         else
-          each_stored_plural_group(node.children, path, &)
+          each_stored_plural_group(node.children, base, path, &)
         end
       end
     end
@@ -366,16 +364,20 @@ module I18n::Tasks
       @missing_used_key_tree ||= used_key_tree
     end
 
-    # @return [Set<String>] the plural groups of the locale that lack some of its plural forms
-    def incomplete_plural_groups(locale)
-      required_keys = required_plural_keys_for_locale(locale)
+    # @return [Set<String>] the plural groups of the base locale that lack some of its plural forms
+    def incomplete_plural_groups(base)
       groups = Set.new
-      return groups if required_keys.empty?
-
-      each_stored_plural_group(locale_tree_view(locale)) do |path, node|
-        groups << path.to_s unless Set.new(node.children.map { |c| c.key.to_sym }).superset?(required_keys)
+      each_stored_plural_group(locale_tree_view(base), base) do |path, node|
+        groups << path.to_s if missing_plural_forms(base, node).any?
       end
       groups
+    end
+
+    # @param node [Data::Tree::Node] a plural group of the locale
+    # @return [Array<Symbol>] the plural forms that it lacks
+    def missing_plural_forms(locale, node)
+      form_keys = node.children.map(&:key)
+      required_plural_forms(locale, form_keys).reject { |form| form_keys.include?(form.to_s) }
     end
 
     def prism_scanner_active?

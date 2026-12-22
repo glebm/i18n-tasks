@@ -81,6 +81,34 @@ RSpec.describe "Plural keys" do
     end
   end
 
+  describe "#required_plural_forms" do
+    it "are the forms that the locale's rule selects for whole numbers" do
+      expect(task.required_plural_forms("en")).to eq %i[one other]
+      expect(task.required_plural_forms("hr")).to eq %i[one few other]
+      expect(task.required_plural_forms("ar")).to eq %i[zero one two few many other]
+      # `other` is for decimals only
+      expect(task.required_plural_forms("pl")).to eq %i[one few many]
+      expect(task.required_plural_forms("xx")).to eq []
+    end
+
+    it "do not include a form whose only count has an explicit form" do
+      expect(task.required_plural_forms("en", %w[1 other])).to eq %i[other]
+      # one: 0 and 1
+      expect(task.required_plural_forms("fr", %w[1 other])).to eq %i[one other]
+      expect(task.required_plural_forms("fr", %w[0 1 other])).to eq %i[other]
+      expect(task.required_plural_forms("fr", %w[zero 1 other])).to eq %i[other]
+      # one: 1, 21, 31, ...
+      expect(task.required_plural_forms("ru", %w[1 few many])).to eq %i[one few many]
+      # zero: 0
+      expect(task.required_plural_forms("ar", %w[0 1])).to eq %i[two few many other]
+    end
+
+    it "are those that rails-i18n lists when its rule cannot be called" do
+      allow(task).to receive(:rails_i18n_plural_config).and_return({keys: %i[one other], rule: nil})
+      expect(task.required_plural_forms("en", %w[1])).to eq %i[one other]
+    end
+  end
+
   describe "#missing_plural_locale_forest" do
     it "returns keys with missing pluralizations" do
       wrong = task.missing_plural_locale_forest(%w[en ar]).to_siblings
@@ -92,7 +120,7 @@ RSpec.describe "Plural keys" do
       expect(leaves[1].full_key).to eq "ar.nested.plural_key"
       expect(leaves[1].data[:missing_keys]).to eq %i[two few many]
       expect(leaves[2].full_key).to eq "ar.explicit_0_1_rules"
-      expect(leaves[2].data[:missing_keys]).to eq %i[zero two few many]
+      expect(leaves[2].data[:missing_keys]).to eq %i[two few many]
     end
   end
 end
