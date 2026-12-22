@@ -673,6 +673,18 @@ RSpec.describe "Unused keys" do
       end
     end
 
+    ['"section.nested.ref"', '"section.nested.ref", "section"', '"section.nested.ref", "section", "section.body"']
+      .each do |keys|
+      context "when the source uses #{keys} in this order" do
+        let(:source) { keys.split(", ").map { |key| "I18n.t(#{key})\n" }.join }
+
+        it "keeps what the reference points to" do
+          expect(unused).not_to include("en.other")
+          expect(unused).not_to include(a_string_starting_with("en.section")) if keys.include?('"section"')
+        end
+      end
+    end
+
     context "when a section, a section in it and only a reference in that are used" do
       let(:source) { %(I18n.t("section")\nI18n.t("section.nested")\nI18n.t("section.nested.ref")\n) }
 
