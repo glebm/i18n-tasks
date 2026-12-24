@@ -72,7 +72,7 @@ module I18n::Tasks
         # A file that fails to parse is overwritten, as before
         others = other_locales_by_path(locale, forest, read, paths_before | slices.keys) { Tree::Siblings.new }
         slices.each do |path, tree_slice|
-          write_tree path, tree_slice.merge(others[path]), config[:sort]
+          write_tree path, with_other_locales(tree_slice, others[path]), config[:sort]
         end
         (paths_before - slices.keys).each do |path|
           next unless File.exist?(path)
@@ -95,7 +95,7 @@ module I18n::Tasks
         read = get(locale)
         slices = router.route(locale, read).to_h
         others = other_locales_by_path(locale, read, read, slices.keys) { nil } # a file that fails to parse is not normalized
-        slices.reject { |path, tree_slice| others[path] && normalized?(path, tree_slice.merge(others[path])) }.keys
+        slices.reject { |path, tree_slice| others[path] && normalized?(path, with_other_locales(tree_slice, others[path])) }.keys
       end
 
       def write(forest)
@@ -226,6 +226,11 @@ module I18n::Tasks
         end
       end
 
+      # The slice as it is when its file holds no other locale, which is most files: a copy costs as much as the slice
+      def with_other_locales(tree_slice, others)
+        others.empty? ? tree_slice : tree_slice.merge(others)
+      end
+
       def key_parts(node)
         node.walk_from_root.map(&:key)
       end
@@ -272,7 +277,7 @@ module I18n::Tasks
           Data::Tree::Siblings.from_nested_hash(data).tap do |s|
             s.leaves { |x| x.data.update(path: path, locale: locale) }
           end
-        end.reduce(Tree::Siblings[locale => {}], :merge!)
+        end.each_with_object(Tree::Siblings[locale => {}]) { |file_tree, tree| tree.merge!(file_tree, adopt: true) }
       end
 
       # What tells files apart: `a/link/../en.yml` is not `a/en.yml` when `link` is a symlink, unless the platform

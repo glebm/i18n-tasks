@@ -87,6 +87,16 @@ RSpec.describe "Tree siblings / forest" do
       expect { a.merge(b) }.to output("rspec: [WARN] 'a' was a leaf, now has children (value <- scope conflict)\n").to_stderr
     end
 
+    it "#merge! with adopt: true takes over the nodes that are new, and merges the others" do
+      a = build_tree(a: {b: 1, c: 1})
+      b = build_tree(a: {c: 2, d: {e: 3}}, f: 4)
+      new_nodes = [b["a.d"], b["f"]]
+      a.merge!(b, adopt: true)
+      expect(a.to_hash).to eq("a" => {"b" => 1, "c" => 2, "d" => {"e" => 3}}, "f" => 4)
+      expect([a["a.d"], a["f"]]).to match([be(new_nodes[0]), be(new_nodes[1])])
+      expect(a.leaves.map(&:full_key)).to eq %w[a.b a.c a.d.e f]
+    end
+
     it "#merge does not warn about conflict with Unicode CLDR category leaves" do
       a = build_tree(a: 1)
       b = build_tree(a: {zero: 0, one: 1, two: 2, few: 7, many: 88, other: "ok"})
