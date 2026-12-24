@@ -115,6 +115,7 @@ RSpec.describe "Ignore Missing" do
       expect(missing_forms("ru")).to match("cats" => [:other], "ignored_group" => contain_exactly(:few, :many))
     end
 
+    # Pins behaviour that main already had
     it "still reports a group that is missing as a whole when one of its forms is ignored" do
       missing = task.missing_locale_forest(locales: ["pl"], types: [:diff]).to_siblings
 

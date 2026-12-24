@@ -1,9 +1,13 @@
 ## Unreleased
 
+### Upgrading
+
+- If your `ignore_missing` lists keys per locale, `missing` may report plural groups that only another locale's list ignores. Translate the missing forms, or ignore the group under each locale or `all`. [#832](https://github.com/glebm/i18n-tasks/pull/832)
+
 ### Fixed
 
 - `unused` and `remove-unused` no longer report or remove keys that are in use, such as plural groups read by one form (`t("cats.one")`) or the rest of a section also read as a whole. `missing` and `find` now see some used keys they skipped, so `missing` may report new keys. [#894](https://github.com/glebm/i18n-tasks/pull/894)
-- `ignore_missing` can ignore a single plural form, such as `pl: ["*.other"]`: `missing` still reports the other missing forms. One locale's ignores no longer hide missing plural forms in other locales, so `missing` may report new keys. [#600](https://github.com/glebm/i18n-tasks/issues/600) [#705](https://github.com/glebm/i18n-tasks/issues/705)
+- `ignore_missing` can ignore a single plural form, such as `pl: ["*.other"]`: `missing` still reports the other missing forms. One locale's ignores no longer hide missing plural forms in other locales. See _Upgrading_. [#600](https://github.com/glebm/i18n-tasks/issues/600) [#705](https://github.com/glebm/i18n-tasks/issues/705)
 
 ### Performance
 
