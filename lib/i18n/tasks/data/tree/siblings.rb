@@ -310,9 +310,13 @@ module I18n::Tasks::Data::Tree
       def from_key_occurrences(key_occurrences)
         build_forest(warn_about_add_children_to_leaf: false) do |forest|
           key_occurrences.each do |key_occurrence|
+            # `forest[key] = node` replaces the node at the key: keep the keys under it that came before, for
+            # `t("section.title")` before `t("section")`
             forest[key_occurrence.key] = ::I18n::Tasks::Data::Tree::Node.new(
               key: split_key(key_occurrence.key).last,
-              data: {occurrences: key_occurrence.occurrences}
+              data: {occurrences: key_occurrence.occurrences},
+              children: forest.get(key_occurrence.key)&.children,
+              warn_about_add_children_to_leaf: false
             )
           end
         end

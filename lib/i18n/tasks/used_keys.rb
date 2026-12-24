@@ -137,11 +137,28 @@ module I18n::Tasks
       raw_refs.leaves { |node| node.data[:ref_type] = :reference_usage }
       resolved_refs.leaves { |node| node.data[:ref_type] = :reference_usage_resolved }
       used_refs.leaves { |node| node.data[:ref_type] = :reference_usage_key }
+      used_parents = used_parents_of_references(raw_refs, tree)
       tree.subtract_by_key!(raw_refs)
+      used_parents.each { |path, node| tree.merge!(key_tree_at(path, node), warn: false) }
       # A reference may resolve to keys under a key used in the source: that is about the source, not the locale data,
       # so no warning that a leaf gets children
       tree.merge!(raw_refs, warn: false) if include_raw_references
       tree.merge!(used_refs, warn: false).merge!(resolved_refs, warn: false)
+    end
+
+    # Subtracting the references also removes a key that has only references under it, though the source may use that
+    # key itself: `t("section")` next to `t("section.ref")`.
+    # @param raw_refs [Data::Tree::Siblings] the used references. The nodes above them have no data.
+    # @param tree [Data::Tree::Siblings] the used keys
+    # @return [Array<Array(KeyPath, Data::Tree::Node)>] the used keys above the references, parents first, as leaves
+    def used_parents_of_references(raw_refs, tree)
+      raw_refs.nodes.filter_map do |raw_node|
+        next if raw_node.leaf? || raw_node.data?
+
+        path = KeyPath.new(raw_node.walk_from_root.map(&:key))
+        node = tree.dig(*path)
+        [path, node.derive(children: nil, parent: nil)] if node&.data? && node.data[:occurrences].present?
+      end
     end
 
     def used_key_tree_from_source(key_filter: nil, strict: nil)
@@ -202,7 +219,8 @@ module I18n::Tasks
       @expr_key_re ||= begin
         # disallow patterns with no keys
         ignore_pattern_re = /\A[.#{replacement}]*\z/
-        patterns = used_in_source_tree(strict: false).key_names.select do |k|
+        # Not from the key tree: there, `a.#{x}` is not a leaf when the source also uses `a.#{x}.title`
+        patterns = used_key_occurrences(false).map(&:key).select do |k|
           k.end_with?(".") || k =~ /\#{/
         end.map do |k|
           pattern = "#{replace_key_exp(k, replacement)}#{replacement if k.end_with?(".")}"
