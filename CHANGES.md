@@ -8,6 +8,7 @@
 
 - Commands that scan the source warn once when they use the whitequark/parser scanner, or when `search.ast_matchers`, `search.receiver_messages`, extra `search.relative_roots` or an `i18n-tasks-skip-prism` comment needs it. The keys found do not change. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 - The config template sets `search.prism: "rails"`, so new projects use Prism. [#898](https://github.com/glebm/i18n-tasks/pull/898)
+- `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
 
 ### Fixed
 
