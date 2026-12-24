@@ -33,12 +33,20 @@ module I18n::Tasks::Scanners
     PRISM_EXTENSIONS_DOC = "https://github.com/glebm/i18n-tasks/blob/main/" \
                            "skills/i18n-tasks-prism-extension/references/prism-extensions.md"
 
+    # The name the deprecation warning of the whitequark/parser scanner is kept under, see {Logging}
+    PARSER_SCANNER = "whitequark/parser scanner"
+    BUILT_IN_AST_MATCHERS = %w[
+      I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher
+      I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher
+    ].freeze
+
     protected
 
     # Extract all occurrences of translate calls from the file at the given path.
     #
     # @return [Array<[key, Results::KeyOccurrence]>] each occurrence found in the file
     def scan_file(path)
+      warn_parser_deprecations
       if config[:prism]
         prism_parse_file(path)
       else
@@ -46,6 +54,58 @@ module I18n::Tasks::Scanners
       end
     rescue => e
       raise ::I18n::Tasks::CommandError.new(e, "Error scanning #{path}: #{e.message}")
+    end
+
+    # Warns, once per process, about what i18n-tasks 2.0 removes with the whitequark/parser scanner.
+    def warn_parser_deprecations
+      return if @parser_deprecations_checked
+
+      @parser_deprecations_checked = true
+      warn_parser_scanner unless config[:prism]
+      warn_ast_matchers
+      warn_relative_roots unless config[:prism]
+    end
+
+    def warn_parser_scanner
+      return unless first_deprecation_warning?(PARSER_SCANNER)
+
+      warn_deprecated "i18n-tasks 2.0 will scan Ruby and ERB files with Prism only, and drop the whitequark/parser " \
+                      "scanner used now. To switch, set `prism: \"rails\"` under `search` in config/i18n-tasks.yml, " \
+                      "or `prism: \"ruby\"` without Rails. Run `i18n-tasks check-prism` first to see which keys change."
+    end
+
+    # Prism does not read these settings, so they are reported with `search.prism` too.
+    def warn_ast_matchers
+      settings = %i[ast_matchers receiver_messages].select { |name| config[name].present? }
+      return if settings.empty? || !first_deprecation_warning?("search.ast_matchers")
+
+      custom = Array(config[:ast_matchers]).map { |name| name.to_s.delete_prefix("::") } - BUILT_IN_AST_MATCHERS
+      replacement =
+        if custom.empty? && settings == %i[ast_matchers]
+          "Remove it when you set `prism: \"rails\"`, which finds the keys of the built-in matchers itself."
+        else
+          "Use a Prism extension in `search.extensions` instead#{" of #{custom.join(", ")}" if custom.any?}: " \
+            "#{PRISM_EXTENSIONS_DOC}"
+        end
+      warn_deprecated "#{settings.map { |name| "`search.#{name}`" }.join(" and ")} will be removed in i18n-tasks 2.0. " \
+                      "#{replacement}"
+    end
+
+    def warn_relative_roots
+      custom = Array(config[:relative_roots]) - ::I18n::Tasks::UsedKeys::SEARCH_DEFAULTS[:relative_roots]
+      return if custom.empty? || !first_deprecation_warning?("search.relative_roots")
+
+      warn_deprecated "i18n-tasks 2.0 will not use `search.relative_roots` (#{custom.join(", ")}) for Ruby and ERB " \
+                      "files. `prism: \"rails\"` resolves relative keys in views, ViewComponents, controllers and " \
+                      "mailers without it. For other folders, use a Prism extension with `scopes`: " \
+                      "#{PRISM_EXTENSIONS_DOC}"
+    end
+
+    def warn_skip_prism(path)
+      return unless first_deprecation_warning?(MAGIC_COMMENT_SKIP_PRISM)
+
+      warn_deprecated "i18n-tasks 2.0 will ignore `#{MAGIC_COMMENT_SKIP_PRISM}` comments, as in #{path}, and scan " \
+                      "these files with Prism. Remove the comment to see which keys change."
     end
 
     def ast_parser_parse_file(path)
@@ -196,7 +256,10 @@ module I18n::Tasks::Scanners
       parsed = parse_results.value
 
       # Check for magic comment to skip prism parsing, fallback to Parser AST
-      return ast_parser_parse_file(path) if skip_prism_comment?(comments)
+      if skip_prism_comment?(comments)
+        warn_skip_prism(path)
+        return ast_parser_parse_file(path)
+      end
 
       rails = prism_rails?
       visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(

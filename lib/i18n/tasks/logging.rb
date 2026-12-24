@@ -17,10 +17,15 @@ module I18n::Tasks::Logging
     log_stderr Rainbow("#{program_name}: [DEPRECATED] #{message}").yellow.bright
   end
 
+  # @param name [String] what is deprecated
+  # @return [Boolean] whether this is the first call for `name` in this process
+  def first_deprecation_warning?(name)
+    !!MUTEX.synchronize { DEPRECATED_METHODS_WARNED.add?(name) }
+  end
+
   # Warns that `method_name` is deprecated, once per process.
   def warn_deprecated_method(method_name, replacement, note = nil)
-    first = MUTEX.synchronize { DEPRECATED_METHODS_WARNED.add?(method_name) }
-    return unless first
+    return unless first_deprecation_warning?(method_name)
 
     warn_deprecated "#{method_name} is deprecated and will be removed in the next major release. " \
                     "Use #{replacement} instead.#{" #{note}" if note}"

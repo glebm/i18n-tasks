@@ -100,8 +100,8 @@ search:
     - PageTitleExtension
 ```
 
-The Prism scanner does not read `ast_matchers` or `receiver_messages`, and ignores them without a warning. Port parser matchers (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and `receiver_messages` to the
-classes above, list those in `extensions`, and remove the old entries if the parser scanner is no longer used. Keep `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` as they are: the Rails mode
+The Prism scanner does not read `ast_matchers` or `receiver_messages`, and only warns that they are deprecated. Port parser matchers (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and `receiver_messages` to the
+classes above, list those in `extensions`, and remove the old entries once `search.prism` is set. Remove `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` then too: the Rails mode
 handles both. With `prism: "ruby"`, both are ignored: use `prism: "rails"` for Rails code.
 
 ## 5. Check it
@@ -110,7 +110,7 @@ handles both. With `prism: "ruby"`, both are ignored: use `prism: "rails"` for R
 2. Run `bundle exec i18n-tasks unused` and `missing` before and after adding the extension. Keys used through the
    helper should leave `unused`, and no unrelated keys should change. Explain every difference.
 3. Check that `ast_matchers` and `receiver_messages` hold nothing that the new extensions do not replace: the Prism
-   scanner ignores them silently.
+   scanner ignores them, and i18n-tasks 2.0 removes them.
 4. If the project has specs for its tooling, add one that scans a small source string:
 
    ```ruby
