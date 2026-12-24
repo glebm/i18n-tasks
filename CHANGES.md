@@ -28,7 +28,6 @@
   - `deepl_version` applies to `deepl-rb` 3.x only and warns once when set with 4.x, which has no API version setting.
   - `deepl_glossary_ids` lookup matches DeepL's lowercase glossary language codes, including locale aliases.
   - With `deepl-rb` 4.x, `DEEPL_SERVER_URL` is used when `deepl_host` is blank, requests time out after 60 seconds per attempt as on 3.x, and `deepl_options: {glossary_id: ...}` is mapped to the `glossary` option.
-
 - `check-prism` uses the `rails` mode in Rails apps that don't list the `rails` gem. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 
 ### Performance
