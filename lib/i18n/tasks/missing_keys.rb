@@ -119,7 +119,7 @@ module I18n::Tasks
 
         tree = empty_forest
         # Reads the stored tree, not a copy, and copies only the reported groups
-        each_stored_plural_group(locale_tree_view(locale)) do |path, node|
+        each_plural_group(locale_tree_view(locale)) do |path, node|
           full_key = path.to_s
           children = node.children
           present_keys = Set.new(children.map { |c| c.key.to_sym })
@@ -161,11 +161,8 @@ module I18n::Tasks
       external_nodes = data.external(locale)[locale.to_s]&.children
       # Copies only the selected nodes of the stored tree, so their data can be changed below
       locale_tree_view(compared_to).select_key_paths do |path, node|
-        # a plural form is present if its group is: the group is the node's parent, not looked up by key.
-        # Explicit `0` and `1` forms are not depluralized, as with {#depluralize_key}: they are reported themselves.
-        if path.size > 1 && PluralKeys::PLURAL_KEY_SUFFIXES.include?(node.key) && plural_forms?(node.parent.children)
-          path = path.parent
-        end
+        # a plural form is present if its group is, but explicit `0` and `1` forms are reported themselves
+        path = plural_group_of(path, node) || path unless PluralKeys::EXPLICIT_0_1.include?(node.key)
         !stored_value?(locale_nodes.dig(*path)) && !external_nodes&.dig(*path) &&
           !ignore_key?(path.to_s, :missing, locale)
       end.tap do |tree|
@@ -256,23 +253,6 @@ module I18n::Tasks
         elsif node.leaf? && !node.reference? && node.value == base_node.value &&
             !ignore_key?(path.child(node.key).to_s, :eq_base, locale)
           node.walk_to_root { |ancestor| matches << ancestor }
-        end
-      end
-    end
-
-    # Like {#plural_nodes}, for a tree from {#locale_tree_view}: yields each group of plural forms with its path,
-    # built while walking down.
-    # @yieldparam path [KeyPath] the path of the group, without the locale
-    # @yieldparam node [Data::Tree::Node] the stored node of the group
-    def each_stored_plural_group(nodes, prefix = KeyPath::EMPTY, &)
-      nodes.each do |node|
-        next unless node.children?
-
-        path = prefix.child(node.key)
-        if plural_forms?(node.children)
-          yield path, node
-        else
-          each_stored_plural_group(node.children, path, &)
         end
       end
     end
@@ -372,7 +352,7 @@ module I18n::Tasks
       groups = Set.new
       return groups if required_keys.empty?
 
-      each_stored_plural_group(locale_tree_view(locale)) do |path, node|
+      each_plural_group(locale_tree_view(locale)) do |path, node|
         groups << path.to_s unless Set.new(node.children.map { |c| c.key.to_sym }).superset?(required_keys)
       end
       groups

@@ -69,55 +69,25 @@ module I18n
             root: (root.key == locale_str) ? nil : root
           )
           keys = (root.children || empty_forest).select_key_paths do |path, node|
-            next false if ignore_key?(key = path.to_s, :unused)
-
-            depluralized = depluralize_path_in(path, node)
+            key = path.to_s
+            next false if ignore_key?(key, :unused) || key_used?(path, used_keys, extra_used_paths)
             # Matches the dynamic keys of the source with the dotted key, unlike `key_used?`: `t("a.#{x}")` counts a
             # `"a.b"` key as used. That errs on the side of keeping keys.
-            next false if !strict && (used_in_expr?(key) || (!depluralized.equal?(path) && used_in_expr?(depluralized.to_s)))
+            next false if !strict && used_in_expr?(key)
 
-            next false if key_used?(depluralized, used_keys, extra_used_paths)
+            group = plural_group_of(path, node)
+            next true unless group
+            # A dynamic key that matches the group does not count for its explicit `0` and `1` forms
+            next false if !strict && !PluralKeys::EXPLICIT_0_1.include?(node.key) && used_in_expr?(group.to_s)
 
             # A plural group is reported, and removed, as a whole: it is kept if any of its forms is used or ignored
-            group = plural_group_path(path, depluralized, node)
-            !(group && plural_form_kept?(group, used_keys, extra_used_paths, strict: strict))
+            !plural_form_kept?(group, used_keys, extra_used_paths, strict: strict)
           end
           # `remove-unused` removes all of a collapsed group, so only those with every stored key selected are
-          forest.merge! root.key => collapse_plural_nodes!(keys) { |node| all_children_selected?(node, root) }
+          forest.merge! root.key => collapse_plural_nodes!(keys) { |node, path|
+            node.children.size == root.children.dig(*path).children.size
+          }
         end
-      end
-
-      # @param node [Data::Tree::Node] a node of a tree selected from the keys under `root`
-      # @return [Boolean] whether it has all the children it has in the data, e.g. not if only `other` was selected
-      #   from `preferences: {other:, title:}`
-      def all_children_selected?(node, root)
-        path = []
-        node.walk_to_root { |ancestor| path.unshift(ancestor.key) }
-        node.children.size == root.children.dig(*path).children.size
-      end
-
-      # {#depluralize_key} for a key whose node is in hand: looks for the plural forms next to `node`, then in the
-      # base locale. Taking the parent node, not looking the group up by key, works for blank and dotted segments
-      # (`nested.""`, `"a.b"`), which a key split on its dots does not find. For a locale that is not configured,
-      # e.g. `en-GB` keys in `en.yml`, `data[locale]` would also read every file of that locale again, and with
-      # `data.read` paths without `%{locale}` that is every file.
-      # @param path [KeyPath] the path of the key, without the locale
-      # @param node [Data::Tree::Node, nil] the node of `path`, nil if there is none
-      # @return [KeyPath] the path of the plural group if `path` is one of its forms, else `path`
-      def depluralize_path_in(path, node)
-        return path unless path.size > 1 && PluralKeys::PLURAL_KEY_SUFFIXES.include?(path.last)
-
-        nodes = node&.parent&.children.presence || data[base_locale].dig(base_locale, *path.parent)&.children
-        (nodes && plural_forms?(nodes)) ? path.parent : path
-      end
-
-      # @param depluralized [KeyPath] the result of {#depluralize_path_in} for `path`
-      # @return [KeyPath, nil] the path of the plural group that `path` is a form of, also for the explicit `0` and `1`
-      #   forms, which are not depluralized. nil if it is not a plural form.
-      def plural_group_path(path, depluralized, node)
-        return depluralized unless depluralized.equal?(path)
-
-        path.parent if path.size > 1 && plural_suffix?(node.key) && plural_forms?(node.parent.children)
       end
 
       # @param group [KeyPath] the path of a plural group
@@ -158,15 +128,8 @@ module I18n
         visited = Set.new
         current = key
         while current.present? && visited.add?(current)
-          path = KeyPath.parse(current)
-          used_paths << path
+          used_paths << KeyPath.parse(current)
           current_node = candidate_node(current, locale, root)
-          # without a node, look for the plural group by key in the locale first, then in the base locale
-          used_paths << if root || current_node
-            depluralize_path_in(path, current_node)
-          else
-            KeyPath.parse(depluralize_key(current, locale))
-          end
           break unless current_node&.reference?
 
           current = current_node.value.to_s
