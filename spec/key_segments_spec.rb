@@ -120,6 +120,12 @@ RSpec.describe "Task queries with blank and dotted key segments" do
       expect(group).to be_leaf
       expect(group.data).to include(type: :missing_plural, missing_keys: %i[few many])
     end
+
+    it "#prunable_locale_forest keeps them when the base locale has the group" do
+      # `de` as the base: it has `x`, but not `x.0`
+      forest = task.prunable_locale_forest(base_locale: "de", locales: %w[en])
+      expect(keys_of(forest)).to eq [["en", %w[y 1], "single"], ["en", %w[y other], "more"]]
+    end
   end
 
   describe "plural groups under blank and dotted keys" do
