@@ -46,7 +46,9 @@ module I18n
 
         return parts if part.empty?
 
-        current_parenthesis_end_char ? parts.concat(part.split(".")) : parts << part
+        return parts << part unless current_parenthesis_end_char
+
+        parts.concat((max == Float::INFINITY) ? part.split(".") : part.split(".", max - parts.size))
       end
 
       # Most keys have no parenthesis: String#split gives the same result
