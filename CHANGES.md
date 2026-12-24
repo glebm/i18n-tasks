@@ -11,7 +11,11 @@
 
 ### Fixed
 
-- `unused` and `remove-unused` no longer report or remove keys that are in use, such as plural groups read by one form (`t("cats.one")`) or the rest of a section also read as a whole. `missing` and `find` now see some used keys they skipped, so `missing` may report new keys. [#894](https://github.com/glebm/i18n-tasks/pull/894)
+- `unused` and `remove-unused` no longer report or remove keys that are in use, such as plural groups read by one form (`t("cats.one")`) or the rest of a section also read as a whole. [#894](https://github.com/glebm/i18n-tasks/pull/894)
+
+### Performance
+
+- `normalize`, `check-normalized`, `mv`, `cp` and `rm` are faster on projects with many locale files. [#896](https://github.com/glebm/i18n-tasks/pull/896)
 
 ## v1.3.0
 
