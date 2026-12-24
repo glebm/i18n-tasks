@@ -69,31 +69,29 @@ module I18n
             root: (root.key == locale_str) ? nil : root
           )
           keys = (root.children || empty_forest).select_key_paths do |path, node|
-            next false if ignore_key?(key = path.to_s, :unused)
-
-            depluralized = depluralize_path_in(path, node)
-            # Matches the dynamic keys of the source with the dotted key, unlike `key_used?`: `t("a.#{x}")` counts a
-            # `"a.b"` key as used. That errs on the side of keeping keys.
-            next false if !strict && (used_in_expr?(key) || (!depluralized.equal?(path) && used_in_expr?(depluralized.to_s)))
-
-            next false if key_used?(depluralized, used_keys, extra_used_paths)
-
-            # A plural group is reported, and removed, as a whole: it is kept if any of its forms is used or ignored
-            group = plural_group_path(path, depluralized, node)
-            !(group && plural_form_kept?(group, used_keys, extra_used_paths, strict: strict))
+            # `used_in_expr?` matches the dynamic keys of the source with the dotted key, unlike `key_used?`:
+            # `t("a.#{x}")` counts a `"a.b"` key as used. That errs on the side of keeping keys.
+            plural_group_paths(path, node).none? do |group_path|
+              key = group_path.to_s
+              ignore_key?(key, :unused) || key_used?(group_path, used_keys, extra_used_paths) ||
+                (!strict && used_in_expr?(key))
+            end
           end
-          # `remove-unused` removes all of a collapsed group, so only those with every stored key selected are
-          forest.merge! root.key => collapse_plural_nodes!(keys) { |node| all_children_selected?(node, root) }
+          # Not `other` alone from `preferences: {other:, title:}`: `remove-unused` would remove all of `preferences`
+          forest.merge! root.key => collapse_plural_nodes!(keys) { |node|
+            node.children.size == root.children.dig(*node.walk_from_root.map(&:key)).children.size
+          }
         end
       end
 
-      # @param node [Data::Tree::Node] a node of a tree selected from the keys under `root`
-      # @return [Boolean] whether it has all the children it has in the data, e.g. not if only `other` was selected
-      #   from `preferences: {other:, title:}`
-      def all_children_selected?(node, root)
-        path = []
-        node.walk_to_root { |ancestor| path.unshift(ancestor.key) }
-        node.children.size == root.children.dig(*path).children.size
+      # A plural group is reported, and removed, as a whole: it is kept if one of these is used or ignored.
+      # @return [Array<KeyPath>] the plural group that `path` is a form of and all the forms it may have, also those
+      #   that only other locales have. Only `path` if it is not a plural form.
+      def plural_group_paths(path, node)
+        return [path] unless path.size > 1 && plural_forms?(node.parent.children)
+
+        group = path.parent
+        [group, *(PluralKeys::CLDR_CATEGORY_KEYS + PluralKeys::EXPLICIT_0_1).map { |form| group.child(form) }]
       end
 
       # {#depluralize_key} for a key whose node is in hand: looks for the plural forms next to `node`, then in the
@@ -109,26 +107,6 @@ module I18n
 
         nodes = node&.parent&.children.presence || data[base_locale].dig(base_locale, *path.parent)&.children
         (nodes && plural_forms?(nodes)) ? path.parent : path
-      end
-
-      # @param depluralized [KeyPath] the result of {#depluralize_path_in} for `path`
-      # @return [KeyPath, nil] the path of the plural group that `path` is a form of, also for the explicit `0` and `1`
-      #   forms, which are not depluralized. nil if it is not a plural form.
-      def plural_group_path(path, depluralized, node)
-        return depluralized unless depluralized.equal?(path)
-
-        path.parent if path.size > 1 && plural_suffix?(node.key) && plural_forms?(node.parent.children)
-      end
-
-      # @param group [KeyPath] the path of a plural group
-      # @return [Boolean] whether the source uses one of its forms by its own key, e.g. `t("cats.one")`, or
-      #   `ignore_unused` lists one. `cats.{one,other}` there also keeps the `few` of a locale that has it.
-      def plural_form_kept?(group, used_keys, extra_used_paths, strict:)
-        (PluralKeys::CLDR_CATEGORY_KEYS + PluralKeys::EXPLICIT_0_1).any? do |form|
-          path = group.child(form)
-          key_used?(path, used_keys, extra_used_paths) || ignore_key?(path.to_s, :unused) ||
-            (!strict && used_in_expr?(path.to_s))
-        end
       end
 
       # @return [UsedPaths, nil] the candidate keys of the source that resolve in the locale, and the keys they

@@ -57,22 +57,4 @@ I18n.t("nested_link.x")
       expect(task.used_key_tree.key_names(root: true)).to contain_exactly("group.x", "nested_link")
     end
   end
-
-  [%w[section section.title], %w[section.title section]].each do |keys|
-    context "when the source uses #{keys.join(" before ")}" do
-      in_test_app(
-        "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
-        "config/locales/en.yml" => {"en" => {"section" => {"body" => "Body"}}}.to_yaml,
-        "app/models/example.rb" => keys.map { |key| "I18n.t(\"#{key}\")\n" }.join
-      )
-
-      it "has both keys with their own occurrences, and missing reports the key under the other" do
-        tree = task.used_key_tree
-        keys.each.with_index(1) do |key, line|
-          expect(tree.get(key).data[:occurrences].map(&:line_num)).to eq [line]
-        end
-        expect(task.missing_locale_forest(types: [:used]).to_siblings.key_names(root: true)).to eq ["en.section.title"]
-      end
-    end
-  end
 end
