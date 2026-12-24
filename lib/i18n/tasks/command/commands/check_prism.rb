@@ -169,6 +169,8 @@ module I18n::Tasks
         def rails_available?
           return true if defined?(Rails)
           return true if Gem.loaded_specs.key?("rails")
+          # Some apps depend on parts of Rails, without the `rails` gem
+          return true if File.exist?("config/application.rb")
           lock = File.join(Dir.pwd, "Gemfile.lock")
           return false unless File.exist?(lock)
           File.read(lock).lines.any? { |l| l.strip.start_with?("rails ") || l.strip =~ /^rails \(/ }
