@@ -48,6 +48,10 @@ module I18n::Tasks
         if usage.leaf?
           resolved_node.data.merge!(usage.data)
         else
+          # The source may also use the reference itself: `t("ref")` next to `t("ref.title")`. The occurrences are
+          # copied, as `add_occurences!` below adds those of the keys under the reference to `usage.data`.
+          own_occurrences = usage.data[:occurrences]
+          resolved_node.data[:occurrences] = own_occurrences.dup if own_occurrences.present?
           resolved_node.children = usage.children
         end
         resolved_node.leaves { |node| node.data[:ref_info] = [ref_key, ref.value.to_s] }

@@ -502,4 +502,222 @@ RSpec.describe "Unused keys" do
       expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly("en.категория.misc")
     end
   end
+
+  describe "keys used next to a key under them" do
+    let(:unused) { task.unused_locale_forest.to_siblings.key_names(root: true) }
+
+    in_test_app do
+      plural = {"one" => "%{count} cat", "other" => "%{count} cats"}
+      {
+        "config/i18n-tasks.yml" => {
+          "base_locale" => "en", "locales" => %w[en sv], "search" => {"paths" => ["app/"]}.merge(search)
+        }.to_yaml,
+        "config/locales/en.yml" => {"en" => {
+          "section" => {"title" => "Title", "body" => "Body"},
+          "referenced" => {"title" => "Title", "body" => "Body"},
+          "ref" => :referenced,
+          "cats" => plural,
+          "sizes" => {"one" => "Small", "two" => "Large"},
+          "versions" => {"0" => "Draft", "1" => "First"},
+          "mixed" => {"1" => "A cat", "other" => "Cats"},
+          "preferences" => {"other" => "Other", "posting" => "Posting"},
+          "dead" => plural,
+          "dead_versions" => {"0" => "Draft", "1" => "First"}
+        }}.to_yaml,
+        "config/locales/sv.yml" => {"sv" => {
+          "sizes" => {"two" => "Stor"}, "preferences" => {"other" => "Annat"}, "dead" => {"other" => "x"}
+        }}.to_yaml,
+        "app/models/example.rb" => <<~RUBY
+          class Example
+            def keys(n)
+              I18n.t("section")
+              I18n.t("section.title")
+              I18n.t("ref")
+              I18n.t("referenced.title")
+              I18n.t("cats", count: n)
+              I18n.t("cats.one")
+              I18n.t("sizes.one")
+              I18n.t("versions.1")
+              I18n.t("mixed.other")
+              I18n.t("preferences.other")
+              I18n.t("preferences.posting")
+            end
+          end
+        RUBY
+      }
+    end
+
+    [{}, {"prism" => "rails"}, {"strict" => false}].each do |search_options|
+      context "with search options #{search_options}" do
+        let(:search) { search_options }
+
+        it "keeps the other keys under a used key, and the plural groups with a used form" do
+          expect(unused).to contain_exactly("en.dead", "en.dead_versions", "sv.dead")
+        end
+
+        it "remove-unused keeps them in the files" do
+          TestCodebase.run_cmd("remove-unused", "--confirm")
+
+          en = YAML.load_file("config/locales/en.yml", permitted_classes: [Symbol])["en"]
+          expect(en.keys).to contain_exactly(
+            "section", "referenced", "ref", "cats", "sizes", "versions", "mixed", "preferences"
+          )
+          expect(en["cats"].keys).to eq %w[one other]
+          expect(en["sizes"].keys).to eq %w[one two]
+          expect(en["versions"].keys).to eq %w[0 1]
+          expect(en["mixed"].keys).to eq %w[1 other]
+          expect(YAML.load_file("config/locales/sv.yml")["sv"].keys).to contain_exactly("sizes", "preferences")
+        end
+      end
+    end
+  end
+
+  describe "a plural group with a form that a dynamic key matches" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        "base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"], "strict" => false}
+      }.to_yaml,
+      "config/locales/en.yml" => {"en" => {"cats" => {"one" => "Cat", "other" => "Cats"}}}.to_yaml,
+      "app/models/example.rb" => %(I18n.t("cats.o\#{x}er")\n)
+    )
+
+    it "is used as a whole" do
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to be_empty
+    end
+  end
+
+  describe "unused keys with plural names next to keys to keep" do
+    in_test_app do
+      locale = {"preferences" => {"other" => "Other", "title" => "Title"}, "cats" => {"one" => "Cat", "other" => "Cats"}}
+      {
+        "config/i18n-tasks.yml" => {
+          "base_locale" => "en", "locales" => %w[en ga], "search" => {"paths" => ["app/"]},
+          "ignore_unused" => ["cats.one"]
+        }.to_yaml,
+        "config/locales/en.yml" => {"en" => locale}.to_yaml,
+        "config/locales/ga.yml" => {"ga" => locale}.to_yaml,
+        "app/models/example.rb" => %(I18n.t("preferences.title")\n)
+      }
+    end
+
+    it "are reported on their own, but not the other forms of a plural group with an ignored form" do
+      expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly(
+        "en.preferences.other", "ga.preferences.other"
+      )
+    end
+
+    it "remove-unused keeps the used and the ignored keys" do
+      TestCodebase.run_cmd("remove-unused", "--confirm")
+
+      %w[en ga].each do |locale|
+        expect(YAML.load_file("config/locales/#{locale}.yml")).to eq(
+          locale => {"cats" => {"one" => "Cat", "other" => "Cats"}, "preferences" => {"title" => "Title"}}
+        )
+      end
+    end
+  end
+
+  describe "used keys next to used references" do
+    let(:unused) { task.unused_locale_forest.to_siblings.key_names(root: true) }
+    let(:source) { "" }
+
+    in_test_app do
+      {
+        "config/i18n-tasks.yml" => {
+          "base_locale" => "en", "locales" => %w[en], "search" => {"paths" => ["app/"]}
+        }.to_yaml,
+        "config/locales/en.yml" => {"en" => {
+          "ref" => :target,
+          "target" => {"title" => "Title", "body" => "Body"},
+          "section" => {"nested" => {"ref" => :other, "body" => "Body"}, "body" => "Body"},
+          "other" => "Other"
+        }}.to_yaml,
+        "app/models/example.rb" => source
+      }
+    end
+
+    context "when a reference and a key under it are used" do
+      let(:source) { %(I18n.t("ref")\nI18n.t("ref.title")\nI18n.t("section")\nI18n.t("other")\nI18n.t("section.body")\n) }
+
+      it "keeps all the keys the reference points to" do
+        expect(unused).to be_empty
+        TestCodebase.run_cmd("remove-unused", "--confirm")
+        expect(YAML.load_file("config/locales/en.yml", permitted_classes: [Symbol])["en"]["target"].keys)
+          .to eq %w[title body]
+      end
+
+      it "does not count the use of the key under the reference as a use of the target" do
+        target = task.used_key_tree.get("target")
+        expect(target.data[:occurrences].map(&:line_num)).to eq [1]
+        expect(target.children.to_a.map(&:key)).to eq ["title"]
+      end
+    end
+
+    context "when only a key under the reference is used" do
+      let(:source) { %(I18n.t("ref.title")\n) }
+
+      it "reports the other keys the reference points to" do
+        expect(unused).to include("en.target.body")
+        expect(unused).not_to include("en.target.title", "en.ref")
+      end
+    end
+
+    context "when a section and only a reference in it are used" do
+      let(:source) { %(I18n.t("section")\nI18n.t("section.nested.ref")\nI18n.t("target")\nI18n.t("ref")\n) }
+
+      it "keeps the other keys of the section" do
+        expect(unused).to be_empty
+        TestCodebase.run_cmd("remove-unused", "--confirm")
+        expect(YAML.load_file("config/locales/en.yml", permitted_classes: [Symbol])["en"]["section"])
+          .to eq("nested" => {"ref" => :other, "body" => "Body"}, "body" => "Body")
+      end
+    end
+
+    ['"section.nested.ref"', '"section.nested.ref", "section"', '"section.nested.ref", "section", "section.body"']
+      .each do |keys|
+      context "when the source uses #{keys} in this order" do
+        let(:source) { keys.split(", ").map { |key| "I18n.t(#{key})\n" }.join }
+
+        it "keeps what the reference points to" do
+          expect(unused).not_to include("en.other")
+          expect(unused).not_to include(a_string_starting_with("en.section")) if keys.include?('"section"')
+        end
+      end
+    end
+
+    context "when a section, a section in it and only a reference in that are used" do
+      let(:source) { %(I18n.t("section")\nI18n.t("section.nested")\nI18n.t("section.nested.ref")\n) }
+
+      it "keeps the other keys of both" do
+        expect(unused).not_to include(a_string_starting_with("en.section"), "en.other")
+      end
+    end
+  end
+
+  describe "a dynamic key and a dynamic key under it" do
+    keys = ["category.\#{key}", "category.\#{key}.title"]
+    [keys, keys.reverse].product([{}, {"prism" => "ruby"}]).each do |ordered_keys, search_options|
+      context "when the source uses #{ordered_keys.join(" before ")} with #{search_options}" do
+        let(:task) { I18n::Tasks::BaseTask.new }
+
+        around do |ex|
+          TestCodebase.setup(
+            "config/i18n-tasks.yml" => {
+              "base_locale" => "en", "locales" => %w[en], "search" => {"strict" => false}.merge(search_options)
+            }.to_yaml,
+            "config/locales/en.yml" => {
+              "en" => {"category" => {"books" => "Books", "films" => {"title" => "Films", "body" => "Body"}}}
+            }.to_yaml,
+            "app/models/example.rb" => ordered_keys.map { |key| "I18n.t(\"#{key}\")\n" }.join
+          )
+          TestCodebase.in_test_app_dir { ex.run }
+          TestCodebase.teardown
+        end
+
+        it "counts both as used" do
+          expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to eq ["en.category.films.body"]
+        end
+      end
+    end
+  end
 end
