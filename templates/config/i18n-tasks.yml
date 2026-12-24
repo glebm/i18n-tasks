@@ -54,11 +54,15 @@ data:
 
 # Find translate calls
 search:
+  ## Scan Ruby and ERB files with Prism. Use "ruby" in a project without Rails.
+  prism: "rails"
+
   ## Paths or `Find.find` patterns to search in:
   # paths:
   #  - app/
 
-  ## Root directories for relative keys resolution.
+  ## Root directories for relative keys resolution in files other than Ruby and ERB, such as Slim and Haml.
+  ## In Ruby and ERB files, Prism resolves relative keys with the `scopes` of `extensions` below.
   # relative_roots:
   #   - app/controllers
   #   - app/helpers
@@ -88,22 +92,6 @@ search:
 
   ## If `strict` is `false`, guess usages such as t("categories.#{category}.title"). The default is `true`.
   # strict: true
-
-  ## Allows adding ast_matchers for finding translations using the AST-scanners
-  ## The available matchers are:
-  ## - RailsModelMatcher
-  ##     Matches ActiveRecord translations like
-  ##     User.human_attribute_name(:email) and User.model_name.human
-  ## - DefaultI18nSubjectMatcher
-  ##     Matches ActionMailer's default_i18n_subject method
-  ##
-  ## With `prism: "rails"`, the Prism scanner handles both of these on its own.
-  ##
-  ## To implement your own for the whitequark/parser scanner, see `I18n::Tasks::Scanners::AstMatchers::BaseMatcher`.
-  ## For the Prism scanner, use `extensions` below.
-  # ast_matchers:
-  #   - 'I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher'
-  #   - 'I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher'
 
   ## Extends the Prism scanner (`prism:`). Each class subclasses `I18n::Tasks::Scanners::PrismExtensions::Extension` and
   ## implements `match`, `scopes` or both:

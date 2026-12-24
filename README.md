@@ -445,8 +445,10 @@ NB: By default, only the `app/` directory is searched.
 
 #### Prism-based scanner
 
-There is an opt-in scanner based on [Prism](https://github.com/ruby/prism), usable in two different modes.
-The default scanner, used when `search.prism` is not set, is based on whitequark/parser.
+There is a scanner based on [Prism](https://github.com/ruby/prism), usable in two different modes. The
+[config template][config] turns it on.
+
+_Deprecated_: when `search.prism` is not set, a scanner based on whitequark/parser is used. i18n-tasks 2.0 will remove it, with `ast_matchers`, `receiver_messages`, `relative_roots` for Ruby and ERB files, and `i18n-tasks-skip-prism` comments. Run `bundle exec i18n-tasks check-prism` to see which keys change before you switch.
 
 - `rails` mode parses Rails code and handles context such as controllers, before_actions, model translations and more.
 - `ruby` mode parses Ruby code only, and works similar to the existing whitequark/parser-implementation.

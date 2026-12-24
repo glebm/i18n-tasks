@@ -28,6 +28,10 @@ Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove
 | `BaseTask#eq_base_keys` | `eq_base_locale_forest(locales:)`, with `empty?`, `key_count` and `.to_siblings` as for `missing_keys` | `lib/i18n/tasks/missing_keys.rb` | v1.3.0 | next major |
 | `BaseTask#reserved_interpolations` | `reserved_interpolations_locale_forest(locales:)`, with `empty?`, `key_count` and `.to_siblings` as for `missing_keys`. Unlike the old method's, the roots of `.to_siblings` do not carry `type: :inconsistent_interpolations` | `lib/i18n/tasks/interpolations.rb` | v1.3.0 | next major |
 | The `yandex` translation backend (`translation.backend: yandex`, `--backend yandex`) | another backend, e.g. `deepl`, `google` or `openai`. Yandex stopped issuing free API keys on 2020-05-27 and turned the existing ones off on 2020-08-15, and the `yandex-translator` gem has had no release since March 2020 | `lib/i18n/tasks/translators/yandex_translator.rb` | v1.3.0 | next major |
+| The whitequark/parser scanner: Ruby and ERB files scanned without `search.prism` | `search.prism: "rails"`, or `"ruby"` without Rails. The keys found can differ: `i18n-tasks check-prism` lists them | `lib/i18n/tasks/scanners/ruby_scanner.rb` | Unreleased | 2.0 |
+| `search.ast_matchers`, `I18n::Tasks.add_ast_matcher` and `search.receiver_messages` | nothing for the built-in matchers with `search.prism: "rails"`; otherwise a [Prism extension](skills/i18n-tasks-prism-extension/references/prism-extensions.md) with `match`, in `search.extensions` or added with `I18n::Tasks.add_extension` | `lib/i18n/tasks/scanners/ruby_scanner.rb` | Unreleased | 2.0 |
+| `search.relative_roots` for Ruby and ERB files. Warned about only when it lists folders that are not in the default | nothing for views, ViewComponents, controllers and mailers with `search.prism: "rails"`; otherwise a Prism extension with `scopes`. Slim, Haml and other files read with the regexp scanner still use it | `lib/i18n/tasks/scanners/ruby_scanner.rb` | Unreleased | 2.0 |
+| `i18n-tasks-skip-prism` comments | nothing: the file is scanned with Prism | `lib/i18n/tasks/scanners/ruby_scanner.rb` | Unreleased | 2.0 |
 
 ## To deprecate
 
@@ -38,5 +42,7 @@ Nothing at the moment. List here what should be deprecated but cannot warn yet, 
 Specs that apps copied from `templates/rspec/i18n_spec.rb` or `templates/minitest/i18n_test.rb` before v1.3.0 call `missing_keys`, `unused_keys` and `inconsistent_interpolations`. The major release that removes them should ship an agent skill for users in `skills/` that upgrades an app: it copies the template again and replaces calls to the removed methods. Its CHANGES.md "Upgrading" note tells apps to copy the template again.
 
 Removing the `yandex` backend also removes `translation.yandex_api_key`, the `YANDEX_API_KEY` environment variable and `yandex-translator` in the Gemfile.
+
+Removing the whitequark/parser scanner also removes `AstMatchers`, `RubyAstCallFinder`, `LocalRubyParser`, `RubyParserFactory`, the `parser` and `ast` gems, and `check-prism`, which compares the two scanners. Stop with an error when `search.ast_matchers` or `search.receiver_messages` is still set: ignoring them could make used keys look unused, and `remove-unused` would delete them. `search.relative_roots` stays for the regexp scanner.
 
 When you add a `warn_deprecated` or `warn_deprecated_method` call, add a row here; `spec/deprecations_doc_spec.rb` checks that each call has one. When releasing, replace "Unreleased" with the version. When releasing a major version, remove what the table lists and its rows. What "To deprecate" lists is removed only in a major release after one that has printed its warning.

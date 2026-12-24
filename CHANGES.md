@@ -1,5 +1,14 @@
 ## Unreleased
 
+### Upgrading
+
+- i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. If you see a deprecation warning about it, run `i18n-tasks check-prism` to see which keys change, then set `search.prism: "rails"`, or `"ruby"` without Rails.
+
+### Changed
+
+- Commands that scan the source warn once when they use the whitequark/parser scanner, or when `search.ast_matchers`, `search.receiver_messages`, extra `search.relative_roots` or an `i18n-tasks-skip-prism` comment needs it. The keys found do not change.
+- The config template sets `search.prism: "rails"`, so new projects use Prism.
+
 ### Fixed
 
 - `unused` and `remove-unused` no longer report or remove keys that are in use, such as plural groups read by one form (`t("cats.one")`) or the rest of a section also read as a whole. `missing` and `find` now see some used keys they skipped, so `missing` may report new keys. [#894](https://github.com/glebm/i18n-tasks/pull/894)

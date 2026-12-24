@@ -13,7 +13,7 @@ implements:
 - or both, e.g. for cells: `match` for a cell helper and `scopes` for the cell's relative keys.
 
 The Prism scanner does not read `search.ast_matchers` or `search.receiver_messages`, which are for the
-whitequark/parser scanner.
+whitequark/parser scanner. Both are deprecated, and i18n-tasks 2.0 removes them with that scanner.
 
 The agent skill in [SKILL.md](../SKILL.md) uses this reference for
 writing, registering and checking an extension.
@@ -26,7 +26,7 @@ writing, registering and checking an extension.
 | `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. An extension can replace it for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Ignored: model translations need the Rails mode |
 | `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Ignored: relative keys in mailers need the Rails mode |
 
-The Prism scanner does not read `ast_matchers`, and ignores it without a warning. Port a parser matcher to a subclass
+The Prism scanner does not read `ast_matchers`, and warns that it is deprecated. Port a parser matcher to a subclass
 of `TranslationMethod` (for `MessageReceiversMatcher` subclasses) or `Extension`.
 
 Differences from the parser scanner, kept as they are:
@@ -63,7 +63,7 @@ search:
 - A call with a configured name but another receiver, e.g. `Service.translate(...)`, is not a translation call, and
   translation calls in its arguments are found.
 
-`search.receiver_messages` stays as it is for the parser scanner. The Prism scanner does not read it: subclass
+`search.receiver_messages` is deprecated with the parser scanner. The Prism scanner does not read it: subclass
 `TranslationMethod` instead.
 
 ## match
