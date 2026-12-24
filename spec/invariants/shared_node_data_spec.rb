@@ -29,15 +29,30 @@ RSpec.describe "Data shared by the stored nodes of a file" do
     "eq-base" => ->(task) { task.eq_base_locale_forest },
     "check-consistent-interpolations" => ->(task) { task.inconsistent_interpolations_locale_forest },
     "check-normalized" => ->(task) { task.non_normalized_paths },
+    "data, printed as a table" => ->(task) { I18n::Tasks::Reports::Terminal.new(task).show_tree(task.data_view.to_siblings) },
     "a copy to change, as mv makes" => ->(task) { task.locale_forest_copy.keys { |_locale, _path, node| node.data[:x] = 1 } }
   }.each do |name, run|
     it "is one Hash per file after #{name}" do
-      run.call(task)
+      capture_stdout { run.call(task) }
       expect(data_hashes("en")).to contain_exactly(
         {path: "config/locales/en.yml", locale: "en"}, {path: "config/locales/more.en.yml", locale: "en"}
       )
       expect(data_hashes("de").size).to eq 2
     end
+  end
+
+  # A write drops the stored trees, so these look at the nodes that were written
+  it "is one Hash per file in the tree that normalize writes" do
+    tree = task.data["en"]
+    task.normalize_store!(locales: "en")
+    expect(tree.leaves.map(&:peek_data).uniq(&:object_id).size).to eq 2
+  end
+
+  it "is one Hash per file in the forest that mv writes" do
+    forest = task.locale_forest_copy
+    nodes = forest.keys.map { |_locale, _path, node| node }
+    task.write_locale_forest!(forest)
+    expect(nodes.map(&:peek_data).uniq(&:object_id).size).to eq 4
   end
 
   it "is copied for a node whose data is changed" do
