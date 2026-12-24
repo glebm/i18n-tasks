@@ -36,11 +36,11 @@ module I18n::Tasks::PluralKeys
   end
 
   # Turns the groups of plural forms into leaves with a Hash value, in place.
-  # @yieldparam node [::I18n::Tasks::Data::Tree::Node] a group. It is left as it is if the block returns false.
-  # @yieldparam path [I18n::Tasks::KeyPath] the path of the group in the tree
+  # @yieldparam path [I18n::Tasks::KeyPath] the path of a group in the tree
+  # @yieldparam node [::I18n::Tasks::Data::Tree::Node] the group. It is left as it is if the block returns false.
   def collapse_plural_nodes!(tree)
     each_plural_group(tree) do |path, node|
-      next if block_given? && !yield(node, path)
+      next if block_given? && !yield(path, node)
 
       children = node.children
       node.value = children.to_hash

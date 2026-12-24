@@ -161,8 +161,8 @@ module I18n::Tasks
       external_nodes = data.external(locale)[locale.to_s]&.children
       # Copies only the selected nodes of the stored tree, so their data can be changed below
       locale_tree_view(compared_to).select_key_paths do |path, node|
-        # a plural form is present if its group is, but explicit `0` and `1` forms are reported themselves
-        path = plural_group_of(path, node) || path unless PluralKeys::EXPLICIT_0_1.include?(node.key)
+        # a plural form is present if its group is
+        path = plural_group_of(path, node) || path
         !stored_value?(locale_nodes.dig(*path)) && !external_nodes&.dig(*path) &&
           !ignore_key?(path.to_s, :missing, locale)
       end.tap do |tree|

@@ -6,6 +6,7 @@
 
 ### Changed
 
+- `missing` no longer reports explicit `0` and `1` plural forms (`cats.0`) that a locale lacks when it has the plural group. They could hide the forms the locale needs, such as `few`.
 - `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
 
 ### Performance
