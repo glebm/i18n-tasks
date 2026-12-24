@@ -5,9 +5,12 @@ require "set"
 module I18n
   module Tasks
     module UnusedKeys
-      # @return [Data::Tree::Siblings] a forest whose roots are the locales.
-      #   Adapter for {#unused_locale_forest}, which new code should use.
+      # @deprecated Use {#unused_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
+      # @return [Data::Tree::Siblings] a forest whose roots are the locales. Adapter for {#unused_locale_forest}.
+      #   Specs that apps copied from the templates before they used {#unused_locale_forest} call it.
       def unused_keys(locales: nil, strict: nil)
+        warn_deprecated_method "unused_keys", "unused_locale_forest (same keyword arguments)",
+          I18n::Tasks::Logging::SIBLINGS_ADAPTER_NOTE
         unused_locale_forest(locales: locales, strict: strict).to_siblings
       end
 
@@ -32,7 +35,7 @@ module I18n
       def unused_tree(locale: base_locale, strict: nil, used_key_names: nil)
         strict = strict?(strict)
         forest = if used_key_names.nil?
-          unused_locale_forest_for(locale, strict: strict, used: used_tree(strict: true))
+          unused_locale_forest_for(locale, strict: strict, used_keys: used_key_tree(strict: true))
         else
           used_paths = UsedPaths.new
           used_key_names.each { |key| used_paths << KeyPath.parse(key) }
@@ -44,25 +47,24 @@ module I18n
       private
 
       def unused_forest(locales, strict:)
-        used = used_tree(strict: true)
+        used_keys = used_key_tree(strict: true)
         locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
-          forest.merge! unused_locale_forest_for(locale, strict: strict, used: used)
+          forest.merge! unused_locale_forest_for(locale, strict: strict, used_keys: used_keys)
         end
       end
 
       # @return [Data::LocaleForest] the unused keys of each root in the locale's data: the locale itself, and any
       #   locale that is not configured. Reads the stored trees without copying them: only the selected keys are.
-      # @param used [Data::Tree::Siblings, nil] the forest from {#used_tree}, with the `used` root.
-      # @param used_paths [UsedPaths, nil] the used keys, given instead of `used`.
-      def unused_locale_forest_for(locale, strict:, used: nil, used_paths: nil)
+      # @param used_keys [Data::Tree::Siblings, nil] the key tree from {#used_key_tree}.
+      # @param used_paths [UsedPaths, nil] the used keys, given instead of `used_keys`.
+      def unused_locale_forest_for(locale, strict:, used_keys: nil, used_paths: nil)
         locale_str = locale.to_s
         configured_locales = locales.map(&:to_s)
         roots = data[locale].reject { |root| root.key != locale_str && configured_locales.include?(root.key) }
-        used_keys = used&.key_to_node&.[]("used")&.children
 
         roots.each_with_object(Data::LocaleForest.new) do |root, forest|
           extra_used_paths = used_paths || resolve_candidate_key_paths(
-            used,
+            used_keys,
             root.key,
             root: (root.key == locale_str) ? nil : root
           )
@@ -74,10 +76,24 @@ module I18n
             # `"a.b"` key as used. That errs on the side of keeping keys.
             next false if !strict && (used_in_expr?(key) || (!depluralized.equal?(path) && used_in_expr?(depluralized.to_s)))
 
-            !key_used?(depluralized, used_keys, extra_used_paths)
+            next false if key_used?(depluralized, used_keys, extra_used_paths)
+
+            # A plural group is reported, and removed, as a whole: it is kept if any of its forms is used or ignored
+            group = plural_group_path(path, depluralized, node)
+            !(group && plural_form_kept?(group, used_keys, extra_used_paths, strict: strict))
           end
-          forest.merge! root.key => collapse_plural_nodes!(keys)
+          # `remove-unused` removes all of a collapsed group, so only those with every stored key selected are
+          forest.merge! root.key => collapse_plural_nodes!(keys) { |node| all_children_selected?(node, root) }
         end
+      end
+
+      # @param node [Data::Tree::Node] a node of a tree selected from the keys under `root`
+      # @return [Boolean] whether it has all the children it has in the data, e.g. not if only `other` was selected
+      #   from `preferences: {other:, title:}`
+      def all_children_selected?(node, root)
+        path = []
+        node.walk_to_root { |ancestor| path.unshift(ancestor.key) }
+        node.children.size == root.children.dig(*path).children.size
       end
 
       # {#depluralize_key} for a key whose node is in hand: looks for the plural forms next to `node`, then in the
@@ -95,11 +111,32 @@ module I18n
         (nodes && plural_forms?(nodes)) ? path.parent : path
       end
 
+      # @param depluralized [KeyPath] the result of {#depluralize_path_in} for `path`
+      # @return [KeyPath, nil] the path of the plural group that `path` is a form of, also for the explicit `0` and `1`
+      #   forms, which are not depluralized. nil if it is not a plural form.
+      def plural_group_path(path, depluralized, node)
+        return depluralized unless depluralized.equal?(path)
+
+        path.parent if path.size > 1 && plural_suffix?(node.key) && plural_forms?(node.parent.children)
+      end
+
+      # @param group [KeyPath] the path of a plural group
+      # @return [Boolean] whether the source uses one of its forms by its own key, e.g. `t("cats.one")`, or
+      #   `ignore_unused` lists one. `cats.{one,other}` there also keeps the `few` of a locale that has it.
+      def plural_form_kept?(group, used_keys, extra_used_paths, strict:)
+        (PluralKeys::CLDR_CATEGORY_KEYS + PluralKeys::EXPLICIT_0_1).any? do |form|
+          path = group.child(form)
+          key_used?(path, used_keys, extra_used_paths) || ignore_key?(path.to_s, :unused) ||
+            (!strict && used_in_expr?(path.to_s))
+        end
+      end
+
       # @return [UsedPaths, nil] the candidate keys of the source that resolve in the locale, and the keys they
       #   reference. nil if there are none.
-      def resolve_candidate_key_paths(used, locale, root: nil)
+      # @param used_keys [Data::Tree::Siblings] the key tree from {#used_key_tree}
+      def resolve_candidate_key_paths(used_keys, locale, root: nil)
         extra = nil
-        used.nodes do |node|
+        used_keys.nodes do |node|
           next unless node.data?
 
           (node.data[:occurrences] || []).each do |occ|
@@ -154,14 +191,14 @@ module I18n
       # Walks the used keys' tree down the path, so that it allocates nothing for each key.
       # @param path [KeyPath]
       # @param used_keys [Data::Tree::Siblings, nil] the key tree of the keys used in the source: a key is used if it
-      #   is a leaf.
+      #   is a leaf, or has occurrences of its own (`t(:section)` next to `t("section.title")`).
       # @param extra_used_paths [UsedPaths, nil]
       def key_used?(path, used_keys, extra_used_paths)
         nodes = used_keys
         path.segments.each do |segment|
           node = nodes&.key_to_node&.[](segment)
           break unless node
-          return true if node.leaf?
+          return true if node.leaf? || (node.data? && node.data[:occurrences].present?)
 
           nodes = node.children
         end

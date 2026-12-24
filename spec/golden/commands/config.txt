@@ -1,0 +1,47 @@
+$ i18n-tasks config
+--- exit 0
+--- stdout
+internal_locale: en
+base_locale: en
+locales:
+- en
+- de
+data:
+  adapter: I18n::Tasks::Data::FileSystem
+  read:
+  - config/locales/%{locale}.yml
+  write:
+  - config/locales/%{locale}.yml
+  sort: true
+search:
+  paths:
+  - app/
+  relative_exclude_method_name_paths: []
+  relative_roots:
+  - app/controllers
+  - app/helpers
+  - app/mailers
+  - app/presenters
+  - app/views
+  scanners:
+  - - "::I18n::Tasks::Scanners::RubyScanner"
+    - only:
+      - "*.rb"
+  - - "::I18n::Tasks::Scanners::ErbAstScanner"
+    - only:
+      - "*.erb"
+  - - "::I18n::Tasks::Scanners::PatternWithScopeScanner"
+    - exclude:
+      - "*.erb"
+      - "*.rb"
+  extensions: []
+  ast_matchers: []
+  strict: true
+translation:
+  backend: :google
+  openai_locale_prompts: {}
+ignore_unused:
+- ignored.*
+
+--- stderr
+#StandWithUkraine

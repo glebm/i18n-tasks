@@ -1,0 +1,31 @@
+$ i18n-tasks prune --confirm
+--- exit 0
+--- stdout
++--------+---------+-------------+
+| Locale | Key     | Value       |
++--------+---------+-------------+
+|   de   | only_de | Nur Deutsch |
++--------+---------+-------------+
+
+--- stderr
+#StandWithUkraine
+Pruning keys in de that are not present in en
+1 key to prune in de.
+✓ 1 key pruned from de.
+
+--- config/locales/de.yml
+---
+de:
+  greeting: Hallo %{nom}
+  items:
+    one: "%{count} Element"
+    other: "%{count} Elemente"
+  reserved: Nutzt %{scope}
+  same: Same
+  size: Größe
+  target: Ziel
+  unused:
+    first: Unbenutzt
+  users:
+    index:
+      title: Benutzer

@@ -151,7 +151,7 @@ module I18n::Tasks::Data::Tree
     end
 
     # Makes `new_parent` the parent of these siblings in place, without copying them, unlike `Node#children=` and
-    # `Siblings.new`. The keys memoized on the nodes are dropped, as their full keys change.
+    # `Siblings.new`.
     # Only for siblings that nothing else holds, e.g. a key tree that is about to be written.
     # @return [self]
     def adopt!(new_parent)
@@ -310,9 +310,13 @@ module I18n::Tasks::Data::Tree
       def from_key_occurrences(key_occurrences)
         build_forest(warn_about_add_children_to_leaf: false) do |forest|
           key_occurrences.each do |key_occurrence|
+            # `forest[key] = node` replaces the node at the key: keep the keys under it that came before, for
+            # `t("section.title")` before `t("section")`
             forest[key_occurrence.key] = ::I18n::Tasks::Data::Tree::Node.new(
               key: split_key(key_occurrence.key).last,
-              data: {occurrences: key_occurrence.occurrences}
+              data: {occurrences: key_occurrence.occurrences},
+              children: forest.get(key_occurrence.key)&.children,
+              warn_about_add_children_to_leaf: false
             )
           end
         end
@@ -326,6 +330,36 @@ module I18n::Tasks::Data::Tree
             node = ::I18n::Tasks::Data::Tree::Node.new(**attr, key: split_key(full_key).last)
             yield(full_key, node) if block
             forest[full_key] = node
+          end
+        end
+      end
+
+      # @param paths [Enumerable<KeyPath>] the paths of the leaves, used segment by segment: a segment may be blank
+      #   or contain dots.
+      # @return [Siblings] a forest with a leaf without a value at each path. When one path is a prefix of
+      #   another, the shorter one wins, whatever the order: `en.a` and `en.a.b` give a leaf at `en.a`.
+      def from_key_paths(paths, opts = {})
+        build_forest(opts) do |forest|
+          paths.each do |path|
+            siblings = forest
+            path.segments.each_with_index do |segment, index|
+              node = siblings.key_to_node[segment]
+              if index == path.size - 1
+                # a shorter path replaces the keys an earlier, longer one added under this node
+                if node
+                  node.children = nil
+                else
+                  siblings.append!([::I18n::Tasks::Data::Tree::Node.new(key: segment)])
+                end
+                break
+              end
+              # an earlier, shorter path already ends here
+              break if node&.leaf?
+
+              node ||= siblings.append!([::I18n::Tasks::Data::Tree::Node.new(key: segment, children: [])])
+                .key_to_node[segment]
+              siblings = node.children
+            end
           end
         end
       end

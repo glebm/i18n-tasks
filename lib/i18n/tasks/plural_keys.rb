@@ -10,10 +10,13 @@ module I18n::Tasks::PluralKeys
   # Ref: https://unicode-org.github.io/cldr/ldml/tr35-numbers.html#Explicit_0_1_rules
   EXPLICIT_0_1 = %w[0 1].freeze
 
+  # Turns the groups of plural forms into leaves with a Hash value, in place.
+  # @yieldparam node [::I18n::Tasks::Data::Tree::Node] a group. It is left as it is if the block returns false.
   def collapse_plural_nodes!(tree)
     tree.leaves.map(&:parent).compact.uniq.each do |node|
       children = node.children
       next unless plural_forms?(children)
+      next if block_given? && !yield(node)
 
       node.value = children.to_hash
       node.children = nil

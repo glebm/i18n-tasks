@@ -1,0 +1,13 @@
+$ i18n-tasks tree-subtract --nostdin <8 lines> <4 lines>
+--- exit 0
+--- stdout
+---
+de:
+  a: DE A
+  b:
+    c: DE C
+en:
+  a: A
+
+--- stderr
+#StandWithUkraine

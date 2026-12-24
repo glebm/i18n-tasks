@@ -44,6 +44,7 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
   - [Usage search](#usage-search)
     - [Prism-based scanner](#prism-based-scanner)
   - [Fine-tuning](#fine-tuning)
+    - [JavaScript and other files read by the regexp scanner](#javascript-and-other-files-read-by-the-regexp-scanner)
   - [Environment variables & dotenv](#environment-variables--dotenv)
 - [Translation backends](#translation-backends)
   - [Google Translate](#google-translate)
@@ -72,7 +73,7 @@ i18n-tasks can be used with any project using the ruby [i18n gem][i18n-gem] (def
 1. Add to your `Gemfile`:
 
    ```ruby
-   gem 'i18n-tasks', '~> 1.2', group: :development
+   gem 'i18n-tasks', '~> 1.3', group: :development
    ```
 
 2. Copy the default [configuration file](#configuration):
@@ -180,7 +181,7 @@ Available backends:
 
 - `google` – [Google Translate](#google-translate)
 - `deepl` – [DeepL](#deepl)
-- `yandex` – [Yandex](#yandex)
+- `yandex` – [Yandex](#yandex) (deprecated)
 - `openai` – [OpenAI](#openai)
 - `watsonx` – [watsonx](#watsonx)
 
@@ -459,6 +460,9 @@ It handles the following cases:
 - Translations called in nested methods
 - `Model.human_attribute_name` calls
 - `Model.model_name.human` calls
+- `activemodel` keys for these calls on Active Model classes, which include `ActiveModel::Model`, `ActiveModel::API` or
+  `ActiveModel::Validations`, or extend `ActiveModel::Translation`, and `activerecord` keys for the rest. Single-table
+  inheritance is followed for both.
 
 Enable it by adding the following to your `config/i18n-tasks.yml`:
 
@@ -475,6 +479,42 @@ It finds all `I18n.t`, `I18n.translate`, `t` and `translate` calls in Ruby code.
 search:
   prism: "ruby"
 ```
+
+##### Prism extensions
+
+The Prism scanner is extended with classes listed in `search.extensions`. Each one implements `match`, which finds the keys used by method calls, `scopes`, which says what relative keys are relative to, or both. For your own translation methods, subclass `TranslationMethod`, which finds `t` and `I18n.t`:
+
+```ruby
+# lib/i18n_tasks/it_method.rb
+class ItMethod < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
+  def messages = %i[it]          # method names
+  def receivers = [nil, "It"]    # constant names, or nil for no receiver: it(".key") and It.it("key")
+end
+```
+
+```yaml
+# config/i18n-tasks.yml
+<% require "./lib/i18n_tasks/it_method" %>
+search:
+  prism: "rails"
+  extensions:
+    - ItMethod
+```
+
+For other calls, subclass `I18n::Tasks::Scanners::PrismExtensions::Extension` and implement `match(node, context)`, which gets the call and where it is: the file, class and method. Extensions from the config run before the Rails rules, so one can take over `human_attribute_name` for some models.
+
+The Prism scanner does not read `ast_matchers` or `receiver_messages`, which are for the whitequark/parser scanner. The Rails mode handles what the built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` do on its own.
+
+The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by extensions that implement `scopes`: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. For cells, or components in another folder, implement `scopes(context)` in an `Extension` subclass. One class can implement both `match` and `scopes`.
+
+See [the Prism extensions reference](skills/i18n-tasks-prism-extension/references/prism-extensions.md). The agent skill [i18n-tasks-prism-extension](skills/i18n-tasks-prism-extension/SKILL.md) writes, ports and checks extensions. To install it in Claude Code from this repository's plugin marketplace:
+
+```
+/plugin marketplace add glebm/i18n-tasks
+/plugin install i18n-tasks@i18n-tasks
+```
+
+The plugin follows the `main` branch, not the version of the gem. Claude Code doesn't update plugins from third-party marketplaces by default: run `/plugin marketplace update i18n-tasks` to get the latest, or turn on auto-update under `/plugin` → Marketplaces. Other agents can use the `skills/i18n-tasks-prism-extension` folder from this repository as it is.
 
 ##### Help us out with testing
 
@@ -499,6 +539,38 @@ or a `Spree.t(key)` method that returns `t "spree.#{key}"`, use the built-in `Pa
 For more complex cases, you can implement a [custom scanner][custom-scanner-docs].
 
 See the [config file][config] to find out more.
+
+#### JavaScript and other files read by the regexp scanner
+
+The regexp scanner finds `t(...)`, `translate(...)`, `I18n.t(...)` and `I18n.translate(...)` calls, and a `scope:`
+keyword argument given first after the key. It does not read a `scope` in a JavaScript options object:
+`I18n.t("name", { scope: "user" })` gives `name`. For such a call, mark the scoped key as used with an
+`i18n-tasks-use` comment (see [Fine-tuning](#fine-tuning)), and add the bare key to `ignore_missing`:
+
+```js
+// i18n-tasks-use t("user.name")
+I18n.t("name", { scope: "user" });
+```
+
+To also find calls on another receiver, such as `i18n.t(...)` with [i18n-js](https://github.com/fnando/i18n), give your
+JavaScript files a scanner of their own with `translate_call`, a regexp of the call's name that replaces the default.
+`search.scanners` replaces the default scanners, so list those too:
+
+```yaml
+search:
+  scanners:
+    - ["::I18n::Tasks::Scanners::RubyScanner", {only: ["*.rb"]}]
+    - ["::I18n::Tasks::Scanners::ErbAstScanner", {only: ["*.erb"]}]
+    - - "::I18n::Tasks::Scanners::PatternWithScopeScanner"
+      - exclude: ["*.erb", "*.rb", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.vue"]
+    # The default translate_call, plus calls on the receiver `i18n.` but not on names such as `my_i18n.`:
+    - - "::I18n::Tasks::Scanners::PatternWithScopeScanner"
+      - only: ["*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.vue"]
+        translate_call: '(?<=^|[^\p{L}_''\-.]|I18n\.|\bi18n\.)t(?:!|ranslate!?)?'
+```
+
+If some of your JavaScript calls another library's `i18n.t`, such as i18next's, leave those files out with
+`search.exclude`.
 
 ### Environment variables & dotenv
 
@@ -580,6 +652,8 @@ DEEPL_VERSION=<optional>
 
 ### Yandex
 
+_Deprecated_: the Yandex backend will be removed in the next major release. Yandex stopped its free Translate API in 2020, and the `yandex-translator` gem it uses has had no release since. Use another backend.
+
 `i18n-tasks translate-missing` requires a Yandex API key, get it at [Yandex](https://tech.yandex.com/translate).
 
 ```yaml
@@ -656,6 +730,38 @@ WATSONX_MODEL=<optional>
 ### Plural keys
 
 ✔ Plural keys, such as `key.{one,many,other,...}` are fully supported.
+
+`missing` reports a plural group that lacks some of the locale's plural forms, e.g. `ru` needs `one`, `few`, `many`
+and `other`. With the Prism scanner, a group that lacks plural forms in the base locale too, and that the source only
+reads without `count:`, is not reported: it is a hash that happens to use plural names, such as
+`sizes: {one: "Small", two: "Large"}` read as `t("sizes")` or `t("sizes.one")`. A group is still reported when any
+call uses it, or may use it, with `count:`: e.g. `t("sizes", count: n)`, `t("sizes", **options)`,
+`t("x", default: :sizes, count: n)`, `helpers.t("sizes", count: n)`, a dynamic key such as `t("#{kind}_sizes", count: n)`
+(`--verbose` names it), a magic comment (`# i18n-tasks-use t("sizes")`), or a literal key in a file read by another
+scanner, such as `= t("sizes")` in HAML. Calls that the scanners cannot read are not seen: a key with no static text
+(`t(key, count: n)`, a helper that passes its argument on), a relative key in a helper, a dynamic `scope:`, or, in
+HAML, Slim and other files without Prism, anything but a literal key, such as `default:` Symbols, Array keys,
+`helpers.t` and interpolated keys. If such a call uses a group with
+`count:`, add a magic comment for it, e.g. `# i18n-tasks-use t("sizes", count: 1)`.
+To report every plural group, set `search.plural_usage: false`:
+
+```yaml
+search:
+  prism: "rails"
+  plural_usage: false
+```
+
+To stop reporting a single plural form in a locale, add it to `ignore_missing`, e.g. `other` in Polish:
+
+```yaml
+ignore_missing:
+  pl:
+    - "*.other"
+```
+
+Without `other`, `t` raises an error for decimals (`count: 1.5`), for counts passed as text (`count: "1,234"`), and, in
+an app that does not load the rails-i18n plural rules, for most other counts. The pattern also hides an ordinary missing
+key named `other`.
 
 ### Reference keys
 

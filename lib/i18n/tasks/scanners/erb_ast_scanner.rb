@@ -112,7 +112,10 @@ module I18n::Tasks::Scanners
             content,
             start + occurrence.pos,
             raw_key: occurrence.raw_key,
-            candidate_keys: occurrence.candidate_keys
+            default_arg: occurrence.default_arg,
+            candidate_keys: occurrence.candidate_keys,
+            plural: occurrence.plural,
+            hint: occurrence.hint
           )
         ]
       end
@@ -133,7 +136,10 @@ module I18n::Tasks::Scanners
             content,
             start + (code.index(key) || occurrence.pos),
             raw_key: occurrence.raw_key,
-            candidate_keys: occurrence.candidate_keys
+            default_arg: occurrence.default_arg,
+            candidate_keys: occurrence.candidate_keys,
+            plural: occurrence.plural,
+            hint: occurrence.hint
           )
         ]
       end

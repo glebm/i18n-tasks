@@ -1,0 +1,15 @@
+$ i18n-tasks tree-mv en.b en.z <8 lines>
+--- exit 0
+--- stdout
+---
+de:
+  a: DE A
+  b:
+    c: DE C
+en:
+  a: A
+  z:
+    c: C
+
+--- stderr
+#StandWithUkraine

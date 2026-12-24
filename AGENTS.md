@@ -7,7 +7,33 @@ agents alike, such as how to write a CHANGES.md entry; this file adds what an ag
 
 - Run `bundle exec rspec` and `bundle exec rubocop`. Both must pass.
 - CI also runs the specs on JRuby. Avoid code that depends on object identity of strings or files, or on how paths
-  are spelled (e.g. compare expanded paths, not the strings a glob returned).
+  are spelled (e.g. compare expanded paths, not the strings a glob returned). JRuby opens `link/../x` without
+  following the symlink first, unlike MRI.
+- Custom data adapters may use paths that are not files on disk. Do not call `File.stat`, `File.realpath` or similar
+  on a data path without a fallback for when it fails.
+- New specs must fail on `main`; a spec that only pins current behaviour says so in its description or a comment.
+  For a spec that guards a safety property (e.g. a write command never drops a key), break the code on purpose and
+  check that the spec fails.
+- Spec files mirror `lib/i18n/tasks/` without that prefix: the spec of `lib/i18n/tasks/data/tree/node.rb` is
+  `spec/data/tree/node_spec.rb`. A spec of a whole area goes in that area's directory under a descriptive name (e.g.
+  `spec/data/multi_locale_files_spec.rb`, `spec/used_keys/`), command specs in `spec/commands/`, and specs that cut
+  across areas at the top level. Name a spec after what it tests, not after the pull request that added it.
+- A spec group that needs an app on disk declares its files with `in_test_app(...)` (or `in_test_app { ... }` when
+  they depend on `let`s), from [spec/support/test_codebase.rb](spec/support/test_codebase.rb).
+- Specs test through the public API. A spec that guards memory or identity (the stored locale trees stay unchanged,
+  nodes keep no derived state, files are read and the source scanned once) goes in [spec/invariants/](spec/invariants),
+  and reads the trees' internals only through [spec/support/stored_trees.rb](spec/support/stored_trees.rb). When a
+  refactor changes what these specs read, update that helper rather than the specs.
+- Any change to command output, including a removed or reworded warning, goes to the maintainer before it is
+  pushed, and gets a CHANGES.md entry.
+- [spec/commands/golden_spec.rb](spec/commands/golden_spec.rb) runs every command on the app in
+  [spec/golden/app/](spec/golden/app) and compares its output and written files with `spec/golden/commands/`. Run
+  `UPDATE_GOLDEN=1 bundle exec rspec spec/commands/golden_spec.rb` only for a change meant to alter output, and
+  explain every changed line of the golden files in the pull request.
+- CI fails when line or branch coverage drops below the minimum in [spec/spec_helper.rb](spec/spec_helper.rb). Check
+  with `COVERAGE=1 CI=1 bundle exec rspec` with no translation API keys set, and raise the minimum when a change adds
+  coverage, against that run's figures, not the CI log's: CI on this repository runs the real Google Translate specs,
+  which forks skip.
 - Every user-visible change adds an entry under `## Unreleased` in [CHANGES.md](CHANGES.md), following
   [CONTRIBUTING.md](CONTRIBUTING.md#release-notes).
 - Open pull requests as drafts. Push new commits instead of force-pushing, unless asked to rewrite history.
@@ -39,6 +65,9 @@ missing` from the app's directory, and measure with `/usr/bin/time -l` (macOS) o
 - Output must be byte-identical to `main`, unless the change is meant to alter it. Compare with `diff` or `cmp`,
   and explain every difference.
 - Peak memory and wall time must be at or below `main`. Run each a few times and compare the median.
+- Peak memory is noisy: on Mastodon, `add-missing` on `main` alone ranged from 720 to 999 MB between runs. Before
+  calling a difference a regression, compare `GC.stat` allocations (`total_allocated_objects`) and live slots
+  (`heap_live_slots`) between `main` and the branch.
 - Report the numbers per app and command in the pull request, e.g. as a table of `main` against the branch.
 
 [benchmarks/](benchmarks) has synthetic benchmarks (`bundle exec ruby benchmarks/run_all.rb --compare`); they help,
@@ -61,8 +90,10 @@ Do not remove or change public behaviour in a minor release. Deprecate it instea
 - The warning names the exact replacement, and the replacement must give the same results as the deprecated call.
   Add a spec that the deprecated call warns once and returns what the replacement returns.
 - Add a row to [DEPRECATIONS.md](DEPRECATIONS.md) and an entry to CHANGES.md, as
-  [CONTRIBUTING.md](CONTRIBUTING.md#release-notes) says. The deprecated code and its row are removed in the next major
-  release.
+  [CONTRIBUTING.md](CONTRIBUTING.md#release-notes) says. `spec/deprecations_doc_spec.rb` fails when a warning has no
+  row. The deprecated code and its row are removed in the next major release.
+- Change existing specs to call the replacement, so the suite prints no deprecation warnings. Only the specs of the
+  deprecation itself call the deprecated code.
 
 ## Extension points
 
