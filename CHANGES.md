@@ -2,22 +2,12 @@
 
 ### Changed
 
-- `missing` only reports the plural forms that whole numbers need in the locale, by its rule in rails-i18n. It no longer asks for `other` in Polish, Russian, Ukrainian and Belarusian, where only decimals use it. [#705](https://github.com/glebm/i18n-tasks/issues/705) [#895](https://github.com/glebm/i18n-tasks/pull/895)
-  - If you pass decimals such as `count: 1.5` in these languages, keep `other`: I18n raises an error without it, and `missing` no longer warns about that.
-  - An explicit `1` form replaces `one` where `one` is only used for 1, as in English, and `0` replaces `zero` in the same way. I18n only reads them with the pluralization rules of rails-i18n, and if they are quoted in YAML (`"1":`), as `i18n-tasks normalize` writes them.
+- `missing` no longer asks for plural forms that no whole number uses, such as `other` in Polish, Russian, Ukrainian and Belarusian. Keep `other` there if you pass decimals (`count: 1.5`). [#705](https://github.com/glebm/i18n-tasks/issues/705) [#895](https://github.com/glebm/i18n-tasks/pull/895)
 
 ### Fixed
 
-- `unused` and `remove-unused` no longer report or remove keys that are in use: [#894](https://github.com/glebm/i18n-tasks/pull/894)
-  - A plural group whose forms are read by their own keys, e.g. `t("sizes.one")`, was reported as unused, and `remove-unused` deleted all of it. A group is now used if any of its forms is.
-  - When the source uses both a key and a key under it, e.g. `t("cats", count: n)` and `t("cats.one")`, or `t("section")` and `t("section.title")`, the other keys under it were reported as unused.
-  - The same with references: `t("ref")` and `t("ref.title")` keep all the keys that `ref` points to, and `t("section")` and `t("section.ref")` keep the other keys of `section`.
-  - `missing` and `find` no longer skip a key that comes before a key above it in the source, e.g. `t("section.title")` before `t("section")`. `missing` may report such keys for the first time, also instead of the key above them: if you list exactly `date` in `ignore_missing`, it may now report `date.month_names`.
-  - With `search.strict: false`, `t("category.#{key}")` counts keys as used also when the source has `t("category.#{key}.title")`.
-  - When only some keys of a group were unused and all of those had plural names, `remove-unused` deleted the whole group: with `preferences: {other:, title:}` and only `t("preferences.title")` in the source, it removed `title` too. It also deleted the forms of a plural group listed in `ignore_unused`: a group with an ignored form is now kept, so `cats.{one,other}` there also keeps the `few` of a locale that has it.
-- A hash is no longer treated as a plural group if the base locale has other keys there and not both `one` and a form for larger counts. With `status: {other: , open: }` in the base locale, a translation with only `status.other` was taken for a plural group: `unused` reported it although it was used, and `missing` asked for its other forms. [#516](https://github.com/glebm/i18n-tasks/issues/516) [#895](https://github.com/glebm/i18n-tasks/pull/895)
-  - `missing` reports, and `prune` removes, a key such as `status.other` that the base locale lacks but that was hidden because the base locale has other keys under `status`.
-  - A hash with only `0` or `1` keys, e.g. versions or ids, is not a plural group: `missing` no longer asks for its plural forms, and `unused` reports each key on its own.
+- `unused` and `remove-unused` no longer report or remove keys that are in use, such as plural groups read by one form (`t("cats.one")`) or the rest of a section also read as a whole. `missing` and `find` now see some used keys they skipped, so `missing` may report new keys. [#894](https://github.com/glebm/i18n-tasks/pull/894)
+- A translation with only `status.other` is no longer taken for a plural group when the base locale has other keys under `status`, nor is a hash with only `0` or `1` keys. `missing` may report, and `prune` remove, such keys that the base locale lacks. [#516](https://github.com/glebm/i18n-tasks/issues/516) [#895](https://github.com/glebm/i18n-tasks/pull/895)
 
 ## v1.3.0
 
