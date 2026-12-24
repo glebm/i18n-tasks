@@ -6,7 +6,7 @@
 
 ### Performance
 
-- `normalize`, `check-normalized`, `mv`, `cp` and `rm` do less work reading and writing locale files. [#896](https://github.com/glebm/i18n-tasks/pull/896)
+- `normalize`, `check-normalized`, `mv`, `cp` and `rm` are faster on projects with many locale files. [#896](https://github.com/glebm/i18n-tasks/pull/896)
 
 ## v1.3.0
 
