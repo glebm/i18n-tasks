@@ -8,6 +8,10 @@
 
 - `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
 
+### Performance
+
+- `normalize`, `check-normalized`, `mv`, `cp` and `rm` are faster on projects with many locale files. [#896](https://github.com/glebm/i18n-tasks/pull/896)
+
 ## v1.3.0
 
 ### Highlights
