@@ -3,6 +3,7 @@
 ### Fixed
 
 - `unused` and `remove-unused` no longer report or remove keys that are in use, such as plural groups read by one form (`t("cats.one")`) or the rest of a section also read as a whole. [#894](https://github.com/glebm/i18n-tasks/pull/894)
+- Per-locale `ignore_missing` and `ignore_eq_base` lists apply only to the locales they name: a list under `pt-BR` no longer applies to `pt`.
 
 ### Changed
 

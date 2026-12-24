@@ -58,6 +58,26 @@ RSpec.describe "Ignore Missing" do
     end
   end
 
+  describe "with a locale whose name starts another locale's name" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        base_locale: "en",
+        locales: %w[en pt pt-BR],
+        ignore_missing: {"pt-BR" => ["common.ignored_for_pt_br"]}
+      }.to_yaml,
+      "config/locales/en.yml" => {"en" => {"common" => {"ignored_for_pt_br" => "Text"}}}.to_yaml,
+      "config/locales/pt.yml" => {"pt" => {}}.to_yaml,
+      "config/locales/pt-BR.yml" => {"pt-BR" => {}}.to_yaml
+    )
+
+    it "applies the keys only to the locale they are listed under" do
+      missing_keys = task.missing_locale_forest(locales: ["pt", "pt-BR"]).to_siblings
+
+      expect(missing_keys["pt-BR.common.ignored_for_pt_br"]).to be_nil
+      expect(missing_keys["pt.common.ignored_for_pt_br"]).not_to be_nil
+    end
+  end
+
   describe "backward compatibility with array syntax" do
     in_test_app(
       "config/i18n-tasks.yml" => {

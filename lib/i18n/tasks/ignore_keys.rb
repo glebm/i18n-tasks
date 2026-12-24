@@ -23,7 +23,8 @@ module I18n::Tasks::IgnoreKeys
       when Hash
         # ignore per locale
         global + (type_ignore["all"] || []) +
-          type_ignore.select { |k, _v| k.to_s =~ /\b#{locale}\b/ }.values.flatten(1).compact
+          type_ignore.select { |k, _v| locale.nil? || k.to_s.split(/[\s,]+/).include?(locale.to_s) }
+            .values.flatten(1).compact
       end
       compile_patterns_re patterns
     end
