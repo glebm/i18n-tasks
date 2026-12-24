@@ -54,6 +54,32 @@ RSpec.describe "Plural keys" do
     }
   end
 
+  describe "#plural_group_of" do
+    it "gives the group of each plural form, and nil for other keys" do
+      groups = {}
+      task.data["en"]["en"].children.select_key_paths do |path, node|
+        groups[path.to_s] = task.plural_group_of(path, node)&.to_s
+        true
+      end
+      expect(groups).to include(
+        "regular_key" => nil, "plural_key.one" => "plural_key", "not_really_plural.one" => nil,
+        "nested.plural_key.zero" => "nested.plural_key", "explicit_0_1_rules.0" => "explicit_0_1_rules",
+        "explicit_0_1_rules.other" => "explicit_0_1_rules"
+      )
+    end
+  end
+
+  describe "#each_plural_group" do
+    it "yields the path and node of each group" do
+      groups = {}
+      task.each_plural_group(task.data["en"]["en"].children) { |path, node| groups[path.to_s] = node.children.map(&:key) }
+      expect(groups).to eq(
+        "plural_key" => %w[one other], "nested.plural_key" => %w[zero one other],
+        "ignored_pattern.plural_key" => %w[other], "explicit_0_1_rules" => %w[0 1 one other]
+      )
+    end
+  end
+
   describe "#depluralize_key" do
     it "depluralizes plural keys" do
       expect(depluralize("plural_key.one")).to eq("plural_key")
