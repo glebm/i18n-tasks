@@ -7,11 +7,8 @@ module I18n::Tasks
     def interpolate_soft(s, t = {})
       return s unless s
 
-      t.each do |k, v|
-        pat = "%{#{k}}"
-        s = s.gsub pat, v.to_s if s.include?(pat)
-      end
-      s
+      values = t.to_h { |k, v| ["%{#{k}}", v] }
+      s.gsub(/%\{[^}]*\}/) { |pat| values.key?(pat) ? values[pat].to_s : pat }
     end
   end
 end
