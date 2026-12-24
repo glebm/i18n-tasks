@@ -6,7 +6,7 @@
 
 ### Changed
 
-- `BaseTask#plural_nodes` is deprecated: use `each_plural_group`.
+- `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
 
 ## v1.3.0
 
