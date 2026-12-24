@@ -2,12 +2,12 @@
 
 ### Upgrading
 
-- i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. If you see a deprecation warning about it, run `i18n-tasks check-prism` to see which keys change, then set `search.prism: "rails"`, or `"ruby"` without Rails.
+- i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. If you see a deprecation warning about it, run `i18n-tasks check-prism` to see which keys change, then set `search.prism: "rails"`, or `"ruby"` without Rails. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 
 ### Changed
 
-- Commands that scan the source warn once when they use the whitequark/parser scanner, or when `search.ast_matchers`, `search.receiver_messages`, extra `search.relative_roots` or an `i18n-tasks-skip-prism` comment needs it. The keys found do not change.
-- The config template sets `search.prism: "rails"`, so new projects use Prism.
+- Commands that scan the source warn once when they use the whitequark/parser scanner, or when `search.ast_matchers`, `search.receiver_messages`, extra `search.relative_roots` or an `i18n-tasks-skip-prism` comment needs it. The keys found do not change. [#898](https://github.com/glebm/i18n-tasks/pull/898)
+- The config template sets `search.prism: "rails"`, so new projects use Prism. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 
 ### Fixed
 
