@@ -3,6 +3,7 @@
 ### Fixed
 
 - `unused` and `remove-unused` no longer report or remove keys that are in use, such as plural groups read by one form (`t("cats.one")`) or the rest of a section also read as a whole. [#894](https://github.com/glebm/i18n-tasks/pull/894)
+- A key with a bracket that is never closed, such as `a.(b.c.d`, keeps all its segments when it is added to a tree, instead of losing `c`.
 
 ### Changed
 
