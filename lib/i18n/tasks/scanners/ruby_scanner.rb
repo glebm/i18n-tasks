@@ -92,11 +92,14 @@ module I18n::Tasks::Scanners
     end
 
     def warn_relative_roots
-      custom = Array(config[:relative_roots]) - ::I18n::Tasks::UsedKeys::SEARCH_DEFAULTS[:relative_roots]
+      # Engines have the default folders under their own, e.g. `engine/app/views`
+      default = ::I18n::Tasks::UsedKeys::SEARCH_DEFAULTS[:relative_roots]
+      custom = Array(config[:relative_roots]).reject { |root| root.chomp("/").end_with?(*default) }
       return if custom.empty? || !first_deprecation_warning?("search.relative_roots")
 
-      warn_deprecated "i18n-tasks 2.0 will not use `search.relative_roots` (#{custom.join(", ")}) for Ruby and ERB " \
-                      "files. `prism: \"rails\"` resolves relative keys in views, ViewComponents, controllers and " \
+      names = "#{custom.first(3).join(", ")}#{", …" if custom.size > 3}"
+      warn_deprecated "i18n-tasks 2.0 will not use `search.relative_roots` (#{names}) for Ruby and ERB files. " \
+                      "`prism: \"rails\"` resolves relative keys in views, ViewComponents, controllers and " \
                       "mailers without it. For other folders, use a Prism extension with `scopes`: " \
                       "#{PRISM_EXTENSIONS_DOC}"
     end

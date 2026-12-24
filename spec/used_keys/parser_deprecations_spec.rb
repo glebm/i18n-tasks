@@ -63,6 +63,12 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
     expect(capture_stderr { TestCodebase.run_cli("check-prism") }).not_to include("[DEPRECATED]")
   end
 
+  it "check-prism uses the rails mode in a Rails app without the rails gem" do
+    FileUtils.touch("config/application.rb")
+    silence_stderr { TestCodebase.run_cli("check-prism") }
+    expect(File.read("tmp/i18n_tasks_check_prism.md")).to include("Prism mode: rails")
+  end
+
   %w[rails ruby].each do |mode|
     context "with prism: #{mode}" do
       let(:search) { {prism: mode, relative_roots: %w[app/cells]} }
@@ -124,8 +130,16 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
     end
   end
 
-  context "with relative_roots from the default" do
-    let(:search) { {relative_roots: %w[app/views app/controllers]} }
+  context "with relative_roots that add many folders" do
+    let(:search) { {relative_roots: %w[a b c d].map { |engine| "#{engine}/app/cells" }} }
+
+    it "names the first three" do
+      expect(scan.last).to include("(a/app/cells, b/app/cells, c/app/cells, …)")
+    end
+  end
+
+  context "with relative_roots from the default, also in an engine" do
+    let(:search) { {relative_roots: %w[app/views app/controllers engine/app/views]} }
 
     it "does not warn about them" do
       expect(scan.last).not_to include("relative_roots")
