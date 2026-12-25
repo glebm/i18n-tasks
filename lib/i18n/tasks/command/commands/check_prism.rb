@@ -33,7 +33,7 @@ module I18n::Tasks
             fail CommandError, "--prism-mode must be 'rails' or 'ruby'"
           end
 
-          # The parser scanner's deprecation warning tells to run this command
+          # The parser scanner's deprecation warning links to steps that run this command
           first_deprecation_warning?(I18n::Tasks::Scanners::RubyScanner::PARSER_SCANNER)
 
           {default: nil, prism: chosen_prism_mode}.each do |label, mode|

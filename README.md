@@ -448,7 +448,7 @@ NB: By default, only the `app/` directory is searched.
 There is a scanner based on [Prism](https://github.com/ruby/prism), usable in two different modes.
 Setting `search.mode` to `"rails"` or `"ruby"` turns it on, as the [config template][config] does.
 
-_Deprecated_: when `search.mode` is not set, a scanner based on whitequark/parser is used. i18n-tasks 2.0 will remove it, with `ast_matchers`, `receiver_messages`, `relative_roots` for Ruby and ERB files, and `i18n-tasks-skip-prism` comments. Run `bundle exec i18n-tasks check-prism` to see which keys change before you switch. `search.prism`, the name of `search.mode` before 1.4.0, still works, but is deprecated too.
+_Deprecated_: when `search.mode` is not set, a scanner based on whitequark/parser is used. i18n-tasks 2.0 will remove it, with `ast_matchers`, `receiver_messages`, `relative_roots` for Ruby and ERB files, and `i18n-tasks-skip-prism` comments. Follow [UPGRADING.md](UPGRADING.md) to switch: it compares the keys before and after. `search.prism`, the name of `search.mode` before 1.4.0, still works, but is deprecated too.
 
 - `rails` mode parses Rails code and handles context such as controllers, before_actions, model translations and more.
 - `ruby` mode parses Ruby code only, and works similar to the existing whitequark/parser-implementation.

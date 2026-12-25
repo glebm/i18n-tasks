@@ -90,13 +90,14 @@ module I18n::Tasks::Scanners
 
       warn_deprecated "i18n-tasks 2.0 will scan Ruby and ERB files with Prism only, and drop the whitequark/parser " \
                       "scanner used now. To switch to Prism, set `mode: \"rails\"` under `search` in " \
-                      "config/i18n-tasks.yml, or `mode: \"ruby\"` without Rails. Run `i18n-tasks check-prism` first to see which keys change."
+                      "config/i18n-tasks.yml, or `mode: \"ruby\"` without Rails. This can change which keys are " \
+                      "reported as unused, so follow the steps in #{UPGRADING_DOC}"
     end
 
     def warn_prism_setting
       return if config[:prism].blank? || !first_deprecation_warning?("search.prism")
 
-      warn_deprecated "`search.prism` will be removed in i18n-tasks 2.0. Use `mode: \"#{@mode}\"` instead."
+      warn_deprecated "`search.prism` will be removed in i18n-tasks 2.0. Use `mode: \"#{@mode}\"` instead. See #{UPGRADING_DOC}"
     end
 
     # Prism does not read these settings, so they are reported with `search.mode` too.
@@ -107,13 +108,12 @@ module I18n::Tasks::Scanners
       custom = Array(config[:ast_matchers]).map { |name| name.to_s.delete_prefix("::") } - BUILT_IN_AST_MATCHERS
       replacement =
         if custom.empty? && settings == %i[ast_matchers]
-          "Remove it when you set `mode: \"rails\"`, which finds the keys of the built-in matchers itself."
+          "`mode: \"rails\"` finds the keys of the built-in matchers itself."
         else
-          "Use a Prism extension in `search.extensions` instead#{" of #{custom.join(", ")}" if custom.any?}: " \
-            "#{PRISM_EXTENSIONS_DOC}"
+          "Use a Prism extension in `search.extensions` instead#{" of #{custom.join(", ")}" if custom.any?}."
         end
       warn_deprecated "#{settings.map { |name| "`search.#{name}`" }.join(" and ")} will be removed in i18n-tasks 2.0. " \
-                      "#{replacement}"
+                      "#{replacement} See #{UPGRADING_DOC}"
     end
 
     def warn_relative_roots
@@ -125,15 +125,15 @@ module I18n::Tasks::Scanners
       names = "#{custom.first(3).join(", ")}#{", …" if custom.size > 3}"
       warn_deprecated "i18n-tasks 2.0 will not use `search.relative_roots` (#{names}) for Ruby and ERB files. " \
                       "`mode: \"rails\"` resolves relative keys in views, ViewComponents, controllers and " \
-                      "mailers without it. For other folders, use a Prism extension with `scopes`: " \
-                      "#{PRISM_EXTENSIONS_DOC}"
+                      "mailers without it. For other folders, use a Prism extension with `scopes`. " \
+                      "See #{UPGRADING_DOC}"
     end
 
     def warn_skip_prism(path)
       return unless first_deprecation_warning?(MAGIC_COMMENT_SKIP_PRISM)
 
       warn_deprecated "i18n-tasks 2.0 will ignore `#{MAGIC_COMMENT_SKIP_PRISM}` comments, as in #{path}, and scan " \
-                      "these files with Prism. Remove the comment to see which keys change."
+                      "these files with Prism. Remove the comment to see which keys change. See #{UPGRADING_DOC}"
     end
 
     def ast_parser_parse_file(path)

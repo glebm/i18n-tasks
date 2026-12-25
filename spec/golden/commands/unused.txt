@@ -12,5 +12,5 @@ $ i18n-tasks unused
 
 --- stderr
 #StandWithUkraine
-rspec: [DEPRECATED] i18n-tasks 2.0 will scan Ruby and ERB files with Prism only, and drop the whitequark/parser scanner used now. To switch to Prism, set `mode: "rails"` under `search` in config/i18n-tasks.yml, or `mode: "ruby"` without Rails. Run `i18n-tasks check-prism` first to see which keys change.
+rspec: [DEPRECATED] i18n-tasks 2.0 will scan Ruby and ERB files with Prism only, and drop the whitequark/parser scanner used now. To switch to Prism, set `mode: "rails"` under `search` in config/i18n-tasks.yml, or `mode: "ruby"` without Rails. This can change which keys are reported as unused, so follow the steps in https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md
 Unused keys (4) | i18n-tasks v<version>

@@ -8,10 +8,11 @@ module I18n::Tasks::Logging
   MUTEX = Mutex.new
   DEPRECATED_METHODS_WARNED = Set.new
   PROGRAM_NAME = File.basename($PROGRAM_NAME)
+  UPGRADING_DOC = "https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md"
   # The note of the deprecated adapters that return the reports as Siblings, e.g. `missing_keys`.
   SIBLINGS_ADAPTER_NOTE = "Check it with empty? and key_count, or call to_siblings on it for the old shape. " \
                           "If this comes from a spec copied from an i18n-tasks template, copy the template again, " \
-                          "or rename the calls in it (see the Upgrading notes in CHANGES.md)."
+                          "or rename the calls in it: #{UPGRADING_DOC}"
 
   def warn_deprecated(message)
     log_stderr Rainbow("#{program_name}: [DEPRECATED] #{message}").yellow.bright
