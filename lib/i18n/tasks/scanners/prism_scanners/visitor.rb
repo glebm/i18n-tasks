@@ -412,7 +412,7 @@ module I18n::Tasks::Scanners::PrismScanners
       hierarchy.present? && hierarchy.active_record?(@current_class_key)
     end
 
-    VALIDATES_OF_CALL = /\Avalidates_\w+_of\z/
+    VALIDATES_OF_CALL = /\Avalidates_(?:\w+_of|associated)\z/
 
     # The calls of {#model_error_call?} in a model, see ActiveModel::Error#generate_message.
     # Always returns false so traversal continues into the arguments (e.g. `if: -> { ... }`).
@@ -453,14 +453,25 @@ module I18n::Tasks::Scanners::PrismScanners
       options = args.find { |arg| arg.is_a?(Prism::KeywordHashNode) }
       return if attributes.empty? || options.nil?
 
-      option_hashes = nested ? options.elements.filter_map { |el| el.value if el.respond_to?(:value) && el.value.is_a?(Prism::HashNode) } : [options]
-      option_hashes.each do |hash|
+      validators = nested ? nested_validator_options(options) : [[node.name == :validates_confirmation_of, options]]
+      validators.each do |confirmation, hash|
         MESSAGE_OPTIONS.each do |option|
           type = symbol_value(hash_value(hash, option))
           next if type.nil?
 
-          attributes.each { |attribute| add_model_error_call(node, attribute, type) }
+          # Rails adds the error of a confirmation to the confirmation attribute, e.g. `password_confirmation`
+          attributes.each { |attribute| add_model_error_call(node, confirmation ? "#{attribute}_confirmation" : attribute, type) }
         end
+      end
+    end
+
+    # @return [Array<Array(Boolean, Prism::HashNode)>] for each validator with options in a `validates` call, whether it
+    #   is `confirmation:`, and its options.
+    def nested_validator_options(options)
+      options.elements.filter_map do |element|
+        next unless element.is_a?(Prism::AssocNode) && element.value.is_a?(Prism::HashNode)
+
+        [static_symbol_or_string(element.key) == "confirmation", element.value]
       end
     end
 
@@ -469,19 +480,20 @@ module I18n::Tasks::Scanners::PrismScanners
     def add_model_error_call(node, attribute, type)
       return if RAILS_DEFAULT_ERROR_TYPES.include?(type)
 
+      # Rails drops an index, e.g. `errors.add("tags[0]", :invalid_tag)`
+      attribute = attribute.gsub(/\[\d+\]/, "")
+      shared = ["activerecord.errors.messages.#{type}", "errors.attributes.#{attribute}.#{type}", "errors.messages.#{type}"]
       hierarchy = resolved_model_hierarchy
-      models = hierarchy.abstract?(@current_class_key) ? [] : model_lookup_keys(@current_class_key)
-      keys = models.flat_map { |model| model_error_keys(model, attribute, type) }
-      keys.push("activerecord.errors.messages.#{type}", "errors.attributes.#{attribute}.#{type}", "errors.messages.#{type}")
-      hierarchy.descendants_for(@current_class_key).each do |model|
-        keys.concat(model_error_keys(model, attribute, type)) unless hierarchy.abstract?(model)
-      end
+      models = [@current_class_key, *hierarchy.descendants_for(@current_class_key)].reject { |model| hierarchy.abstract?(model) }
+      chains = models.map { |model| model_error_keys(model, attribute, type) + shared }
+      keys = (hierarchy.abstract?(@current_class_key) ? [shared, *chains] : chains).flatten.uniq
 
       parent.add_translation_call(
         TranslationCall.new(
           node: node,
           key: keys.first,
           candidate_keys: keys[1..],
+          candidate_chains: (chains if chains.size > 1),
           receiver: nil,
           parent: parent,
           options: {}
@@ -489,8 +501,11 @@ module I18n::Tasks::Scanners::PrismScanners
       )
     end
 
+    # @return [Array<String>] the keys of the model and its parents, in Rails' lookup order
     def model_error_keys(model, attribute, type)
-      ["activerecord.errors.models.#{model}.attributes.#{attribute}.#{type}", "activerecord.errors.models.#{model}.#{type}"]
+      model_lookup_keys(model).flat_map do |key_part|
+        ["activerecord.errors.models.#{key_part}.attributes.#{attribute}.#{type}", "activerecord.errors.models.#{key_part}.#{type}"]
+      end
     end
 
     # `errors` or `self.errors`, not `record.errors` (e.g. in a validator, where the model is unknown).

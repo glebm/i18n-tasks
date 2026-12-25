@@ -27,6 +27,9 @@ RSpec.describe "Prism scanner: model validation and error messages" do
           validates :builtin, uniqueness: {message: :taken}
           validates :name, length: {minimum: 2, maximum: 5, too_short: :name_too_short, too_long: :name_too_long}
           validates_length_of :code, is: 4, wrong_length: :bad_code_length
+          validates :password, confirmation: {message: :mismatch}
+          validates_confirmation_of :email, message: :mismatch
+          validates_associated :kids, message: :bad_kids
           Location.validates :other_class, presence: {message: :not_this_model}
 
           validate :custom_checks
@@ -35,6 +38,7 @@ RSpec.describe "Prism scanner: model validation and error messages" do
             errors.add(:base, :my_custom_error)
             self.errors.add(:subject, :invalid, message: :subject_custom)
             errors.add(:owner)
+            errors.add("tags[0]", :bad_tag)
             errors.add(:base, "Literal text")
             errors.add(:base, :"restrict_dependent_destroy.has_many")
             other.errors.add(:base, :someone_elses)
@@ -100,6 +104,10 @@ RSpec.describe "Prism scanner: model validation and error messages" do
       "activerecord.errors.models.user_mute.attributes.name.name_too_short",
       "activerecord.errors.models.user_mute.attributes.name.name_too_long",
       "activerecord.errors.models.user_mute.attributes.code.bad_code_length",
+      "activerecord.errors.models.user_mute.attributes.password_confirmation.mismatch",
+      "activerecord.errors.models.user_mute.attributes.email_confirmation.mismatch",
+      "activerecord.errors.models.user_mute.attributes.kids.bad_kids",
+      "activerecord.errors.models.user_mute.attributes.tags.bad_tag",
       "activerecord.errors.models.admin/note.attributes.body.too_spicy",
       "activerecord.errors.models.admin/billing/invoice.attributes.total.required_total"
     )
@@ -134,7 +142,7 @@ RSpec.describe "Prism scanner: model validation and error messages" do
               "admin/note" => {"attributes" => {"body" => {"too_spicy" => "too spicy"}}},
               "admin/billing/invoice" => {"attributes" => {"total" => {"required_total" => "required"}}}
             },
-            "messages" => {"bad_format" => "bad format"}
+            "messages" => {"bad_format" => "bad format", "mismatch" => "differs", "bad_kids" => "bad", "bad_tag" => "bad"}
           }
         }
       }

@@ -35,6 +35,7 @@ RSpec.describe "Prism scanner: error messages added in a parent or abstract mode
           end
         end
       RUBY
+      "app/models/truck.rb" => "class Truck < Vehicle; end\n",
       "app/models/car.rb" => "class Car < Vehicle; end\n",
       "app/models/sports_car.rb" => "class SportsCar < Car; end\n",
       "app/models/house.rb" => "class House < ApplicationRecord; end\n",
@@ -54,6 +55,23 @@ RSpec.describe "Prism scanner: error messages added in a parent or abstract mode
     it "finds them, as Rails looks them up from the class of the record" do
       expect(task.missing_locale_forest(types: [:used]).to_siblings.key_names).to be_empty
       expect(task.unused_locale_forest.to_siblings.key_names).to eq ["activerecord.errors.models.house.broken"]
+    end
+  end
+
+  context "when several classes have a message of their own" do
+    let(:models) do
+      {
+        "vehicle" => {"broken" => "parent", "attributes" => {"auditor" => {"unaudited" => "vehicle"}}},
+        "car" => {"broken" => "car", "attributes" => {"base" => {"broken" => "car, read first"}}},
+        "truck" => {"broken" => "truck", "unaudited" => "truck"},
+        "house" => {"from_application_record" => "house"}
+      }
+    end
+
+    it "counts the first text of each class as used" do
+      # Every record of Car and SportsCar uses the text of the attribute
+      expect(task.unused_locale_forest.to_siblings.key_names).to eq ["activerecord.errors.models.car.broken"]
+      expect(task.missing_locale_forest(types: [:used]).to_siblings.key_names).to be_empty
     end
   end
 
