@@ -331,9 +331,7 @@ RSpec.describe "PrismScanner" do
       )
     end
 
-    it "skips translations from cyclic calls" do
-      # When parsing it will handle method_a calling method_b and its relative translations
-      # but when parsing method_b and seeing method_a would be a cycle, it will skip it
+    it "follows cyclic calls once from each action" do
       source = <<~RUBY
         class CyclicCallController
           def method_a
@@ -353,9 +351,77 @@ RSpec.describe "PrismScanner" do
         %w[
           cyclic_call.method_a.relative_key_a
           cyclic_call.method_a.relative_key_b
+          cyclic_call.method_b.relative_key_a
           cyclic_call.method_b.relative_key_b
         ]
       )
+    end
+
+    it "resolves keys in private methods that are called through other private methods" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          before_action :authorize, only: :create
+          before_action(only: :show) { deny }
+
+          def create
+            save
+          end
+
+          def show
+          end
+
+          private
+
+          def save
+            log
+          end
+
+          def log
+            notify
+          end
+
+          def notify
+            t(".success")
+          end
+
+          def authorize
+            deny
+          end
+
+          def deny
+            t(".denied")
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/controllers/events_controller.rb", source)
+      expect(occurrences.map(&:first)).to match_array(
+        %w[events.create.success events.create.denied events.show.denied]
+      )
+    end
+
+    it "does not add the before_action keys of an action to the actions that call it" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          before_action :load_event, only: :show
+
+          def create
+            show
+          end
+
+          def show
+          end
+
+          private
+
+          def load_event
+            t(".not_found")
+          end
+        end
+      RUBY
+
+      occurrences = process_string("app/controllers/events_controller.rb", source)
+      expect(occurrences.map(&:first)).to eq(%w[events.show.not_found])
     end
 
     it "returns nothing if only relative keys and private methods" do
