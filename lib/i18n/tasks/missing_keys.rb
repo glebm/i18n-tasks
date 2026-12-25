@@ -122,14 +122,16 @@ module I18n::Tasks
         each_plural_group(locale_tree_view(locale)) do |path, node|
           full_key = path.to_s
           children = node.children
-          present_keys = Set.new(children.map { |c| c.key.to_sym })
-          next if ignore_key?(full_key, :missing)
-          next if present_keys.superset?(required_keys)
+          next if ignore_key?(full_key, :missing, locale)
+
+          missing_forms = (required_keys - children.map { |c| c.key.to_sym })
+            .reject { |form| ignore_key?(path.child(form).to_s, :missing, locale) }
+          next if missing_forms.empty?
           next if usage&.skip?(full_key)
 
           # `derive` copies the data, so the stored node's data is not created or changed
           copy = node.derive(value: children.to_hash, children: nil).tap do |c|
-            c.data.update(type: :missing_plural, missing_keys: (required_keys - present_keys).to_a)
+            c.data.update(type: :missing_plural, missing_keys: missing_forms.to_a)
           end
           tree.merge! key_tree_at(path, copy)
         end

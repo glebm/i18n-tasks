@@ -751,6 +751,18 @@ search:
   plural_usage: false
 ```
 
+To stop reporting a single plural form in a locale, add it to `ignore_missing`, e.g. `other` in Polish:
+
+```yaml
+ignore_missing:
+  pl:
+    - "*.other"
+```
+
+Without `other`, `t` raises an error for decimals (`count: 1.5`), for counts passed as text (`count: "1,234"`), and, in
+an app that does not load the rails-i18n plural rules, for most other counts. The pattern also hides an ordinary missing
+key named `other`.
+
 ### Reference keys
 
 ✔ Reference keys (keys with `:symbol` values) are fully supported. These keys are copied as-is in
