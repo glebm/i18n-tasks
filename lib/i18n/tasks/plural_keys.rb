@@ -10,11 +10,39 @@ module I18n::Tasks::PluralKeys
   # Ref: https://unicode-org.github.io/cldr/ldml/tr35-numbers.html#Explicit_0_1_rules
   EXPLICIT_0_1 = %w[0 1].freeze
 
-  def collapse_plural_nodes!(tree)
-    tree.leaves.map(&:parent).compact.uniq.each do |node|
-      children = node.children
-      next unless plural_forms?(children)
+  # The plural group a key belongs to: its parent, if the key and all the keys next to it are plural forms.
+  # @param path [I18n::Tasks::KeyPath] the path of `node`, without the locale
+  # @param node [::I18n::Tasks::Data::Tree::Node]
+  # @return [I18n::Tasks::KeyPath, nil] nil if `node` is not a plural form
+  def plural_group_of(path, node)
+    path.parent if path.size > 1 && plural_suffix?(node.key) && plural_forms?(node.parent.children)
+  end
 
+  # Walks the groups of plural forms, without copying or changing the tree.
+  # @param nodes [::I18n::Tasks::Data::Tree::Siblings]
+  # @yieldparam path [I18n::Tasks::KeyPath] the path of the group in the tree
+  # @yieldparam node [::I18n::Tasks::Data::Tree::Node] the group
+  def each_plural_group(nodes, prefix = I18n::Tasks::KeyPath::EMPTY, &)
+    nodes.each do |node|
+      next unless node.children?
+
+      path = prefix.child(node.key)
+      if plural_forms?(node.children)
+        yield path, node
+      else
+        each_plural_group(node.children, path, &)
+      end
+    end
+  end
+
+  # Turns the groups of plural forms into leaves with a Hash value, in place.
+  # @yieldparam path [I18n::Tasks::KeyPath] the path of a group in the tree
+  # @yieldparam node [::I18n::Tasks::Data::Tree::Node] the group. It is left as it is if the block returns false.
+  def collapse_plural_nodes!(tree)
+    each_plural_group(tree) do |path, node|
+      next if block_given? && !yield(path, node)
+
+      children = node.children
       node.value = children.to_hash
       node.children = nil
       node.data.merge! children.first.data
@@ -38,9 +66,11 @@ module I18n::Tasks::PluralKeys
     end
   end
 
+  # @deprecated Use {#each_plural_group}.
   # @param [::I18n::Tasks::Data::Tree::Traversal] tree
   # @yieldparam node [::I18n::Tasks::Data::Tree::Node] plural node
   def plural_nodes(tree)
+    warn_deprecated_method "plural_nodes", "each_plural_group(tree) { |path, node| }"
     return to_enum(:plural_nodes, tree) unless block_given?
 
     visited = Set.new

@@ -35,7 +35,20 @@ module I18n
         self
       end
 
-      # Add AST-matcher to i18n-tasks
+      # Add a Prism extension to i18n-tasks: a subclass of
+      # I18n::Tasks::Scanners::PrismExtensions::Extension, listed in `search.extensions`.
+      #
+      # @param extension_class_name
+      # @return self
+      def add_extension(extension_class_name)
+        extensions = I18n::Tasks::Configuration::DEFAULTS[:search][:extensions]
+        extensions << extension_class_name
+        extensions.uniq!
+        self
+      end
+
+      # Add a whitequark/parser AST-matcher to i18n-tasks, listed in `search.ast_matchers`. Use {.add_extension} for
+      # Prism extensions.
       #
       # @param matcher_class_name
       # @return self

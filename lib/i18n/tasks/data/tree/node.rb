@@ -7,8 +7,14 @@ module I18n::Tasks::Data::Tree
     include Enumerable
     include Traversal
 
+    NO_DATA = {}.freeze
+    private_constant :NO_DATA
+
     attr_accessor :value
     attr_reader :key, :children, :parent
+
+    # A frozen Hash is shared, not copied: the leaves read from a file all hold the same one. See {#data}.
+    attr_writer :data
 
     # rubocop:disable Metrics/ParameterLists
     def initialize(key:, value: nil, data: nil, parent: nil, children: nil, warn_about_add_children_to_leaf: true)
@@ -23,7 +29,7 @@ module I18n::Tasks::Data::Tree
     # rubocop:enable Metrics/ParameterLists
 
     def attributes
-      {key: @key, value: @value, data: @data.try(:clone), parent: @parent, children: @children}
+      {key: @key, value: @value, data: (@data.frozen? ? @data : @data.clone), parent: @parent, children: @children}
     end
 
     def derive(new_attr = {})
@@ -43,7 +49,6 @@ module I18n::Tasks::Data::Tree
           warn_about_add_children_to_leaf: @warn_about_add_children_to_leaf
         )
       end
-      dirty!
     end
 
     def each(&block)
@@ -70,14 +75,7 @@ module I18n::Tasks::Data::Tree
     # @return [self]
     def adopt!(new_parent)
       @parent = new_parent
-      forget_full_keys!
       self
-    end
-
-    # Drops the memoized full keys of this node and its descendants
-    def forget_full_keys!
-      @full_key = nil
-      children&.each(&:forget_full_keys!)
     end
 
     def parent?
@@ -88,8 +86,16 @@ module I18n::Tasks::Data::Tree
       children && !children.empty?
     end
 
+    # The node's data, to change. A shared Hash is copied for this node first, so to only read, use {#peek_data}.
     def data
+      @data = @data.dup if @data.frozen?
       @data ||= {}
+    end
+
+    # The node's data, to read only, without giving the node a Hash of its own.
+    # @return [Hash]
+    def peek_data
+      @data || NO_DATA
     end
 
     def data?
@@ -120,9 +126,12 @@ module I18n::Tasks::Data::Tree
       derive.append!(nodes)
     end
 
+    # The keys of the node's ancestors and its own, joined with dots, e.g. `en.common.save`.
+    # Built on each call: kept on the node, it would cost memory on every stored node, and go stale when the node or
+    # an ancestor moves. To get the keys of many nodes, build them while walking down, e.g. with {Traversal#keys}.
+    # @param root [Boolean] whether to include the key of the root, e.g. the locale
     def full_key(root: true)
-      @full_key ||= {}
-      @full_key[root] ||= "#{"#{parent.full_key(root: root)}." if parent? && (root || parent.parent?)}#{key}"
+      Traversal.full_key(self, root)
     end
 
     def walk_to_root(&visitor)
@@ -148,14 +157,13 @@ module I18n::Tasks::Data::Tree
 
     def set(full_key, node)
       (@children ||= Siblings.new(parent: self)).set(full_key, node)
-      dirty!
       node
     end
 
     alias_method :[]=, :set
 
     def to_nodes
-      Nodes.new([self])
+      Nodes.new(nodes: [self])
     end
 
     def to_siblings
@@ -194,12 +202,6 @@ module I18n::Tasks::Data::Tree
       else
         Rainbow(value).cyan
       end
-    end
-
-    protected
-
-    def dirty!
-      @full_key = nil
     end
 
     class << self

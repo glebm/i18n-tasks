@@ -24,11 +24,11 @@ module I18n::Tasks::Reports
     end
 
     def inconsistent_interpolations_title(forest)
-      "Inconsistent interpolations (#{forest.leaves.count || "∅"})"
+      "Inconsistent interpolations (#{key_count(forest) || "∅"})"
     end
 
     def reserved_interpolations_title(forest)
-      "Reserved interpolations (#{forest.leaves.count || "∅"})"
+      "Reserved interpolations (#{key_count(forest) || "∅"})"
     end
 
     def unused_title(key_values)
@@ -56,10 +56,31 @@ module I18n::Tasks::Reports
       objects
     end
 
+    # @param forest [I18n::Tasks::Data::LocaleForest, I18n::Tasks::Data::Tree::Siblings] the roots of a Siblings
+    #   forest are the locales
     def forest_to_attr(forest)
-      forest.keys(root: false).map do |key, node|
-        {key: key, value: node.value, type: node.data[:type], locale: node.root.key, data: node.data}
+      locale_key_value_data(forest).map do |locale, key, value, data|
+        {key: key, value: value, type: data[:type], locale: locale, data: data}
       end
+    end
+
+    # @param forest (see #forest_to_attr)
+    # @param sort [Boolean] by locale, then key
+    # @return [Array<[String, String, Object, Hash]>] the locale, key, value and data of each leaf. The data is only to
+    #   read, unlike that of `Siblings#root_key_value_data`: a table of every stored key makes no Hash for each of them.
+    def locale_key_value_data(forest, sort: false)
+      rows = if forest.is_a?(I18n::Tasks::Data::LocaleForest)
+        forest.keys.map { |locale, path, node| [locale, path.to_s, node.value, node.peek_data] }
+      else
+        forest.keys.map { |key, node| [node.root.key, key, node.value, node.peek_data] }
+      end
+      rows.sort! { |a, b| (a[0] == b[0]) ? a[1] <=> b[1] : a[0] <=> b[0] } if sort
+      rows
+    end
+
+    # @param forest (see #forest_to_attr)
+    def key_count(forest)
+      forest.is_a?(I18n::Tasks::Data::LocaleForest) ? forest.key_count : forest.leaves.count
     end
 
     def format_locale(locale)

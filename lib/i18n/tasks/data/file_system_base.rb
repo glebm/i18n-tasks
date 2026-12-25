@@ -64,15 +64,15 @@ module I18n::Tasks
         read = get(locale)
         own = Tree::Siblings.new(nodes: [tree.key_to_node[locale]].compact)
         # The files the locale's keys were read from, including those that aren't its own (e.g. `en-GB` keys in `en.yml`)
-        moved_from = isolating_router? ? [] : own.leaves.reject { |node| node.data.key?(:missing_diff_locale) }
-        paths_before = Set.new((read[locale].leaves.to_a + moved_from).filter_map { |node| node.data[:path] })
+        moved_from = isolating_router? ? [] : own.leaves.reject { |node| node.peek_data.key?(:missing_diff_locale) }
+        paths_before = Set.new((read[locale].leaves.to_a + moved_from).filter_map { |node| node.peek_data[:path] })
         slices = {}
         router.route(locale, own) { |path, tree_slice| slices[path] = tree_slice }
         forest = Tree::Siblings.new(nodes: tree.to_a + read.reject { |root| tree.key_to_node.key?(root.key) })
         # A file that fails to parse is overwritten, as before
         others = other_locales_by_path(locale, forest, read, paths_before | slices.keys) { Tree::Siblings.new }
         slices.each do |path, tree_slice|
-          write_tree path, tree_slice.merge(others[path]), config[:sort]
+          write_tree path, with_other_locales(tree_slice, others[path]), config[:sort]
         end
         (paths_before - slices.keys).each do |path|
           next unless File.exist?(path)
@@ -95,7 +95,7 @@ module I18n::Tasks
         read = get(locale)
         slices = router.route(locale, read).to_h
         others = other_locales_by_path(locale, read, read, slices.keys) { nil } # a file that fails to parse is not normalized
-        slices.reject { |path, tree_slice| others[path] && normalized?(path, tree_slice.merge(others[path])) }.keys
+        slices.reject { |path, tree_slice| others[path] && normalized?(path, with_other_locales(tree_slice, others[path])) }.keys
       end
 
       def write(forest)
@@ -207,7 +207,7 @@ module I18n::Tasks
 
         others = Tree::Siblings.new(nodes: forest.reject { |root| root.key == locale })
         read_keys = Hash.new { |hash, path| hash[path] = Set.new }
-        read.each { |root| root.leaves { |leaf| read_keys[leaf.data[:path]] << key_parts(leaf) } unless root.key == locale }
+        read.each { |root| root.leaves { |leaf| read_keys[leaf.peek_data[:path]] << key_parts(leaf) } unless root.key == locale }
         paths.to_h do |path|
           if read_for?(path, locale)
             in_file, on_disk = read_keys[path], Tree::Siblings.new
@@ -218,7 +218,7 @@ module I18n::Tasks
           end
           # By key rather than by path: a key moved or routed elsewhere still carries the path it was read from
           leaves = in_file.filter_map { |key| others.dig(*key) }.reject(&:children?)
-          [path, select_leaves(others, leaves).merge(on_disk)]
+          [path, others.select_with_ancestors(leaves).merge(on_disk)]
         rescue CommandError
           raise unless block_given?
 
@@ -226,15 +226,13 @@ module I18n::Tasks
         end
       end
 
-      def key_parts(node)
-        node.walk_from_root.map(&:key)
+      # The slice as it is when its file holds no other locale, which is most files: a copy costs as much as the slice
+      def with_other_locales(tree_slice, others)
+        others.empty? ? tree_slice : tree_slice.merge(others)
       end
 
-      # @return [Siblings] the subtree of forest holding these leaves, without walking the rest of the forest
-      def select_leaves(forest, leaves)
-        selected = Set.new
-        leaves.each { |leaf| leaf.walk_to_root { |node| break unless selected.add?(node) } }
-        forest.select_nodes { |node| selected.include?(node) }
+      def key_parts(node)
+        node.walk_from_root.map(&:key)
       end
 
       # @return [Tree::Siblings] the roots of locales other than `locale` in the file at `path`
@@ -276,10 +274,9 @@ module I18n::Tasks
             data.transform_values! { |tree| {"<#{router.alternate_path_for(path, base_locale)}>" => tree} }
           end
           filter_nil_keys! path, data
-          Data::Tree::Siblings.from_nested_hash(data).tap do |s|
-            s.leaves { |x| x.data.update(path: path, locale: locale) }
-          end
-        end.reduce(Tree::Siblings[locale => {}], :merge!)
+          source = {path: path, locale: locale}.freeze
+          Data::Tree::Siblings.from_nested_hash(data).leaves { |leaf| leaf.data = source }
+        end.each_with_object(Tree::Siblings[locale => {}]) { |file_tree, tree| tree.merge!(file_tree, adopt: true) }
       end
 
       # What tells files apart: `a/link/../en.yml` is not `a/en.yml` when `link` is a symlink, unless the platform

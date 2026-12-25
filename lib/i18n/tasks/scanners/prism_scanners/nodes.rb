@@ -2,11 +2,18 @@
 
 # These classes are used in the PrismScanners::Visitor class to store the translations found in the parsed code
 # Used in the PrismScanners::Visitor class.
+require_relative "../prism_extensions/context"
+
 module I18n::Tasks::Scanners::PrismScanners
   class Root
-    attr_reader(:calls, :translation_calls, :children, :node, :parent, :rails)
+    attr_reader(:calls, :translation_calls, :children, :node, :parent)
 
-    def initialize(node: nil, parent: nil, file_path: nil, rails: false)
+    NO_EXTENSIONS = [].freeze
+
+    # @param scopes_extensions [Array<PrismExtensions::Extension>] the extensions that resolve relative keys, set on
+    #   the root only.
+    def initialize(node: nil, parent: nil, file_path: nil, rails: false, scopes_extensions: nil)
+      @scopes_extensions = scopes_extensions
       @calls = []
       @translation_calls = []
       @children = []
@@ -20,6 +27,10 @@ module I18n::Tasks::Scanners::PrismScanners
       @file_path || @parent&.file_path
     end
 
+    def rails
+      @rails || @parent&.rails || false
+    end
+
     def add_child(node)
       @children << node
       node
@@ -29,46 +40,36 @@ module I18n::Tasks::Scanners::PrismScanners
       @calls << node
     end
 
+    # The names of the methods called here without a receiver.
+    def called_names
+      @calls.reject(&:receiver).map(&:name)
+    end
+
     def add_translation_call(translation_call)
       @translation_calls += Array(translation_call)
     end
 
-    def rails_view?
-      return false unless rails && file_path.present?
+    # The node that a relative key used here is resolved for: the file, or the class or method around the call.
+    # @return [Array<Array<String>>, nil] the scopes from the first extension that applies, or nil.
+    #   Read once per node, after the file is scanned.
+    def relative_scopes
+      return @relative_scopes if defined?(@relative_scopes)
 
-      if file_path.include?("app/views/")
-        true
-      elsif file_path.include?("app/components/")
-        !file_path.end_with?(".rb")
-      else
-        false
-      end
+      @relative_scopes = find_relative_scopes
     end
 
-    def support_relative_keys?
-      rails_view?
+    # @return [Array<PrismExtensions::Extension>]
+    def scopes_extensions
+      @scopes_extensions || @parent&.scopes_extensions || NO_EXTENSIONS
     end
 
-    def support_candidate_keys?
-      false
-    end
-
+    # The parts of the names of the classes and modules this node is in, for model keys.
     def path
-      if rails_view?
-        folder_path = if file_path.include?("app/views/")
-          file_path.sub(%r{app/views/}, "").split("/")
-        else
-          file_path.sub(%r{app/components/}, "").split("/")
-        end
+      []
+    end
 
-        name = folder_path.pop.split(".").first
-        # Remove leading underscores from partials
-        name = name[1..] if name.start_with?("_")
-
-        [*folder_path, name]
-      else
-        []
-      end
+    def constant_name
+      nil
     end
 
     def process
@@ -83,19 +84,60 @@ module I18n::Tasks::Scanners::PrismScanners
     def method_private?(_name, defined_private)
       defined_private
     end
+
+    private
+
+    # The name as written, e.g. "Admin::Users" for `class Admin::Users`. Only the last name when the path has
+    # dynamic parts, e.g. "Error" for `class self::Error`.
+    def own_constant_name
+      @node.constant_path.full_name.delete_prefix("::")
+    rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
+      @node.name.to_s
+    end
+
+    def find_relative_scopes
+      scopes = scopes_extensions
+      return nil if scopes.empty?
+
+      context = I18n::Tasks::Scanners::PrismExtensions::Context.new(node: self)
+      scopes.each do |extension|
+        result = extension.scopes(context)
+        return check_scopes(extension, result) unless result.nil?
+      end
+      nil
+    end
+
+    def check_scopes(extension, result)
+      valid = result.is_a?(Array) && result.all? do |scope|
+        scope.is_a?(Array) && scope.all? { |part| part.is_a?(String) || part.is_a?(Symbol) }
+      end
+      return result if valid
+
+      fail ArgumentError, "#{extension.class.name}#scopes must return nil or an Array of key parts lists, " \
+                          "e.g. [[\"users\", \"show\"]], got #{result.inspect}"
+    end
   end
 
   class TranslationCall
     class ScopeError < StandardError; end
-    attr_reader(:node, :key, :receiver, :options, :parent)
+    attr_reader(:node, :key, :receiver, :options, :parent, :default_arg)
 
-    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil)
+    # @param raw_key [String, nil] the key as written in the source, if it differs from key.
+    # @param default_arg [String, Hash, nil] the literal `default:` text, from {Arguments.default_text}.
+    # @param plural [Boolean, nil] whether the call passes `count:`, or nil if that is unknown.
+    # @param hint [Boolean] whether the call only may look the key up with `count:`. See Results::Occurrence#hint.
+    def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, raw_key: nil, default_arg: nil, # rubocop:disable Metrics/ParameterLists
+      plural: nil, hint: false)
       @node = node
       @key = key
+      @raw_key = raw_key
       @receiver = receiver
       @options = options
       @parent = parent
       @candidate_keys = candidate_keys || []
+      @default_arg = default_arg
+      @plural = plural
+      @hint = hint
     end
 
     def relative_key?
@@ -108,6 +150,10 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def with_node(node)
       copy(node:)
+    end
+
+    def with_plural(plural)
+      copy(plural:)
     end
 
     # @return [Array(String, Results::Occurrence), nil] the key and its occurrence, or nil if the key cannot be resolved
@@ -126,8 +172,11 @@ module I18n::Tasks::Scanners::PrismScanners
         # start_character_column counts the characters from the start of the file, twice.
         line_pos: line.byteslice(0, location.start_column).length,
         line_num: location.start_line,
-        raw_key: key,
-        candidate_keys: keys
+        raw_key: @raw_key || key,
+        default_arg: @default_arg,
+        candidate_keys: keys,
+        plural: @plural,
+        hint: @hint
       )
 
       [keys.first, occurrence]
@@ -138,16 +187,12 @@ module I18n::Tasks::Scanners::PrismScanners
     # The keys this call may use, most specific first. Empty if the key cannot be resolved.
     def full_keys
       return [] unless key.is_a?(String)
-      return [] if relative_key? && !support_relative_keys?
 
-      if relative_key? && support_candidate_keys?
-        # For relative keys in controllers and their methods, strip trailing path segments one by one.
-        # Example: parent.path = ["events", "create"], key = ".success"
-        # yields: ["events.create.success", "events.success"], never the bare "success".
-        parent_path = parent.path
-        parent_path.length.downto(1).map { |keep_count| join_key(scope, parent_path.first(keep_count), key[1..]) }
-      elsif relative_key?
-        [join_key(scope, parent.path, key[1..])]
+      if relative_key?
+        # The extensions give the scopes, most specific first, e.g. [["events", "create"], ["events"]] for
+        # `t(".success")` in EventsController#create.
+        scopes = parent.relative_scopes || []
+        scopes.map { |relative_scope| join_key(scope, relative_scope, key[1..]) }
       else
         [key.delete_prefix("."), *@candidate_keys].map { |candidate| join_key(scope, candidate) }
       end
@@ -159,10 +204,14 @@ module I18n::Tasks::Scanners::PrismScanners
       self.class.new(
         node: @node,
         key: @key,
+        raw_key: @raw_key,
         receiver: @receiver,
         options: @options,
         parent: @parent,
         candidate_keys: @candidate_keys,
+        default_arg: @default_arg,
+        plural: @plural,
+        hint: @hint,
         **changes
       )
     end
@@ -182,31 +231,31 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     # Joins key parts, which may be nested arrays or nil, e.g. join_key("scope", ["events", "create"], "title").
+    # Dots are only merged where two parts meet, so the source kept in a dynamic part, e.g. `#{rand(1..20)}`,
+    # is left as it is.
     def join_key(*parts)
-      parts.flatten.compact.join(".").gsub("..", ".")
-    end
-
-    def support_relative_keys?
-      parent.support_relative_keys?
-    end
-
-    # Not supported for Rails views
-    def support_candidate_keys?
-      support_relative_keys? && parent.support_candidate_keys?
+      parts.flatten.compact.map(&:to_s).reject(&:empty?).reduce do |joined, part|
+        "#{joined.delete_suffix(".")}.#{part.delete_prefix(".")}"
+      end.to_s
     end
   end
 
   class ParsedModule < Root
-    def support_relative_keys?
-      false
-    end
-
     def path
       (@parent&.path || []) + [path_name]
     end
 
+    # The whole name, as Rails has it: ["decidim", "admin"] for `module Decidim::Admin`. A leading `::`, as in
+    # `module ::Shop`, adds no part.
     def path_name
+      @node.constant_path.full_name_parts.map { |part| part.to_s.underscore }.reject(&:empty?)
+    rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
       @node.name.to_s.underscore
+    end
+
+    # e.g. "Admin::Users" for `module Users` in `module Admin`.
+    def constant_name
+      [@parent&.constant_name, own_constant_name].compact.join("::")
     end
   end
 
@@ -255,65 +304,18 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    def process_controller # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/MethodLength,Metrics/PerceivedComplexity
-      methods_by_name = @methods.group_by(&:name)
-      actions = @methods.reject(&:private?)
+    # Adds the translation calls that each action reaches through its before_actions and the methods it calls, with the
+    # action as their parent, since Rails resolves relative keys with the name of the running action.
+    def process_controller
+      methods_by_name = @methods.group_by(&:name).transform_values(&:first)
 
-      # For each before_action we need to
-      # - Find which method it calls
-      # - Find out which methods it applies to
-      # - Calculate translation calls (and see if they are relative)
-      # - Add the translation calls to the methods it applies to
-
-      @before_actions.each do |before_action|
-        before_action_name = before_action.name&.to_sym
-        method_call = methods_by_name[before_action_name]&.first
-        translation_calls = (method_call&.translation_calls || []) + before_action.translation_calls
-
-        # We need to handle the parent here, should not be the before_action when it is called in the method.
-        actions.each do |method|
-          next unless before_action.applies_to?(method.name)
-
-          method.add_translation_call(
-            translation_calls.map do |call|
-              call.with_parent(method)
-            end
-          )
-        end
+      reached_calls = @methods.reject(&:private?).flat_map do |action|
+        before_actions = @before_actions.select { |before_action| before_action.applies_to?(action.name) }
+        reached = before_actions + called_methods([action, *before_actions], methods_by_name) - [action]
+        reached.flat_map(&:translation_calls).map { |call| call.with_parent(action) }
       end
 
-      nested_calls = {}
-      new_translation_calls = []
-
-      actions.each do |method|
-        method.calls.each do |call|
-          next if call.receiver.present?
-
-          other_method = methods_by_name[call.name]&.first
-          next unless other_method
-
-          nested_calls[method.name] ||= []
-          nested_calls[method.name] << other_method.name
-
-          if nested_calls[call.name]&.include?(method.name)
-            next
-          end
-
-          other_method.translation_calls.each do |translation_call|
-            new_translation_calls.push(translation_call.with_parent(method))
-          end
-        end
-      end
-
-      @translation_calls + @children.flat_map(&:process) + new_translation_calls
-    end
-
-    def support_relative_keys?
-      controller? || mailer? || view_component?
-    end
-
-    def support_candidate_keys?
-      controller?
+      @translation_calls + @children.flat_map(&:process) + reached_calls
     end
 
     def path
@@ -328,15 +330,38 @@ module I18n::Tasks::Scanners::PrismScanners
       @rails && @node.name.to_s.end_with?("Mailer")
     end
 
-    def view_component?
-      @rails && file_path.present? && file_path.include?("app/components/")
-    end
-
     def path_name
-      path = @node.constant_path.full_name_parts.map { |s| s.to_s.underscore }
+      path = @node.constant_path.full_name_parts.map { |s| s.to_s.underscore }.reject(&:empty?)
       path.last.delete_suffix!("_controller") if controller?
 
       path
+    end
+
+    # e.g. "Admin::UsersController" for `class UsersController` in `module Admin`.
+    def constant_name
+      [@parent&.constant_name, own_constant_name].compact.join("::")
+    end
+
+    # e.g. ["admin", "users_controller"]: like #path, without dropping "_controller".
+    def constant_path_parts
+      constant_name.underscore.split("/")
+    end
+
+    def superclass_name
+      @node.superclass&.slice
+    end
+
+    private
+
+    # The methods of this class that the nodes call, directly or through each other, each once.
+    def called_methods(nodes, methods_by_name)
+      found = Set.new
+      pending = nodes
+      until pending.empty?
+        methods = methods_by_name.values_at(*pending.flat_map(&:called_names)).compact
+        pending = methods.select { |method| found.add?(method) }
+      end
+      found.to_a
     end
   end
 
@@ -351,18 +376,8 @@ module I18n::Tasks::Scanners::PrismScanners
       @parent.method_private?(name, @private_method)
     end
 
-    def support_relative_keys?
-      !private? && @parent&.support_relative_keys?
-    end
-
-    delegate(:support_candidate_keys?, to: :parent)
-
     def path
-      if @parent.respond_to?(:view_component?) && @parent.view_component?
-        @parent.path
-      else
-        (@parent&.path || []) + [@node.name]
-      end
+      (@parent&.path || []) + [@node.name]
     end
 
     def name
@@ -375,11 +390,11 @@ module I18n::Tasks::Scanners::PrismScanners
   end
 
   class ParsedBeforeAction < Root
-    attr_accessor(:name)
+    attr_accessor(:names)
     attr_reader(:only, :except)
 
-    def initialize(node:, parent:, name: nil, only: nil, except: nil)
-      @name = name
+    def initialize(node:, parent:, names: [], only: nil, except: nil)
+      @names = names
       self.only = only
       self.except = except
 
@@ -394,8 +409,14 @@ module I18n::Tasks::Scanners::PrismScanners
       @except = action_names(actions)
     end
 
-    def support_relative_keys?
-      false
+    # The callbacks themselves and, for a lambda or block, the methods it calls.
+    def called_names
+      @names.map(&:to_sym) + super
+    end
+
+    # Relative keys are resolved in the actions that the before_action applies to.
+    def relative_scopes
+      nil
     end
 
     def applies_to?(method_name)

@@ -21,8 +21,8 @@ module I18n::Tasks
 
         locale = locale.to_s
         leaves_by_path = Hash.new { |hash, path| hash[path] = [] }
-        locale_keys(locale, forest) do |key, node|
-          key_parts = node.walk_from_root.drop(1).map(&:key)
+        forest.dig(locale)&.key_paths do |full_path, node|
+          key_parts = full_path.segments.drop(1)
           path = key_path(locale, key_parts) || read_path(locale, node)
           # infer from another locale
           unless path
@@ -30,7 +30,7 @@ module I18n::Tasks
             path = LocalePathname.replace_locale(path, inferred_from, locale) if inferred_from
           end
           # fall back to pattern router
-          path ||= pattern_path(locale, key)
+          path ||= pattern_path(locale, (key_parts.empty? ? full_path : full_path.drop(1)).to_s)
           leaves_by_path[path] << node
         end
 
@@ -47,14 +47,15 @@ module I18n::Tasks
 
       # Looked up by key parts: splitting the dotted key would lose blank keys (e.g. `''`) and split keys containing a dot.
       def key_path(locale, key_parts, from: locale)
-        adapter[from].dig(locale, *key_parts).try(:data).try(:[], :path)
+        node = adapter[from].dig(locale, *key_parts)
+        node.peek_data[:path] if node
       end
 
       # The file a key was read from when the locale's own files don't include it, e.g. `en-GB` keys in `en.yml`.
       # A missing key only carries a guess, from the locale it is missing from.
       def read_path(locale, node)
-        path = node.data[:path]
-        return unless path && !node.data.key?(:missing_diff_locale) && adapter.respond_to?(:read_for?)
+        path = node.peek_data[:path]
+        return unless path && !node.peek_data.key?(:missing_diff_locale) && adapter.respond_to?(:read_for?)
 
         path unless adapter.read_for?(path, locale)
       end

@@ -1,0 +1,83 @@
+$ i18n-tasks add-missing
+--- exit 0
+--- stdout
++--------+--------------------+---------------+
+| Locale | Key                | Value         |
++--------+--------------------+---------------+
+|   de   | a                  | A with %{x}   |
+|   de   | ignored.key        | Ignored       |
+|   de   | link               | ⮕ target      |
+|   de   | missing.in_all     | In all        |
+|   de   | unused.nested.deep | Deep          |
+|   de   | users.flash.done   | Done          |
+|   de   | users.index.empty  | No users      |
+|   de   | with_default       | Fallback text |
+|   en   | missing.in_all     | In all        |
+|   en   | only_de            | Nur Deutsch   |
+|   en   | users.flash.done   | Done          |
+|   en   | with_default       | Fallback text |
++--------+--------------------+---------------+
+
+--- stderr
+#StandWithUkraine
+Added 12 keys
+
+--- config/locales/de.yml
+---
+de:
+  a: A with %{x}
+  greeting: Hallo %{nom}
+  ignored:
+    key: Ignored
+  items:
+    one: "%{count} Element"
+    other: "%{count} Elemente"
+  link: :target
+  missing:
+    in_all: In all
+  only_de: Nur Deutsch
+  reserved: Nutzt %{scope}
+  same: Same
+  size: Größe
+  target: Ziel
+  unused:
+    first: Unbenutzt
+    nested:
+      deep: Deep
+  users:
+    flash:
+      done: Done
+    index:
+      empty: No users
+      title: Benutzer
+  with_default: Fallback text
+
+--- config/locales/en.yml
+---
+en:
+  a: A with %{x}
+  greeting: Hello %{name}
+  ignored:
+    key: Ignored
+  items:
+    one: "%{count} item"
+    other: "%{count} items"
+  link: :target
+  missing:
+    in_all: In all
+  only_de: Nur Deutsch
+  reserved: Uses %{scope}
+  same: Same
+  size: Size
+  target: Target
+  unused:
+    first: Unused first
+    nested:
+      deep: Deep
+  users:
+    flash:
+      done: Done
+    index:
+      empty: No users
+      title: Users
+  with_default: Fallback text

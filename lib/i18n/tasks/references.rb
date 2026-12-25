@@ -42,6 +42,7 @@ module I18n::Tasks
     # @param [I18n::Tasks::Data::Tree::Siblings] refs
     def process_leaf!(ref, usage, raw_refs, resolved_refs, refs)
       refs.merge_node!(Data::Tree::Node.new(key: ref.key, data: usage.data)) unless refs.key_to_node.key?(ref.key)
+      ref_key = ref.full_key
       new_resolved_refs = Data::Tree::Siblings.from_key_names([ref.value.to_s]) do |_, resolved_node|
         raw_refs.merge_node!(usage)
         if usage.leaf?
@@ -49,7 +50,7 @@ module I18n::Tasks
         else
           resolved_node.children = usage.children
         end
-        resolved_node.leaves { |node| node.data[:ref_info] = [ref.full_key, ref.value.to_s] }
+        resolved_node.leaves { |node| node.data[:ref_info] = [ref_key, ref.value.to_s] }
       end
       add_occurences! refs.key_to_node[ref.key].data, new_resolved_refs
       resolved_refs.merge! new_resolved_refs
@@ -82,9 +83,11 @@ module I18n::Tasks
     # @param forest [Data::LocaleForest]
     # @return [Data::Tree::Siblings] the references of all the locales in one key tree.
     def merge_reference_trees(forest)
-      forest.each_locale.inject(empty_forest) do |merged, (_locale, tree)|
+      forest.each_locale.inject(empty_forest) do |merged, (locale, tree)|
         tree.keys(root: true) do |full_key, node|
-          log_warn "Self-referencing key #{full_key.inspect} in #{node.data[:locale].inspect}" if full_key == node.value.to_s
+          # The locale in the data is that of the last locale in the file when a file holds several
+          node.data[:locale] = locale
+          log_warn "Self-referencing key #{full_key.inspect} in #{locale.inspect}" if full_key == node.value.to_s
         end
         merged.merge!(
           tree,

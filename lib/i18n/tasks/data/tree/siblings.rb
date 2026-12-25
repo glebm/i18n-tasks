@@ -151,7 +151,7 @@ module I18n::Tasks::Data::Tree
     end
 
     # Makes `new_parent` the parent of these siblings in place, without copying them, unlike `Node#children=` and
-    # `Siblings.new`. The keys memoized on the nodes are dropped, as their full keys change.
+    # `Siblings.new`.
     # Only for siblings that nothing else holds, e.g. a key tree that is about to be written.
     # @return [self]
     def adopt!(new_parent)
@@ -160,13 +160,16 @@ module I18n::Tasks::Data::Tree
       self
     end
 
-    # @param on_leaves_merge [Proc] invoked when a leaf is merged with another leaf
+    # @param on_leaves_merge [Proc] called with our leaf and the other leaf, at any level, before ours takes the value
+    #   and data of the other
     # @param warn_key_prefix [String, nil] prepended to the keys in warnings, e.g. the locale of a key tree
     # @param warn [Boolean] false not to warn when a leaf gets children, e.g. when merging reports rather than data
-    def merge!(nodes, on_leaves_merge: nil, warn_key_prefix: nil, warn: true)
+    # @param adopt [Boolean] take the nodes that are new here as they are instead of copying them. Only for a tree that
+    #   nothing else holds, e.g. one just built from a file: it must not be used afterwards.
+    def merge!(nodes, on_leaves_merge: nil, warn_key_prefix: nil, warn: true, adopt: false)
       nodes = Siblings.from_nested_hash(nodes) if nodes.is_a?(Hash)
       nodes.each do |node|
-        merge_node! node, on_leaves_merge: on_leaves_merge, warn_key_prefix: warn_key_prefix, warn: warn
+        merge_node! node, on_leaves_merge: on_leaves_merge, warn_key_prefix: warn_key_prefix, warn: warn, adopt: adopt
       end
       self
     end
@@ -203,26 +206,28 @@ module I18n::Tasks::Data::Tree
       self
     end
 
-    # @param on_leaves_merge [Proc] invoked when a leaf is merged with another leaf
-    def merge_node!(node, on_leaves_merge: nil, warn_key_prefix: nil, warn: true) # rubocop:disable Metrics/AbcSize
+    # @param on_leaves_merge [Proc] called with our leaf and the other leaf, at any level, before ours takes the value
+    #   and data of the other
+    # @param adopt (see #merge!)
+    def merge_node!(node, on_leaves_merge: nil, warn_key_prefix: nil, warn: true, adopt: false) # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
       if key_to_node.key?(node.key)
         our = key_to_node[node.key]
         return if our == node
 
+        on_leaves_merge.call(our, node) if on_leaves_merge && our.leaf? && node.leaf?
         our.value = node.value if node.leaf?
         our.data.merge!(node.data) if node.data?
         if node.children?
           if our.children
-            our.children.merge!(node.children, warn_key_prefix: warn_key_prefix, warn: warn)
+            our.children.merge!(node.children, on_leaves_merge: on_leaves_merge, warn_key_prefix: warn_key_prefix,
+              warn: warn, adopt: adopt)
           else
             conditionally_warn_add_children_to_leaf(our, node.children, warn_key_prefix) if warn
             our.children = node.children
           end
-        elsif on_leaves_merge
-          on_leaves_merge.call(our, node)
         end
       else
-        @list << (key_to_node[node.key] = node.derive(parent: parent))
+        @list << (key_to_node[node.key] = adopt ? node.adopt!(parent) : node.derive(parent: parent))
       end
     end
 
@@ -326,6 +331,36 @@ module I18n::Tasks::Data::Tree
             node = ::I18n::Tasks::Data::Tree::Node.new(**attr, key: split_key(full_key).last)
             yield(full_key, node) if block
             forest[full_key] = node
+          end
+        end
+      end
+
+      # @param paths [Enumerable<KeyPath>] the paths of the leaves, used segment by segment: a segment may be blank
+      #   or contain dots.
+      # @return [Siblings] a forest with a leaf without a value at each path. When one path is a prefix of
+      #   another, the shorter one wins, whatever the order: `en.a` and `en.a.b` give a leaf at `en.a`.
+      def from_key_paths(paths, opts = {})
+        build_forest(opts) do |forest|
+          paths.each do |path|
+            siblings = forest
+            path.segments.each_with_index do |segment, index|
+              node = siblings.key_to_node[segment]
+              if index == path.size - 1
+                # a shorter path replaces the keys an earlier, longer one added under this node
+                if node
+                  node.children = nil
+                else
+                  siblings.append!([::I18n::Tasks::Data::Tree::Node.new(key: segment)])
+                end
+                break
+              end
+              # an earlier, shorter path already ends here
+              break if node&.leaf?
+
+              node ||= siblings.append!([::I18n::Tasks::Data::Tree::Node.new(key: segment, children: [])])
+                .key_to_node[segment]
+              siblings = node.children
+            end
           end
         end
       end

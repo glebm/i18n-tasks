@@ -4,12 +4,16 @@ require "prism/visitor"
 require_relative "nodes"
 require_relative "arguments"
 require_relative "model_hierarchy"
+require_relative "../prism_extensions/extension_set"
+require_relative "../prism_extensions/translation_method"
 
 # Implementation of Prism::Visitor (https://ruby.github.io/prism/rb/Prism/Visitor.html)
 # It processes the parsed AST from Prism and creates a new AST with the nodes defined in prism_scanners/nodes.rb
 # It defines processing of arguments in a way that is needed for the translation calls.
 # The argument `rails` is used to determine if the scanner should handle Rails specific calls, such as
 # `before_action`, `human_attribute_name`, and `model_name.human`.
+# Calls are matched by `extensions`, a PrismExtensions::ExtensionSet: TranslationMethod, then the extensions listed
+# in `search.extensions`.
 
 module I18n::Tasks::Scanners::PrismScanners
   class Visitor < Prism::Visitor # rubocop:disable Metrics/ClassLength
@@ -17,13 +21,29 @@ module I18n::Tasks::Scanners::PrismScanners
 
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
-    def initialize(rails: false, file_path: nil, model_hierarchy: nil)
+    VISIBILITY_CALLS = %i[private protected public].freeze
+    TRANSLATE_CALLS = %i[t t! translate translate!].freeze
+    SEND_CALLS = %i[send public_send __send__].freeze
+    BUILT_IN_EXTENSIONS = I18n::Tasks::Scanners::PrismExtensions::ExtensionSet.new(
+      [I18n::Tasks::Scanners::PrismExtensions::TranslationMethod.new(scanner: nil)]
+    )
+
+    # @param extensions [PrismExtensions::ExtensionSet] the translation calls (TranslationMethod), then the extensions from
+    #   `search.extensions`, read with the scanner's `search.strict`. Without a scanner, keys are read strictly.
+    # @param scopes_extensions [Array<PrismExtensions::Extension>] the extensions that resolve relative keys, in order.
+    # @param context [PrismExtensions::Context, nil] reused for the calls of this visitor, e.g. one per scanner, as
+    #   ERB files are scanned with a visitor for each piece of code.
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil, extensions: BUILT_IN_EXTENSIONS,
+      scopes_extensions: nil, context: nil)
       @calls = []
+      @extensions = extensions
 
       @current_module = nil
       @current_class = nil
       @current_method = nil
-      @root = Root.new(file_path:, rails: rails)
+      @root = Root.new(file_path:, rails: rails, scopes_extensions:)
+      # One context for every call, pointed at this visitor and the current node before the extensions run.
+      @context = context || I18n::Tasks::Scanners::PrismExtensions::Context.new(node: @root)
       @processed_magic_comment_ids = []
 
       @rails = rails
@@ -101,20 +121,19 @@ module I18n::Tasks::Scanners::PrismScanners
     def visit_call_node(node)
       handle_comments(node)
 
-      case node.name
-      when :private, :protected, :public
+      # Order: the extensions (translation calls, then those from the config), then the Rails rules.
+      if VISIBILITY_CALLS.include?(node.name)
         handle_visibility_call(node)
-      when :t, :t!, :translate, :translate!
-        # Do not process other receivers than I18n, e.g. Service.translate(:key),
-        # but still visit their arguments, e.g. Service.translate(t(".key")).
-        add_i18n_translation_call(node) if node.receiver.nil? || i18n_receiver?(node.receiver)
       else
-        handled_call = handle_rails_call_node(node) { super } if @rails
+        add_plural_hints(node)
+        unless add_matches(node, @extensions)
+          handled_call = handle_rails_call_node(node) { super } if @rails
+          return if handled_call
+        end
 
-        return if handled_call
-
+        # Recorded even when an extension claims it, so that controller actions still get the translation calls of
+        # the methods they call.
         parent.add_call(node)
-
       end
 
       super
@@ -144,19 +163,35 @@ module I18n::Tasks::Scanners::PrismScanners
       @root.process
     end
 
+    # For {PrismExtensions::Context#model_key}.
+    def model_key(node)
+      if node.nil? || node.is_a?(Prism::SelfNode) || self_class?(node)
+        current_model_key
+      else
+        resolve_receiver_model_key(node)
+      end
+    end
+
+    # For {PrismExtensions::Context#model_ancestors}.
+    def model_ancestors(model_key)
+      model_lookup_keys(model_key).drop(1)
+    end
+
+    # For {PrismExtensions::Context#model_includes}.
+    def model_includes(model_key)
+      resolved_model_hierarchy&.includes_for(model_key) || []
+    end
+
     private
 
-    def add_i18n_translation_call(node)
-      args, kwargs = process_arguments(node)
-      parent.add_translation_call(
-        TranslationCall.new(
-          node: node,
-          key: args[0],
-          receiver: node.receiver,
-          options: kwargs,
-          parent: parent
-        )
-      )
+    # @return [String, nil] the model key of the current class, e.g. "admin/user".
+    def current_model_key
+      current_class&.path&.flatten&.map!(&:underscore)&.join("/")
+    end
+
+    # `self.class`, as in an instance method of the model.
+    def self_class?(node)
+      node.is_a?(Prism::CallNode) && node.name == :class && node.receiver.is_a?(Prism::SelfNode) && node.arguments.nil?
     end
 
     # Only calls directly in a class body, e.g. not in a method or a nested module.
@@ -182,6 +217,109 @@ module I18n::Tasks::Scanners::PrismScanners
       Arguments.read(node)
     end
 
+    # Records the matches of the first extension in the set that matches the call.
+    # @return [Boolean] whether an extension matched the call
+    def add_matches(node, extensions)
+      @context.visitor = self
+      @context.node = parent
+      matches = extensions.match(node, @context)
+      return false unless matches
+
+      matches.each do |match|
+        parent.add_translation_call(
+          TranslationCall.new(
+            node: node,
+            key: match.key,
+            raw_key: match.raw_key,
+            receiver: nil,
+            options: match.options || {},
+            candidate_keys: match.candidate_keys,
+            default_arg: match.default_arg,
+            plural: match.plural,
+            parent: parent
+          )
+        )
+      end
+      true
+    end
+
+    # Records the keys that a translation call may look up with `count:` without using them as its key, for `missing`
+    # to check their plural forms (see Results::Occurrence#hint): `default: :key` fallbacks, Array keys, interpolated
+    # keys with some static text, e.g. `t("items.#{type}", count: n)` with `search.strict: true`, and the keys of
+    # calls on other receivers, e.g. `helpers.t("items", count: n)`, or through `send(:t, ...)`.
+    # Calls known not to pass `count:` are left out.
+    def add_plural_hints(node)
+      if TRANSLATE_CALLS.include?(node.name)
+        add_plural_hints_for(node, key_index: 0, own_key: !i18n_receiver?(node.receiver))
+      elsif SEND_CALLS.include?(node.name) && translate_name?(node.arguments&.arguments&.first)
+        add_plural_hints_for(node, key_index: 1, own_key: true)
+      end
+    end
+
+    def add_plural_hints_for(node, key_index:, own_key:)
+      # Most calls are `t("key", ...)` on I18n or no receiver, with no default: Symbol: skip them without reading them
+      options = Arguments.options_node(node)
+      return unless own_key || hint_shape?(node.arguments&.arguments&.[](key_index), options)
+
+      plural = Arguments.plural(node, positional: key_index + 1)
+      return if plural == false
+
+      args, = Arguments.read(node, strict: false)
+      scope = options && Arguments.keywords(options, strict: false)["scope"]
+      static_scope = scope.nil? || scope.is_a?(String) || (scope.is_a?(Array) && scope.all?(String))
+      return unless static_scope
+
+      key = args[key_index]
+      keys = Arguments.default_keys(node)
+      if key.is_a?(Array)
+        keys.concat(key)
+      elsif key.is_a?(String) && (own_key || key.include?("\#{"))
+        keys << key
+      end
+
+      keys.each do |hint_key|
+        next unless hint_key.is_a?(String) && !hint_key.empty?
+
+        # I18n drops a leading dot, so `I18n.t("x", default: :".key")`, and `t` in controllers and mailers, look up
+        # `key`. Only Rails' view helper resolves it like `t(".key")`: for calls without a receiver, record both.
+        if hint_key.start_with?(".")
+          absolute = hint_key.sub(/\A\.+/, "")
+          hint_keys = node.receiver ? [absolute] : [hint_key, absolute]
+        else
+          hint_keys = [hint_key]
+        end
+        hint_keys.each do |key|
+          next if key.empty?
+
+          parent.add_translation_call(
+            TranslationCall.new(
+              node:, key:, receiver: nil, options: scope ? {"scope" => scope} : {}, parent:, plural:, hint: true
+            )
+          )
+        end
+      end
+    end
+
+    # Whether the key is an Array or interpolated, or there is a `default:` keyword, which may hold Symbols.
+    def hint_shape?(key, options)
+      return true if key.is_a?(Prism::ArrayNode) || key.is_a?(Prism::InterpolatedStringNode) ||
+        key.is_a?(Prism::InterpolatedSymbolNode)
+
+      options&.elements&.any? do |element|
+        element.is_a?(Prism::AssocNode) && element.key.is_a?(Prism::SymbolNode) && element.key.unescaped == "default"
+      end
+    end
+
+    # @return [Boolean] whether the receiver is none or I18n, as the translation calls the scanner reads have.
+    def i18n_receiver?(node)
+      node.nil? || (node.is_a?(Prism::ConstantReadNode) && node.name == :I18n) ||
+        (node.is_a?(Prism::ConstantPathNode) && node.parent.nil? && node.name == :I18n)
+    end
+
+    def translate_name?(node)
+      (node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)) && TRANSLATE_CALLS.include?(node.unescaped.to_sym)
+    end
+
     def handle_comments(node)
       return if node.nil?
       return if node.comments.empty?
@@ -200,12 +338,14 @@ module I18n::Tasks::Scanners::PrismScanners
         parse_result = Prism.parse(string)
         next if parse_result.respond_to?(:errors) && parse_result.errors.any?
 
-        visitor = Visitor.new(rails: @rails)
+        visitor = Visitor.new(rails: @rails, extensions: @extensions)
         parse_result.value.accept(visitor)
 
         # Process and remap the found translation calls to be for the found comment
         visitor.process.each do |comment_node|
-          parent.add_translation_call(comment_node.with_parent(parent).with_node(commented_node(node, comment)))
+          parent.add_translation_call(
+            comment_node.with_parent(parent).with_node(commented_node(node, comment)).with_plural(nil)
+          )
         end
       end
     end
@@ -217,17 +357,6 @@ module I18n::Tasks::Scanners::PrismScanners
 
       comment_offset = comment.location.start_offset
       node.body.find { |statement| statement.location.start_offset > comment_offset } || node.body.last || node
-    end
-
-    def i18n_receiver?(receiver)
-      case receiver.type
-      when :constant_read_node
-        receiver.name == :I18n
-      when :constant_path_node
-        receiver.parent.nil? && receiver.name == :I18n
-      else
-        false
-      end
     end
 
     # ---- Rails specific methods ----
@@ -264,8 +393,8 @@ module I18n::Tasks::Scanners::PrismScanners
       wrong_length
     ].freeze
 
-    # Only ActiveRecord models: ActiveModel classes use the `activemodel` scope (#738), and other
-    # classes (services, jobs, POROs) may have an unrelated `errors` or `validates`.
+    # Only ActiveRecord models: Active Model classes, whose messages are under `activemodel.errors`, and other
+    # classes (services, jobs, POROs), which may have an unrelated `errors` or `validates`, are not scanned.
     def active_record_model?
       return false if @current_class_key.nil?
 
@@ -398,7 +527,9 @@ module I18n::Tasks::Scanners::PrismScanners
               receiver: nil,
               key: ".subject",
               parent: parent,
-              options: {}
+              options: {},
+              # Rails looks up the subject without `count:`
+              plural: false
             )
           )
           true
@@ -410,7 +541,9 @@ module I18n::Tasks::Scanners::PrismScanners
             receiver: nil,
             key: ".subject",
             parent: parent,
-            options: {}
+            options: {},
+            # The interpolations are passed to the lookup, so they may include `count:`
+            plural: Arguments.plural(node, positional: 0)
           )
         )
         true
@@ -430,10 +563,9 @@ module I18n::Tasks::Scanners::PrismScanners
       # since they can be lambdas that need to be processed in the context of the before_action
       @current_before_action = before_action
       array_arguments, keywords = process_arguments(node)
-      # A method name. Lambdas and blocks are visited in the context of the before_action.
+      # Method names. Lambdas and blocks are visited in the context of the before_action.
       # Other callbacks, such as an object or a class, cannot be followed.
-      first_argument = array_arguments.first
-      before_action.name = first_argument if first_argument.is_a?(String)
+      before_action.names = array_arguments.grep(String)
       before_action.only = keywords["only"]
       before_action.except = keywords["except"]
 
@@ -446,7 +578,7 @@ module I18n::Tasks::Scanners::PrismScanners
       _args, kwargs = process_arguments(node)
 
       model_name = if current_class.present? && rails_model_method_called_on_current_class?(node.receiver)
-        current_class.path.flatten.map!(&:underscore).join("/")
+        current_model_key
       else
         resolve_receiver_model_key(node.receiver&.receiver)
       end
@@ -463,10 +595,11 @@ module I18n::Tasks::Scanners::PrismScanners
         "other"
       end
 
+      scope = model_i18n_scope(model_name)
       all_keys = model_lookup_keys(model_name).flat_map do |key_part|
         [
-          [:activerecord, :models, key_part, count_key].join("."),
-          [:activerecord, :models, key_part].join(".")
+          [scope, :models, key_part, count_key].join("."),
+          [scope, :models, key_part].join(".")
         ]
       end
 
@@ -477,7 +610,9 @@ module I18n::Tasks::Scanners::PrismScanners
           key: all_keys.first,
           candidate_keys: all_keys[1..],
           parent: parent,
-          options: kwargs
+          options: kwargs,
+          # Rails passes `count:` to look up the model name
+          plural: true
         )
       )
     end
@@ -495,14 +630,15 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def rails_handle_human_attribute_name(node)
       array_args, keywords = process_arguments(node)
-      # Arguments empty or cannot be processed, e.g. if it is a call
-      return unless array_args.size == 1 && keywords.empty?
+      # Arguments empty or cannot be processed, e.g. if it is a call.
+      # Other options, e.g. `default:`, may stop Rails from using the key.
+      return unless array_args.size == 1 && keywords.except("count").empty?
 
       attribute_name = array_args.first
       return unless attribute_name.is_a?(String)
 
       model_key = if current_class.present? && rails_model_method_called_on_current_class?(node)
-        current_class.path.flatten.map!(&:underscore).join("/")
+        current_model_key
       else
         resolve_receiver_model_key(node.receiver)
       end
@@ -517,13 +653,16 @@ module I18n::Tasks::Scanners::PrismScanners
           candidate_keys: attribute_keys[1..],
           receiver: nil,
           parent: parent,
-          options: {}
+          options: keywords,
+          # Rails passes `count:` to look up the attribute name
+          plural: true
         )
       )
     end
 
     def human_attribute_name_keys(model_key, attribute_name)
       lookup_keys = model_lookup_keys(model_key)
+      scope = model_i18n_scope(model_key)
 
       if attribute_name.include?(".")
         namespace, _, attribute = attribute_name.rpartition(".")
@@ -536,12 +675,12 @@ module I18n::Tasks::Scanners::PrismScanners
           separator = "."
         end
 
-        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}#{separator}#{attr_key}" }
-        keys << "activerecord.attributes.#{attr_key}"
+        keys = lookup_keys.map { |key_part| "#{scope}.attributes.#{key_part}#{separator}#{attr_key}" }
+        keys << "#{scope}.attributes.#{attr_key}"
         keys << "attributes.#{attr_key}"
         keys << "attributes.#{attribute}" if attribute.present?
       else
-        keys = lookup_keys.map { |key_part| "activerecord.attributes.#{key_part}.#{attribute_name}" }
+        keys = lookup_keys.map { |key_part| "#{scope}.attributes.#{key_part}.#{attribute_name}" }
         keys << "attributes.#{attribute_name}"
       end
       keys
@@ -576,6 +715,11 @@ module I18n::Tasks::Scanners::PrismScanners
       return [model_key] unless hierarchy
 
       [model_key, *hierarchy.ancestors_for(model_key)]
+    end
+
+    # @return ["activerecord", "activemodel"]
+    def model_i18n_scope(model_key)
+      resolved_model_hierarchy&.i18n_scope(model_key) || "activerecord"
     end
 
     def resolved_model_hierarchy

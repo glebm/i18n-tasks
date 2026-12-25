@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "i18n-tasks",
+  "description": "Agent skills for i18n-tasks",
+  "owner": {
+    "name": "glebm"
+  },
+  "plugins": [
+    {
+      "name": "i18n-tasks",
+      "source": "./skills",
+      "description": "Skills for i18n-tasks: write, port and check Prism extensions"
+    }
+  ]
+}

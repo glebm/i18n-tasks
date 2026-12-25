@@ -1,0 +1,15 @@
+de:
+  greeting: Hallo %{nom}
+  items:
+    one: "%{count} Element"
+    other: "%{count} Elemente"
+  target: Ziel
+  same: Same
+  size: Größe
+  unused:
+    first: Unbenutzt
+  only_de: Nur Deutsch
+  users:
+    index:
+      title: Benutzer
+  reserved: Nutzt %{scope}

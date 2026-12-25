@@ -8,8 +8,8 @@ module I18n::Tasks
     # A read-only view of the stored locale trees, as {Data#data} holds them: their locale root nodes, not copies.
     #
     # Unlike {LocaleForest}, whose key trees have no parent, the nodes here keep their locale root as an ancestor.
-    # Their `full_key` includes the locale, and calling it memoizes a key on every stored node, so this class builds
-    # the key paths while walking down instead. Methods that return a {LocaleForest} copy only the nodes they select.
+    # Their `full_key` includes the locale, so this class builds the key paths while walking down instead. Methods that
+    # return a {LocaleForest} copy only the nodes they select.
     #
     # The nodes it yields or returns may be the stored nodes: callers must not modify them.
     class LocaleView
@@ -28,12 +28,11 @@ module I18n::Tasks
       end
 
       # Each locale once, with its stored root, or a merged copy of its roots when several files hold it.
-      # Reads and merges the locales in order, so that merge warnings come in the same order as from
-      # {Data#data_forest}.
+      # Reads and merges the locales in order, as `data_forest` did, so that merge warnings come in the same order.
       # @return [Array<Tree::Node>] the roots. Do not modify them.
       def roots
         @roots ||= begin
-          merged = Tree::Siblings.new
+          merged = @merged_roots = Tree::Siblings.new
           @locales.each_with_object({}) do |locale, roots|
             @forest_of.call(locale).each do |root|
               if !roots.key?(root.key)
@@ -48,26 +47,31 @@ module I18n::Tasks
         end
       end
 
-      # @return [Tree::Siblings] a forest whose roots are the locales, as {Data#data_forest} returns it,
-      #   but holding the stored roots where a locale has only one. Do not modify it.
+      # A copy of each locale's tree, as `LocaleForest.from_siblings(to_siblings)` would make, but copying each stored
+      # node once: the merged copy of a locale held by several files is taken as it is, and merged again on next use.
+      # If a {#roots} or {#to_siblings} result was taken from this view before, it may still hold the merged copies, so
+      # they are copied again instead.
+      # @return [LocaleForest]
+      def to_locale_forest
+        merged_roots = @roots ? Tree::Siblings.new : nil
+        roots.each_with_object(LocaleForest.new) do |root, forest|
+          forest[root.key] = if (merged_roots || @merged_roots).key_to_node[root.key].equal?(root)
+            root.children ? root.children.adopt!(nil) : Tree::Siblings.new
+          else
+            LocaleForest.detach(root.children)
+          end
+        end.tap { @roots = @merged_roots = nil }
+      end
+
+      # @return [Tree::Siblings] a forest whose roots are the locales, as `data_forest` returned it, but holding the
+      #   stored roots where a locale has only one. Do not modify it.
       def to_siblings
         Tree::Siblings.new(nodes: roots)
       end
 
-      # Every leaf key, with its locale. A key held by several stored roots of a locale is yielded once for each.
       # @yieldparam locale [String]
       # @yieldparam path [KeyPath] the key, without the locale, as in {LocaleForest#keys}
       # @yieldparam node [Tree::Node] the stored node
-      def keys(&block)
-        return to_enum(:keys) unless block
-
-        stored_roots.each do |root|
-          root.children&.key_paths { |path, node| yield root.key, path, node }
-        end
-        self
-      end
-
-      # @yieldparam (see #keys)
       # @return [LocaleForest] copies of the keys for which the block returns true, the roots of a locale merged.
       def select_keys
         fail ArgumentError, "select_keys needs a block" unless block_given?
