@@ -29,4 +29,4 @@ en:
 
 --- stderr
 #StandWithUkraine
-rspec: [DEPRECATED] i18n-tasks 2.0 will scan Ruby and ERB files with Prism only, and drop the whitequark/parser scanner used now. To switch, set `prism: "rails"` under `search` in config/i18n-tasks.yml, or `prism: "ruby"` without Rails. Run `i18n-tasks check-prism` first to see which keys change.
+rspec: [DEPRECATED] i18n-tasks 2.0 will scan Ruby and ERB files with Prism only, and drop the whitequark/parser scanner used now. To switch to Prism, set `mode: "rails"` under `search` in config/i18n-tasks.yml, or `mode: "ruby"` without Rails. Run `i18n-tasks check-prism` first to see which keys change.

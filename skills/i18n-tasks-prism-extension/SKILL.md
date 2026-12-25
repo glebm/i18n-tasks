@@ -5,12 +5,13 @@ description: Write, port or debug an i18n-tasks Prism extension (its match or sc
 
 # Writing an i18n-tasks Prism extension
 
-When `search.prism` is set to `"rails"` or `"ruby"`, i18n-tasks finds used keys by scanning Ruby with Prism.
+When `search.mode` is set to `"rails"` or `"ruby"`, i18n-tasks finds used keys by scanning Ruby with Prism.
 It knows `t`, `I18n.t` and, in Rails mode, Rails helpers such as `human_attribute_name`. Calls to a project's own
 helpers need an **extension**: a Ruby class listed in `search.extensions` that implements `match`. The reference is
 [references/prism-extensions.md](references/prism-extensions.md), next to this file. It describes i18n-tasks `main`.
 `search.extensions` needs i18n-tasks 1.3.0 or later: 1.2.1 and earlier ignore it without a warning. Check the project's
-version first (`bundle exec i18n-tasks --version`).
+version first (`bundle exec i18n-tasks --version`). `search.mode` needs 1.4.0 or later: in 1.3.0, use `prism: "rails"`
+or `prism: "ruby"` instead of `mode:`.
 
 ## 1. Find the calls
 
@@ -95,14 +96,14 @@ ERB:
 # config/i18n-tasks.yml
 <% require "./lib/i18n_tasks/page_title_extension" %>
 search:
-  prism: "rails"
+  mode: "rails"
   extensions:
     - PageTitleExtension
 ```
 
 The Prism scanner does not read `ast_matchers` or `receiver_messages`, and only warns that they are deprecated. Port parser matchers (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and `receiver_messages` to the
-classes above, list those in `extensions`, and remove the old entries once `search.prism` is set. Remove `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` then too: the Rails mode
-handles both. With `prism: "ruby"`, both are ignored: use `prism: "rails"` for Rails code.
+classes above, list those in `extensions`, and remove the old entries once `search.mode` is set. Remove `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` then too: the Rails mode
+handles both. With `mode: "ruby"`, both are ignored: use `mode: "rails"` for Rails code.
 
 ## 5. Check it
 
@@ -114,7 +115,7 @@ handles both. With `prism: "ruby"`, both are ignored: use `prism: "rails"` for R
 4. If the project has specs for its tooling, add one that scans a small source string:
 
    ```ruby
-   scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails", extensions: %w[PageTitleExtension]})
+   scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {mode: "rails", extensions: %w[PageTitleExtension]})
    source = "page_title('.title')"
    results = scanner.send(:process_prism_results, "app/views/events/show.html.erb",
                           Prism.parse(source, **I18n::Tasks::Scanners::RubyScanner::PRISM_PARSE_OPTIONS))

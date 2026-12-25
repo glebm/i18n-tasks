@@ -41,11 +41,11 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
     [keys, err]
   end
 
-  it "warns once without search.prism, and finds the same keys" do
+  it "warns once without search.mode, and finds the same keys" do
     keys, err = scan
     expect(keys).to match_array(%w[event.title view.title slim.title])
     expect(err.scan("[DEPRECATED]").size).to eq 1
-    expect(err).to include(parser_warning, "i18n-tasks check-prism", 'prism: "rails"')
+    expect(err).to include(parser_warning, "i18n-tasks check-prism", 'mode: "rails"')
   end
 
   it "keeps the warning out of stdout" do
@@ -70,8 +70,8 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
   end
 
   %w[rails ruby].each do |mode|
-    context "with prism: #{mode}" do
-      let(:search) { {prism: mode, relative_roots: %w[app/cells]} }
+    context "with mode: #{mode}" do
+      let(:search) { {mode: mode, relative_roots: %w[app/cells]} }
 
       it "does not warn: relative_roots is still for the regexp scanner" do
         expect(scan.last).to be_empty
@@ -90,7 +90,7 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
   context "with the built-in ast_matchers" do
     let(:search) { {ast_matchers: built_in_matchers} }
 
-    it "says to remove them with prism: rails" do
+    it "says to remove them with mode: rails" do
       err = scan.last
       expect(err.scan("[DEPRECATED] `search.ast_matchers` will be removed in i18n-tasks 2.0. Remove it when").size).to eq 1
       expect(err).to include(parser_warning)
@@ -98,7 +98,7 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
   end
 
   context "with ast_matchers that Prism does not read" do
-    let(:search) { {prism: "rails", ast_matchers: built_in_matchers + %w[MyMatcher]} }
+    let(:search) { {mode: "rails", ast_matchers: built_in_matchers + %w[MyMatcher]} }
 
     it "points to Prism extensions, naming only the project's own matchers" do
       err = scan.last
@@ -113,7 +113,7 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
   end
 
   context "with receiver_messages" do
-    let(:search) { {prism: "ruby", receiver_messages: [[nil, "it"]]} }
+    let(:search) { {mode: "ruby", receiver_messages: [[nil, "it"]]} }
 
     it "points to Prism extensions" do
       expect(scan.last).to include("`search.receiver_messages` will be removed in i18n-tasks 2.0. " \
@@ -146,8 +146,56 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
     end
   end
 
+  # human_attribute_name is only found in the rails mode
+  describe "search.prism" do
+    let(:source) { "class Event\n  def title = Event.human_attribute_name(:title)\nend\n" }
+    let(:rails_key) { "activerecord.attributes.event.title" }
+
+    {"rails" => "rails", "ruby" => "ruby", true => "rails"}.each do |prism, mode|
+      context "when #{prism.inspect}" do
+        let(:search) { {prism: prism} }
+
+        it "warns once, naming mode: #{mode}, and scans in that mode" do
+          keys, err = scan
+          expect(err.scan("[DEPRECATED]").size).to eq 1
+          expect(err).to include("`search.prism` will be removed in i18n-tasks 2.0. Use `mode: \"#{mode}\"` instead.")
+          expect(keys.include?(rails_key)).to be(mode == "rails")
+        end
+      end
+    end
+
+    context "with mode" do
+      let(:search) { {prism: "rails", mode: "ruby"} }
+
+      it "warns, and mode wins" do
+        keys, err = scan
+        expect(err).to include("`search.prism` will be removed")
+        expect(keys).not_to include(rails_key)
+      end
+    end
+
+    context "when set for a scanner" do
+      let(:search) { {scanners: [["::I18n::Tasks::Scanners::RubyScanner", {only: %w[*.rb], prism: "rails"}]]} }
+
+      it "warns, and scans with Prism" do
+        keys, err = scan
+        expect(err.scan("[DEPRECATED]").size).to eq 1
+        expect(err).to include("`search.prism` will be removed")
+        expect(keys).to eq [rails_key]
+      end
+    end
+  end
+
+  context "with an unknown mode" do
+    let(:search) { {mode: "Rails"} }
+
+    it "fails, naming the modes" do
+      expect { scan }.to raise_error(I18n::Tasks::CommandError, 'search.mode must be "rails" or "ruby", not "Rails"')
+    end
+  end
+
   context "with an i18n-tasks-skip-prism comment" do
-    let(:search) { {prism: "rails"} }
+    let(:search) { {mode: "rails"} }
     let(:source) { "# i18n-tasks-skip-prism\nt('event.title')\n" }
 
     it "warns once, naming the file, and still finds its keys" do
@@ -161,7 +209,7 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
   it "the config template uses Prism" do
     template = File.join(I18n::Tasks.gem_path, "templates/config/i18n-tasks.yml")
     task = I18n::Tasks::BaseTask.new(config_file: template)
-    expect(task.search_config[:prism]).to eq "rails"
+    expect(task.search_config[:mode]).to eq "rails"
     expect(capture_stderr { task.used_key_tree }).to be_empty
   end
 end

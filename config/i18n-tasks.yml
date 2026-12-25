@@ -18,7 +18,7 @@ data:
 
 # Find translate calls
 search:
-  prism: "ruby"
+  mode: "ruby"
   paths:
     - lib/
   exclude:

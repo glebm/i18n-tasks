@@ -57,10 +57,10 @@ all_suites = []
   shared_reader = I18n::Tasks::Scanners::Files::CachingFileReader.new
   build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
     only_pattern: ["*.rb"], shared_provider: shared_provider,
-    shared_reader: shared_reader, prism: nil).keys
+    shared_reader: shared_reader, mode: nil).keys
   build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
     only_pattern: ["*.rb"], shared_provider: shared_provider,
-    shared_reader: shared_reader, prism: "rails").keys
+    shared_reader: shared_reader, mode: "rails").keys
   build_scanner(I18n::Tasks::Scanners::ErbAstScanner, app_dir,
     only_pattern: ["*.erb"], shared_provider: shared_provider,
     shared_reader: shared_reader).keys
@@ -74,13 +74,13 @@ all_suites = []
     x.report("RubyScanner/parser (#{scale})") do
       build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
         only_pattern: ["*.rb"], shared_provider: shared_provider,
-        shared_reader: shared_reader, prism: nil).keys
+        shared_reader: shared_reader, mode: nil).keys
     end
 
     x.report("RubyScanner/prism  (#{scale})") do
       build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
         only_pattern: ["*.rb"], shared_provider: shared_provider,
-        shared_reader: shared_reader, prism: "rails").keys
+        shared_reader: shared_reader, mode: "rails").keys
     end
 
     x.report("ErbAstScanner      (#{scale})") do
@@ -109,20 +109,20 @@ if MEMORY_PROFILE
   # Warm caches so memory report reflects only parse allocations
   build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
     only_pattern: ["*.rb"], shared_provider: shared_provider,
-    shared_reader: shared_reader, prism: nil).keys
+    shared_reader: shared_reader, mode: nil).keys
 
   BenchHelper.header("Memory profile — RubyScanner/parser (medium)")
   MemoryProfiler.report do
     build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
       only_pattern: ["*.rb"], shared_provider: shared_provider,
-      shared_reader: shared_reader, prism: nil).keys
+      shared_reader: shared_reader, mode: nil).keys
   end.pretty_print(scale_bytes: true, detailed_report: false)
 
   BenchHelper.header("Memory profile — RubyScanner/prism (medium)")
   MemoryProfiler.report do
     build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
       only_pattern: ["*.rb"], shared_provider: shared_provider,
-      shared_reader: shared_reader, prism: "rails").keys
+      shared_reader: shared_reader, mode: "rails").keys
   end.pretty_print(scale_bytes: true, detailed_report: false)
 end
 

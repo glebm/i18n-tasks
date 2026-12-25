@@ -3,7 +3,7 @@
 require_relative "extension"
 
 module I18n::Tasks::Scanners::PrismExtensions
-  # The extensions that `prism: "rails"` uses to resolve relative keys, after those in `search.extensions`. They
+  # The extensions that `mode: "rails"` uses to resolve relative keys, after those in `search.extensions`. They
   # are written with the same API as your own; see {Extension#scopes}.
   module RailsExtensions
     # Everything up to and including the last `app/views/`, e.g. the folder of an engine: as in Rails, where each

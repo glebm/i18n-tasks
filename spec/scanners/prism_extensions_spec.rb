@@ -41,7 +41,7 @@ end
 RSpec.describe "Prism scanner extensions" do
   def scan(source, path: "app/models/event.rb", **config)
     results = Prism.parse(source, **I18n::Tasks::Scanners::RubyScanner::PRISM_PARSE_OPTIONS)
-    I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails", **config})
+    I18n::Tasks::Scanners::RubyScanner.new(config: {mode: "rails", **config})
       .send(:process_prism_results, path, results)
   end
 
@@ -159,7 +159,7 @@ RSpec.describe "Prism scanner extensions" do
       RUBY
       expect(keys(source, path: "app/cells/event_cell.rb", extensions: %w[PrismExtensionsSpec::CellExtension]))
         .to eq(%w[cells.event.title cells.event.body])
-      scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails", extensions: %w[PrismExtensionsSpec::CellExtension]})
+      scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {mode: "rails", extensions: %w[PrismExtensionsSpec::CellExtension]})
       expect(scanner.send(:prism_scopes_extensions).first).to be(scanner.send(:prism_extensions).first)
     end
 
@@ -311,7 +311,7 @@ RSpec.describe "Prism scanner extensions" do
     it "resolve relative keys before the built-in ones, in both modes" do
       config = {extensions: %w[PrismExtensionsSpec::EventCellScopes]}
       expect(keys(source, path: "app/views/events/show.rb", **config)).to eq(%w[events.show.top cells.event.in_cell])
-      expect(keys(source, path: "app/views/events/show.rb", prism: "ruby", **config)).to eq(%w[cells.event.in_cell])
+      expect(keys(source, path: "app/views/events/show.rb", mode: "ruby", **config)).to eq(%w[cells.event.in_cell])
     end
 
     it "look up controller keys in the action, then the controller, as Rails does" do

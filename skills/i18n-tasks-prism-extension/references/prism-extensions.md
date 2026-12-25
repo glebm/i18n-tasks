@@ -20,7 +20,7 @@ writing, registering and checking an extension.
 
 ## Built-in extensions and parser matchers
 
-| Class                       | `prism: "rails"`                                                  | `prism: "ruby"`                                  |
+| Class                       | `mode: "rails"`                                                  | `mode: "ruby"`                                  |
 |-----------------------------|-------------------------------------------------------------------|--------------------------------------------------|
 | `PrismExtensions::TranslationMethod` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
 | `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. An extension can replace it for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Ignored: model translations need the Rails mode |
@@ -49,7 +49,7 @@ end
 
 ```yaml
 search:
-  prism: "rails"
+  mode: "rails"
   extensions:
     - OptionalTMethod
 ```
@@ -90,7 +90,7 @@ end
 
 ```yaml
 search:
-  prism: "rails"
+  mode: "rails"
   extensions:
     - PageTitleExtension
 ```
@@ -197,7 +197,7 @@ end
 
 ```yaml
 search:
-  prism: "rails"
+  mode: "rails"
   extensions:
     - CellScopes
 ```
@@ -205,11 +205,11 @@ search:
 - The same `Extension` base class, implementing `scopes` instead of, or as well as, `match`.
 - Helpers: `template_path(file_path, root)` (the folders and the file name without extensions or the `_` of a
   partial, under `root`) and `class_path(context, suffix:)` (the class path without a suffix such as `"_cell"`).
-- The extensions in `search.extensions` that implement `scopes` are asked first, in the order listed. With `prism: "rails"`, the built-in
+- The extensions in `search.extensions` that implement `scopes` are asked first, in the order listed. With `mode: "rails"`, the built-in
   ones follow, in `PrismExtensions::RailsExtensions`: `Views` (files under the last `app/views/`, outside classes),
   `ViewComponent` (classes under `app/components/` and their templates, including sidecar templates), `Controller`
   (`*Controller` classes: the action, then the controller, as Rails looks them up) and `Mailer` (`*Mailer`
-  classes). With `prism: "ruby"`, only the configured ones are used.
+  classes). With `mode: "ruby"`, only the configured ones are used.
 - For ViewComponent in another folder, subclass `RailsExtensions::ViewComponent` and override `root`:
 
   ```ruby
