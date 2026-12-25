@@ -125,7 +125,7 @@ RSpec.describe "MissingKeys" do
       "config/i18n-tasks.yml" => {
         base_locale: "en",
         locales: %w[en],
-        search: {paths: %w[app/], prism: "rails"}
+        search: {paths: %w[app/], mode: "rails"}
       }.to_yaml,
       "app/models/foo/bar.rb" => <<~RUBY,
         module Foo
@@ -163,7 +163,7 @@ RSpec.describe "MissingKeys" do
       "config/i18n-tasks.yml" => {
         base_locale: "en",
         locales: %w[en],
-        search: {paths: %w[app/], prism: "rails"}
+        search: {paths: %w[app/], mode: "rails"}
       }.to_yaml,
       "app/models/foo/bar.rb" => <<~RUBY,
         module Foo
@@ -208,7 +208,7 @@ RSpec.describe "MissingKeys" do
       "config/i18n-tasks.yml" => {
         base_locale: "en",
         locales: %w[en],
-        search: {paths: %w[app/], prism: "rails"}
+        search: {paths: %w[app/], mode: "rails"}
       }.to_yaml,
       "app/models/base_record.rb" => <<~RUBY,
         class BaseRecord < ApplicationRecord
@@ -358,7 +358,7 @@ RSpec.describe "MissingKeys" do
       "config/i18n-tasks.yml" => {
         "base_locale" => "en",
         "locales" => ["en"],
-        "search" => {"paths" => ["app/"], "prism" => "rails"}
+        "search" => {"paths" => ["app/"], "mode" => "rails"}
       }.to_yaml,
       "config/locales/en.yml" => {"en" => {"present" => "Present"}}.to_yaml,
       "app/models/user.rb" => <<~RUBY,
@@ -384,7 +384,7 @@ RSpec.describe "MissingKeys" do
   # With Prism, `missing` skips the plural groups that lack forms in the base locale too, when the source only uses
   # them without `count:`. See I18n::Tasks::PluralUsage.
   describe "plural groups used without count: (Prism)" do
-    let(:search) { {"paths" => ["app/"], "prism" => "rails"} }
+    let(:search) { {"paths" => ["app/"], "mode" => "rails"} }
     let(:en) do
       {
         "items" => {"one" => "Item"},
@@ -564,7 +564,7 @@ RSpec.describe "MissingKeys" do
     end
 
     context "with search.strict: false" do
-      let(:search) { {"paths" => ["app/"], "prism" => "rails", "strict" => false} }
+      let(:search) { {"paths" => ["app/"], "mode" => "rails", "strict" => false} }
       let(:app_files) { model(%(t("items")\nt("shop.\#{type}", count: n)\nt("shop.book")\nt(key, count: n))) }
 
       it "decides the same way" do
@@ -578,7 +578,7 @@ RSpec.describe "MissingKeys" do
     end
 
     context "with search.plural_usage: false" do
-      let(:search) { {"paths" => ["app/"], "prism" => "rails", "plural_usage" => false} }
+      let(:search) { {"paths" => ["app/"], "mode" => "rails", "plural_usage" => false} }
       let(:app_files) { model(%(t("items"))) }
 
       it "reports every plural group" do

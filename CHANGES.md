@@ -3,14 +3,19 @@
 ### Upgrading
 
 - If your `ignore_missing` lists keys per locale, `missing` may report plural groups that only another locale's list ignores. Translate the missing forms, or ignore the group under each locale or `all`. [#832](https://github.com/glebm/i18n-tasks/pull/832)
-- i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. If you see a deprecation warning about it, run `i18n-tasks check-prism` to see which keys change, then set `search.prism: "rails"`, or `"ruby"` without Rails. [#898](https://github.com/glebm/i18n-tasks/pull/898)
+- i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. If you see a deprecation warning about it, run `i18n-tasks check-prism` to see which keys change, then set `search.mode: "rails"`, or `"ruby"` without Rails. [#898](https://github.com/glebm/i18n-tasks/pull/898)
+- If you set `search.prism`, rename it to `search.mode`. i18n-tasks 2.0 will remove `prism`. [#898](https://github.com/glebm/i18n-tasks/pull/898)
+
+### Added
+
+- `search.mode: "rails"` or `"ruby"` scans Ruby and ERB files with Prism. It replaces `search.prism`, which still works, but is deprecated. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 
 ### Changed
 
 - `missing` no longer reports explicit `0` and `1` plural forms (`cats.0`), and `prune` no longer removes them, if the other locale has the plural group. [#901](https://github.com/glebm/i18n-tasks/pull/901)
 - `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
 - Commands that scan the source warn once when they use the whitequark/parser scanner, or when `search.ast_matchers`, `search.receiver_messages`, extra `search.relative_roots` or an `i18n-tasks-skip-prism` comment needs it. The keys found do not change. [#898](https://github.com/glebm/i18n-tasks/pull/898)
-- The config template sets `search.prism: "rails"`, so new projects use Prism. [#898](https://github.com/glebm/i18n-tasks/pull/898)
+- The config template sets `search.mode: "rails"`, so new projects use Prism. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 
 ### Fixed
 

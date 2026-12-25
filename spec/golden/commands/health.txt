@@ -39,7 +39,7 @@ config/locales/de.yml
 --- stderr
 #StandWithUkraine
 Forest (en, de) has 24 keys across 2 locales. On average, values are 9 characters long, keys have 1.6 segments, a locale has 12 keys.
-rspec: [DEPRECATED] i18n-tasks 2.0 will scan Ruby and ERB files with Prism only, and drop the whitequark/parser scanner used now. To switch, set `prism: "rails"` under `search` in config/i18n-tasks.yml, or `prism: "ruby"` without Rails. Run `i18n-tasks check-prism` first to see which keys change.
+rspec: [DEPRECATED] i18n-tasks 2.0 will scan Ruby and ERB files with Prism only, and drop the whitequark/parser scanner used now. To switch to Prism, set `mode: "rails"` under `search` in config/i18n-tasks.yml, or `mode: "ruby"` without Rails. Run `i18n-tasks check-prism` first to see which keys change.
 Missing translations (9) | i18n-tasks v<version>
 Unused keys (4) | i18n-tasks v<version>
 Inconsistent interpolations (1) | i18n-tasks v<version>

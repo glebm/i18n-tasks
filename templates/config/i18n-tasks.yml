@@ -54,8 +54,9 @@ data:
 
 # Find translate calls
 search:
-  ## Scan Ruby and ERB files with Prism. Use "ruby" in a project without Rails.
-  prism: "rails"
+  ## Scan Ruby and ERB files with Prism: "rails" also handles controllers, mailers, models and views as Rails does, and
+  ## "ruby" is for projects without Rails. Without `mode`, a deprecated scanner is used, which i18n-tasks 2.0 removes.
+  mode: "rails"
 
   ## Paths or `Find.find` patterns to search in:
   # paths:
@@ -93,7 +94,7 @@ search:
   ## If `strict` is `false`, guess usages such as t("categories.#{category}.title"). The default is `true`.
   # strict: true
 
-  ## Extends the Prism scanner (`prism:`). Each class subclasses `I18n::Tasks::Scanners::PrismExtensions::Extension` and
+  ## Extends the Prism scanner. Each class subclasses `I18n::Tasks::Scanners::PrismExtensions::Extension` and
   ## implements `match`, `scopes` or both:
   ## - `match` finds the keys used by your own methods. For translation methods, subclass
   ##   `I18n::Tasks::Scanners::PrismExtensions::TranslationMethod`.

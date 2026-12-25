@@ -1414,7 +1414,7 @@ RSpec.describe "PrismScanner" do
       scanner =
         I18n::Tasks::Scanners::RubyScanner.new(
           config: {
-            prism: "rails",
+            mode: "rails",
             relative_roots: ["spec/fixtures/used_keys/app/controllers"]
           }
         )
@@ -1896,7 +1896,7 @@ RSpec.describe "PrismScanner" do
       stub_const("CellTitleExtension", extension)
       results = Prism.parse("cell_title('cells.title')", **I18n::Tasks::Scanners::RubyScanner::PRISM_PARSE_OPTIONS)
       occurrences = I18n::Tasks::Scanners::RubyScanner.new(
-        config: {prism: "rails", extensions: ["CellTitleExtension"]}
+        config: {mode: "rails", extensions: ["CellTitleExtension"]}
       ).send(:process_prism_results, "app/lib/a.rb", results)
 
       expect(occurrences.map { |key, occ| [key, occ.plural] }).to eq([["cells.title", nil]])
@@ -2101,14 +2101,14 @@ RSpec.describe "PrismScanner" do
   end
 
   def process_path(path, visitor: "rails")
-    I18n::Tasks::Scanners::RubyScanner.new(config: {prism: visitor}).send(:scan_file, path)
+    I18n::Tasks::Scanners::RubyScanner.new(config: {mode: visitor}).send(:scan_file, path)
   end
 
   def attached_comments(source)
     Tempfile.create(["magic_comments", ".rb"]) do |file|
       file.write(source)
       file.flush
-      scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {prism: "rails"})
+      scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {mode: "rails"})
       parse_results = nil
       allow(scanner).to receive(:process_prism_results).and_wrap_original do |original, path, results|
         parse_results = results
@@ -2123,7 +2123,7 @@ RSpec.describe "PrismScanner" do
 
   def process_string(path, string, visitor: "rails", strict: true)
     results = Prism.parse(string, **I18n::Tasks::Scanners::RubyScanner::PRISM_PARSE_OPTIONS)
-    I18n::Tasks::Scanners::RubyScanner.new(config: {prism: visitor, strict: strict}).send(
+    I18n::Tasks::Scanners::RubyScanner.new(config: {mode: visitor, strict: strict}).send(
       :process_prism_results,
       path,
       results

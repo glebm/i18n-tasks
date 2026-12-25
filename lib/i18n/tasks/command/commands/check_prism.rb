@@ -36,8 +36,8 @@ module I18n::Tasks
           # The parser scanner's deprecation warning tells to run this command
           first_deprecation_warning?(I18n::Tasks::Scanners::RubyScanner::PARSER_SCANNER)
 
-          {default: nil, prism: chosen_prism_mode}.each do |label, prism_mode|
-            i18n.config[:search] = orig_search.merge(prism: prism_mode)
+          {default: nil, prism: chosen_prism_mode}.each do |label, mode|
+            i18n.config[:search] = orig_search.merge(mode: mode, prism: nil)
             # clear caches used by UsedKeys
             i18n.instance_variable_set(:@scanner, nil)
             i18n.instance_variable_set(:@search_config, nil)
