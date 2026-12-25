@@ -8,10 +8,16 @@
 
 - `unused` and `remove-unused` no longer report or remove keys that are in use, such as plural groups read by one form (`t("cats.one")`) or the rest of a section also read as a whole. [#894](https://github.com/glebm/i18n-tasks/pull/894)
 - `ignore_missing` can ignore a single plural form, such as `pl: ["*.other"]`: `missing` still reports the other missing forms. One locale's ignores no longer hide missing plural forms in other locales. See _Upgrading_. [#600](https://github.com/glebm/i18n-tasks/issues/600) [#705](https://github.com/glebm/i18n-tasks/issues/705)
+- `add-missing -v` and `tree-set-value` keep `%{key}`, `%{human_key}` and the other placeholder names in the values they insert, instead of replacing them too: `TRME %{value}` on `Press %{key}` gives `TRME Press %{key}`.
+
+### Changed
+
+- `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
 
 ### Performance
 
 - `normalize`, `check-normalized`, `mv`, `cp` and `rm` are faster on projects with many locale files. [#896](https://github.com/glebm/i18n-tasks/pull/896)
+- Most commands use less memory on projects with many locale files, `mv` the most. [#900](https://github.com/glebm/i18n-tasks/pull/900)
 
 ## v1.3.0
 

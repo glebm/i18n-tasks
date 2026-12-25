@@ -71,6 +71,18 @@ RSpec.describe "Deprecated methods" do
     expect(results).to eq [false, true, true]
   end
 
+  it "plural_nodes warns once, naming its replacement, and gives the groups each_plural_group does" do
+    tree = I18n::Tasks::Data::Tree::Siblings.from_nested_hash("en" => {"cats" => {"one" => "a", "other" => "b"}, "x" => "y"})
+    nodes = nil
+    err = capture_stderr { nodes = task.plural_nodes(tree).to_a }
+    groups = []
+    task.each_plural_group(tree) { |path, node| groups << [path.to_s, node] }
+    expect(err.scan("[DEPRECATED] plural_nodes is deprecated").size).to eq 1
+    expect(err).to include("Use each_plural_group(tree)")
+    expect(groups).to eq [["en.cats", nodes.first]]
+    expect(nodes.size).to eq 1
+  end
+
   it "missing_used_keys keeps used_key_missing? private" do
     expect(task.respond_to?(:used_key_missing?)).to be false
   end

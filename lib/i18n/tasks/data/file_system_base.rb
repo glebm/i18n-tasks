@@ -64,8 +64,8 @@ module I18n::Tasks
         read = get(locale)
         own = Tree::Siblings.new(nodes: [tree.key_to_node[locale]].compact)
         # The files the locale's keys were read from, including those that aren't its own (e.g. `en-GB` keys in `en.yml`)
-        moved_from = isolating_router? ? [] : own.leaves.reject { |node| node.data.key?(:missing_diff_locale) }
-        paths_before = Set.new((read[locale].leaves.to_a + moved_from).filter_map { |node| node.data[:path] })
+        moved_from = isolating_router? ? [] : own.leaves.reject { |node| node.peek_data.key?(:missing_diff_locale) }
+        paths_before = Set.new((read[locale].leaves.to_a + moved_from).filter_map { |node| node.peek_data[:path] })
         slices = {}
         router.route(locale, own) { |path, tree_slice| slices[path] = tree_slice }
         forest = Tree::Siblings.new(nodes: tree.to_a + read.reject { |root| tree.key_to_node.key?(root.key) })
@@ -207,7 +207,7 @@ module I18n::Tasks
 
         others = Tree::Siblings.new(nodes: forest.reject { |root| root.key == locale })
         read_keys = Hash.new { |hash, path| hash[path] = Set.new }
-        read.each { |root| root.leaves { |leaf| read_keys[leaf.data[:path]] << key_parts(leaf) } unless root.key == locale }
+        read.each { |root| root.leaves { |leaf| read_keys[leaf.peek_data[:path]] << key_parts(leaf) } unless root.key == locale }
         paths.to_h do |path|
           if read_for?(path, locale)
             in_file, on_disk = read_keys[path], Tree::Siblings.new
@@ -274,9 +274,8 @@ module I18n::Tasks
             data.transform_values! { |tree| {"<#{router.alternate_path_for(path, base_locale)}>" => tree} }
           end
           filter_nil_keys! path, data
-          Data::Tree::Siblings.from_nested_hash(data).tap do |s|
-            s.leaves { |x| x.data.update(path: path, locale: locale) }
-          end
+          source = {path: path, locale: locale}.freeze
+          Data::Tree::Siblings.from_nested_hash(data).leaves { |leaf| leaf.data = source }
         end.each_with_object(Tree::Siblings[locale => {}]) { |file_tree, tree| tree.merge!(file_tree, adopt: true) }
       end
 

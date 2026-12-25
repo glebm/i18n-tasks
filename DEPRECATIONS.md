@@ -27,6 +27,7 @@ Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove
 | `BaseTask#inconsistent_interpolations` | `inconsistent_interpolations_locale_forest(locales:, base_locale:)`, with `empty?`, `key_count` and `.to_siblings` as for `missing_keys`. Unlike the old method's, the roots of `.to_siblings` do not carry `type: :inconsistent_interpolations` | `lib/i18n/tasks/interpolations.rb` | v1.3.0 | next major |
 | `BaseTask#eq_base_keys` | `eq_base_locale_forest(locales:)`, with `empty?`, `key_count` and `.to_siblings` as for `missing_keys` | `lib/i18n/tasks/missing_keys.rb` | v1.3.0 | next major |
 | `BaseTask#reserved_interpolations` | `reserved_interpolations_locale_forest(locales:)`, with `empty?`, `key_count` and `.to_siblings` as for `missing_keys`. Unlike the old method's, the roots of `.to_siblings` do not carry `type: :inconsistent_interpolations` | `lib/i18n/tasks/interpolations.rb` | v1.3.0 | next major |
+| `BaseTask#plural_nodes` | `each_plural_group(tree) { \|path, node\| }`, which also gives the path of each group | `lib/i18n/tasks/plural_keys.rb` | Unreleased | next major |
 | The `yandex` translation backend (`translation.backend: yandex`, `--backend yandex`) | another backend, e.g. `deepl`, `google` or `openai`. Yandex stopped issuing free API keys on 2020-05-27 and turned the existing ones off on 2020-08-15, and the `yandex-translator` gem has had no release since March 2020 | `lib/i18n/tasks/translators/yandex_translator.rb` | v1.3.0 | next major |
 
 ## To deprecate

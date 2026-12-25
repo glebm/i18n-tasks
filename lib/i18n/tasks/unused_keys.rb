@@ -78,8 +78,8 @@ module I18n
             end
           end
           # Not `other` alone from `preferences: {other:, title:}`: `remove-unused` would remove all of `preferences`
-          forest.merge! root.key => collapse_plural_nodes!(keys) { |node|
-            node.children.size == root.children.dig(*node.walk_from_root.map(&:key)).children.size
+          forest.merge! root.key => collapse_plural_nodes!(keys) { |node, path|
+            node.children.size == root.children.dig(*path).children.size
           }
         end
       end
@@ -88,25 +88,10 @@ module I18n
       # @return [Array<KeyPath>] the plural group that `path` is a form of and all the forms it may have, also those
       #   that only other locales have. Only `path` if it is not a plural form.
       def plural_group_paths(path, node)
-        return [path] unless path.size > 1 && plural_forms?(node.parent.children)
+        group = plural_group_of(path, node)
+        return [path] unless group
 
-        group = path.parent
         [group, *(PluralKeys::CLDR_CATEGORY_KEYS + PluralKeys::EXPLICIT_0_1).map { |form| group.child(form) }]
-      end
-
-      # {#depluralize_key} for a key whose node is in hand: looks for the plural forms next to `node`, then in the
-      # base locale. Taking the parent node, not looking the group up by key, works for blank and dotted segments
-      # (`nested.""`, `"a.b"`), which a key split on its dots does not find. For a locale that is not configured,
-      # e.g. `en-GB` keys in `en.yml`, `data[locale]` would also read every file of that locale again, and with
-      # `data.read` paths without `%{locale}` that is every file.
-      # @param path [KeyPath] the path of the key, without the locale
-      # @param node [Data::Tree::Node, nil] the node of `path`, nil if there is none
-      # @return [KeyPath] the path of the plural group if `path` is one of its forms, else `path`
-      def depluralize_path_in(path, node)
-        return path unless path.size > 1 && PluralKeys::PLURAL_KEY_SUFFIXES.include?(path.last)
-
-        nodes = node&.parent&.children.presence || data[base_locale].dig(base_locale, *path.parent)&.children
-        (nodes && plural_forms?(nodes)) ? path.parent : path
       end
 
       # @return [UsedPaths, nil] the candidate keys of the source that resolve in the locale, and the keys they
@@ -136,15 +121,8 @@ module I18n
         visited = Set.new
         current = key
         while current.present? && visited.add?(current)
-          path = KeyPath.parse(current)
-          used_paths << path
+          used_paths << KeyPath.parse(current)
           current_node = candidate_node(current, locale, root)
-          # without a node, look for the plural group by key in the locale first, then in the base locale
-          used_paths << if root || current_node
-            depluralize_path_in(path, current_node)
-          else
-            KeyPath.parse(depluralize_key(current, locale))
-          end
           break unless current_node&.reference?
 
           current = current_node.value.to_s

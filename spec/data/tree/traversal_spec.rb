@@ -52,6 +52,14 @@ RSpec.describe I18n::Tasks::Data::Tree::Traversal do
 
       expect(tree.to_hash).to eq("es" => {"steps" => 'TRME ["One", "Two"]'})
     end
+
+    it "keeps placeholders in the interpolated values as they are" do
+      tree = build_tree("es" => {"hint" => "Pulsa %{key} para %{human_key}"})
+
+      tree.set_each_value!("TRME %{value}")
+
+      expect(tree.to_hash).to eq("es" => {"hint" => "TRME Pulsa %{key} para %{human_key}"})
+    end
   end
 
   it "walks a single node by levels" do
