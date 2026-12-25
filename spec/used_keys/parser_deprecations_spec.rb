@@ -45,7 +45,7 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
     keys, err = scan
     expect(keys).to match_array(%w[event.title view.title slim.title])
     expect(err.scan("[DEPRECATED]").size).to eq 1
-    expect(err).to include(parser_warning, "i18n-tasks check-prism", 'mode: "rails"')
+    expect(err).to include(parser_warning, "blob/main/UPGRADING.md", 'mode: "rails"')
   end
 
   it "keeps the warning out of stdout" do
@@ -59,7 +59,7 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
     expect(capture_stderr { TestCodebase.run_cli("normalize") }).not_to include("[DEPRECATED]")
   end
 
-  it "check-prism does not tell to run check-prism" do
+  it "check-prism does not print the warning whose steps run it" do
     expect(capture_stderr { TestCodebase.run_cli("check-prism") }).not_to include("[DEPRECATED]")
   end
 
@@ -90,9 +90,9 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
   context "with the built-in ast_matchers" do
     let(:search) { {ast_matchers: built_in_matchers} }
 
-    it "says to remove them with mode: rails" do
+    it "says that mode: rails replaces them" do
       err = scan.last
-      expect(err.scan("[DEPRECATED] `search.ast_matchers` will be removed in i18n-tasks 2.0. Remove it when").size).to eq 1
+      expect(err.scan("[DEPRECATED] `search.ast_matchers` will be removed in i18n-tasks 2.0. `mode: \"rails\"` finds").size).to eq 1
       expect(err).to include(parser_warning)
     end
   end
@@ -103,7 +103,7 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
     it "points to Prism extensions, naming only the project's own matchers" do
       err = scan.last
       expect(err.scan("[DEPRECATED]").size).to eq 1
-      expect(err).to include("`search.extensions` instead of MyMatcher: https://")
+      expect(err).to include("`search.extensions` instead of MyMatcher. See https://")
     end
   end
 
@@ -117,7 +117,7 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
 
     it "points to Prism extensions" do
       expect(scan.last).to include("`search.receiver_messages` will be removed in i18n-tasks 2.0. " \
-                                   "Use a Prism extension in `search.extensions` instead: https://")
+                                   "Use a Prism extension in `search.extensions` instead. See https://")
     end
   end
 
@@ -211,5 +211,10 @@ RSpec.describe "Deprecations of the whitequark/parser scanner" do
     task = I18n::Tasks::BaseTask.new(config_file: template)
     expect(task.search_config[:mode]).to eq "rails"
     expect(capture_stderr { task.used_key_tree }).to be_empty
+  end
+
+  it "the gem includes UPGRADING.md, which the warnings link to" do
+    gemspec = Dir.chdir(I18n::Tasks.gem_path) { Gem::Specification.load("i18n-tasks.gemspec") }
+    expect(gemspec.files).to include("UPGRADING.md")
   end
 end

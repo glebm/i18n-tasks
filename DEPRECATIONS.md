@@ -41,7 +41,7 @@ Nothing at the moment. List here what should be deprecated but cannot warn yet, 
 
 ## Notes for the next major release
 
-Specs that apps copied from `templates/rspec/i18n_spec.rb` or `templates/minitest/i18n_test.rb` before v1.3.0 call `missing_keys`, `unused_keys` and `inconsistent_interpolations`. The major release that removes them should ship an agent skill for users in `skills/` that upgrades an app: it copies the template again and replaces calls to the removed methods. Its CHANGES.md "Upgrading" note tells apps to copy the template again.
+Specs that apps copied from `templates/rspec/i18n_spec.rb` or `templates/minitest/i18n_test.rb` before v1.3.0 call `missing_keys`, `unused_keys` and `inconsistent_interpolations`. [UPGRADING.md](UPGRADING.md) says how to update them. Proposed: keep these three methods as errors that say so, instead of `undefined method`.
 
 Removing the `yandex` backend also removes `translation.yandex_api_key`, the `YANDEX_API_KEY` environment variable and `yandex-translator` in the Gemfile.
 
@@ -49,4 +49,6 @@ Removing the whitequark/parser scanner also removes `AstMatchers`, `RubyAstCallF
 
 `search.mode` then defaults to `"rails"`, without checking whether the project has Rails: a wrong guess could make used keys look unused. Stop with an error that names `mode` when `search.prism` is still set, or a project on `prism: "ruby"` would switch to the Rails mode.
 
-When you add a `warn_deprecated` or `warn_deprecated_method` call, add a row here; `spec/deprecations_doc_spec.rb` checks that each call has one. When releasing, replace "Unreleased" with the version. When releasing a major version, remove what the table lists and its rows. What "To deprecate" lists is removed only in a major release after one that has printed its warning.
+Proposed: warn once when Prism cannot resolve a relative key, e.g. in a cell or a controller concern. It is skipped silently today, while the parser scanner stops with an error.
+
+When you add a `warn_deprecated` or `warn_deprecated_method` call, add a row here; `spec/deprecations_doc_spec.rb` checks that each call has one. If users must act on it, add a step to [UPGRADING.md](UPGRADING.md), which the gem includes. When releasing, replace "Unreleased" with the version. When releasing a major version, remove what the table lists and its rows. What "To deprecate" lists is removed only in a major release after one that has printed its warning.

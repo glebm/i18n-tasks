@@ -3,7 +3,7 @@
 ### Upgrading
 
 - If your `ignore_missing` lists keys per locale, `missing` may report plural groups that only another locale's list ignores. Translate the missing forms, or ignore the group under each locale or `all`. [#832](https://github.com/glebm/i18n-tasks/pull/832)
-- i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. If you see a deprecation warning about it, run `i18n-tasks check-prism` to see which keys change, then set `search.mode: "rails"`, or `"ruby"` without Rails. [#898](https://github.com/glebm/i18n-tasks/pull/898)
+- i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. If you see a deprecation warning about it, follow [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md) to set `search.mode`. Do not run `remove-unused` before you have compared the reports as it says: keys your app uses can become unused. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 - If you set `search.prism`, rename it to `search.mode`. i18n-tasks 2.0 will remove `prism`. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 
 ### Added
