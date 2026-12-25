@@ -40,6 +40,11 @@ module I18n::Tasks::Scanners::PrismScanners
       @calls << node
     end
 
+    # The names of the methods called here without a receiver.
+    def called_names
+      @calls.reject(&:receiver).map(&:name)
+    end
+
     def add_translation_call(translation_call)
       @translation_calls += Array(translation_call)
     end
@@ -299,57 +304,18 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    def process_controller # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/MethodLength,Metrics/PerceivedComplexity
-      methods_by_name = @methods.group_by(&:name)
-      actions = @methods.reject(&:private?)
+    # Adds the translation calls that each action reaches through its before_actions and the methods it calls, with the
+    # action as their parent, since Rails resolves relative keys with the name of the running action.
+    def process_controller
+      methods_by_name = @methods.group_by(&:name).transform_values(&:first)
 
-      # For each before_action we need to
-      # - Find which method it calls
-      # - Find out which methods it applies to
-      # - Calculate translation calls (and see if they are relative)
-      # - Add the translation calls to the methods it applies to
-
-      @before_actions.each do |before_action|
-        before_action_name = before_action.name&.to_sym
-        method_call = methods_by_name[before_action_name]&.first
-        translation_calls = (method_call&.translation_calls || []) + before_action.translation_calls
-
-        # We need to handle the parent here, should not be the before_action when it is called in the method.
-        actions.each do |method|
-          next unless before_action.applies_to?(method.name)
-
-          method.add_translation_call(
-            translation_calls.map do |call|
-              call.with_parent(method)
-            end
-          )
-        end
+      reached_calls = @methods.reject(&:private?).flat_map do |action|
+        before_actions = @before_actions.select { |before_action| before_action.applies_to?(action.name) }
+        reached = before_actions + called_methods([action, *before_actions], methods_by_name) - [action]
+        reached.flat_map(&:translation_calls).map { |call| call.with_parent(action) }
       end
 
-      nested_calls = {}
-      new_translation_calls = []
-
-      actions.each do |method|
-        method.calls.each do |call|
-          next if call.receiver.present?
-
-          other_method = methods_by_name[call.name]&.first
-          next unless other_method
-
-          nested_calls[method.name] ||= []
-          nested_calls[method.name] << other_method.name
-
-          if nested_calls[call.name]&.include?(method.name)
-            next
-          end
-
-          other_method.translation_calls.each do |translation_call|
-            new_translation_calls.push(translation_call.with_parent(method))
-          end
-        end
-      end
-
-      @translation_calls + @children.flat_map(&:process) + new_translation_calls
+      @translation_calls + @children.flat_map(&:process) + reached_calls
     end
 
     def path
@@ -383,6 +349,19 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def superclass_name
       @node.superclass&.slice
+    end
+
+    private
+
+    # The methods of this class that the nodes call, directly or through each other, each once.
+    def called_methods(nodes, methods_by_name)
+      found = Set.new
+      pending = nodes
+      until pending.empty?
+        methods = methods_by_name.values_at(*pending.flat_map(&:called_names)).compact
+        pending = methods.select { |method| found.add?(method) }
+      end
+      found.to_a
     end
   end
 
@@ -428,6 +407,11 @@ module I18n::Tasks::Scanners::PrismScanners
 
     def except=(actions)
       @except = action_names(actions)
+    end
+
+    # The callback itself and, for a lambda or block, the methods it calls.
+    def called_names
+      [*@name&.to_sym, *super]
     end
 
     # Relative keys are resolved in the actions that the before_action applies to.
