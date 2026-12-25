@@ -361,7 +361,8 @@ module I18n::Tasks
     end
 
     def prism_scanner_active?
-      [search_config, *search_config[:scanners].map(&:second)].any? { |conf| conf && Scanners::RubyScanner.mode(conf) }
+      configs = search_config[:scanners].map { |(_class_name, args)| args }
+      [search_config, *configs].any? { |conf| conf && Scanners::RubyScanner.mode(conf) }
     end
   end
 end
