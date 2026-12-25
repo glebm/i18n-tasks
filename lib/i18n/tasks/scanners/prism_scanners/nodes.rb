@@ -390,11 +390,11 @@ module I18n::Tasks::Scanners::PrismScanners
   end
 
   class ParsedBeforeAction < Root
-    attr_accessor(:name)
+    attr_accessor(:names)
     attr_reader(:only, :except)
 
-    def initialize(node:, parent:, name: nil, only: nil, except: nil)
-      @name = name
+    def initialize(node:, parent:, names: [], only: nil, except: nil)
+      @names = names
       self.only = only
       self.except = except
 
@@ -409,9 +409,9 @@ module I18n::Tasks::Scanners::PrismScanners
       @except = action_names(actions)
     end
 
-    # The callback itself and, for a lambda or block, the methods it calls.
+    # The callbacks themselves and, for a lambda or block, the methods it calls.
     def called_names
-      [*@name&.to_sym, *super]
+      @names.map(&:to_sym) + super
     end
 
     # Relative keys are resolved in the actions that the before_action applies to.
