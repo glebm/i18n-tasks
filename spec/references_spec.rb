@@ -92,18 +92,30 @@ RSpec.describe "Reference keys" do
 
     it "warns about a self-referencing key with its full key" do
       expect { task.process_references(build_tree({})) }.to output(
-        "rspec: [WARN] Self-referencing key \"nested.self\" in \"en\"\n"
+        /\Arspec: \[WARN\] Self-referencing key "nested\.self" in "en"\n/
       ).to_stderr
     end
 
-    # As on main, references that point to different keys in different locales are not reported as conflicting, at
-    # any level: merge_node! takes the other value before calling on_leaves_merge. The later locale's value wins.
-    it "merges the references of all the locales" do
+    it "warns about references that point to different keys in different locales, the later locale's reference wins" do
       _raw, resolved, refs = nil
-      expect { _raw, resolved, refs = task.process_references(build_tree("nested" => {"ref" => nil})) }
-        .to output(/Self-referencing key "nested.self"/).to_stderr
+      expect { _raw, resolved, refs = task.process_references(build_tree("nested" => {"ref" => nil})) }.to output(
+        "rspec: [WARN] Self-referencing key \"nested.self\" in \"en\"\n" \
+        "rspec: [WARN] Conflicting references: nested.ref ⮕ target.en in en, but ⮕ target.de in de\n"
+      ).to_stderr
       expect(refs.key_names(root: true)).to eq ["nested.ref"]
       expect(resolved.key_names(root: true)).to eq ["target.de"]
+    end
+  end
+
+  describe "references that are the same in every locale" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"ref" => :target, "nested" => {"ref" => :target}}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"ref" => :target, "nested" => {"ref" => :target}}}.to_yaml
+    )
+
+    it "does not warn" do
+      expect { task.process_references(build_tree({})) }.not_to output.to_stderr
     end
   end
 end
