@@ -151,8 +151,6 @@ RSpec.describe "Google Translation" do
       "config/locales/es.yml" => {"es" => {}}.to_yaml
     )
 
-    around { |example| Secrets.without_translation_env { example.call } }
-
     let(:request_paths) { [] }
 
     before do
@@ -177,7 +175,10 @@ RSpec.describe "Google Translation" do
 
     # Only pins current behaviour
     it "prefers google_translate_api_key over the deprecated translation.api_key" do
-      ENV["GOOGLE_TRANSLATE_API_KEY"] = "current-key"
+      File.write("config/i18n-tasks.yml", {
+        "base_locale" => "en", "locales" => %w[en es],
+        "translation" => {"api_key" => "deprecated-key", "google_translate_api_key" => "current-key"}
+      }.to_yaml)
       run_cmd_capture_stderr("translate-missing", "--backend", "google")
 
       expect(request_paths).to eq ["/language/translate/v2?key=current-key"]
