@@ -400,6 +400,33 @@ RSpec.describe "PrismScanner" do
       )
     end
 
+    it "applies only and except to every method of a before_action with several" do
+      source = <<~RUBY
+        class EventsController < ApplicationController
+          before_action :load_event, :authorize, only: :show
+          before_action :set_title, -> { t(".lambda") }, :log, except: :show
+
+          def create
+          end
+
+          def show
+          end
+
+          private
+
+          def load_event = t(".not_found")
+          def authorize = t(".denied")
+          def set_title = t(".title")
+          def log = t(".log")
+        end
+      RUBY
+
+      occurrences = process_string("app/controllers/events_controller.rb", source)
+      expect(occurrences.map(&:first)).to match_array(
+        %w[events.show.not_found events.show.denied events.create.title events.create.lambda events.create.log]
+      )
+    end
+
     it "does not add the before_action keys of an action to the actions that call it" do
       source = <<~RUBY
         class EventsController < ApplicationController
