@@ -14,6 +14,7 @@
 - `translate-missing` with Google Translate works with the deprecated `translation.api_key` setting, instead of skipping every key with an `undefined local variable or method` error. Rename the setting to `translation.google_translate_api_key`. [#905](https://github.com/glebm/i18n-tasks/pull/905)
 - Commands that look for used keys, such as `unused` and `missing`, warn about "Conflicting references" when a reference key (`link: :target`) points to different keys in different locales. The warning existed but was never printed. Only the last locale's target counts as used, so check it before you run `remove-unused`. [#906](https://github.com/glebm/i18n-tasks/pull/906)
   - The "Self-referencing key" warning names the right locale when one file holds several.
+- Prism: `missing` no longer lists one missing translation twice when code can read it from several keys, e.g. `User.human_attribute_name(:nick)` with only `attributes.nick` in the base locale. The other locales miss only `attributes.nick`, not also `activerecord.attributes.user.nick`. `add-missing` no longer adds the second key, whose placeholder hid a later translation of the first.
 
 ### Changed
 
