@@ -75,4 +75,51 @@ RSpec.describe "Ignore Missing" do
       expect(missing_keys["es.common.ignored"]).to be_nil
     end
   end
+
+  describe "plural forms" do
+    # https://github.com/glebm/i18n-tasks/issues/600, https://github.com/glebm/i18n-tasks/issues/705
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        base_locale: "en",
+        locales: %w[en pl ru],
+        ignore_missing: {"pl" => ["*.other", "ignored_group"]}
+      }.to_yaml,
+      "config/locales/en.yml" => {
+        "en" => %w[cats dogs ignored_group untranslated].to_h { |key| [key, {"one" => "One", "other" => "Many"}] }
+      }.to_yaml,
+      "config/locales/pl.yml" => {
+        "pl" => {
+          "cats" => {"one" => "a", "few" => "b", "many" => "c"},
+          "dogs" => {"one" => "a", "few" => "b"},
+          "ignored_group" => {"one" => "a"}
+        }
+      }.to_yaml,
+      "config/locales/ru.yml" => {
+        "ru" => {
+          "cats" => {"one" => "a", "few" => "b", "many" => "c"},
+          "ignored_group" => {"one" => "a", "other" => "b"}
+        }
+      }.to_yaml
+    )
+
+    def missing_forms(locale)
+      task.missing_locale_forest(locales: [locale], types: [:plural]).to_siblings.leaves
+        .to_h { |leaf| [leaf.full_key(root: false), leaf.data[:missing_keys]] }
+    end
+
+    it "reports only the forms that are not ignored, and no ignored group" do
+      expect(missing_forms("pl")).to eq("dogs" => [:many])
+    end
+
+    it "applies the ignores of a locale to that locale only" do
+      expect(missing_forms("ru")).to match("cats" => [:other], "ignored_group" => contain_exactly(:few, :many))
+    end
+
+    # Pins behaviour that main already had
+    it "still reports a group that is missing as a whole when one of its forms is ignored" do
+      missing = task.missing_locale_forest(locales: ["pl"], types: [:diff]).to_siblings
+
+      expect(missing.key_names(root: false)).to eq %w[untranslated.one untranslated.other]
+    end
+  end
 end

@@ -103,13 +103,28 @@ RSpec.describe "Task queries with blank and dotted key segments" do
 
   describe "explicit 0 and 1 plural forms" do
     in_test_app(
-      "config/i18n-tasks.yml" => config_yml(%w[en de]),
-      "config/locales/en.yml" => {"en" => {"x" => {"0" => "none", "one" => "one", "other" => "many"}}}.to_yaml,
-      "config/locales/de.yml" => {"de" => {"x" => {"one" => "eins", "other" => "viele"}}}.to_yaml
+      "config/i18n-tasks.yml" => config_yml(%w[en de ru]),
+      "config/locales/en.yml" => {"en" => {
+        "x" => {"0" => "none", "one" => "one", "other" => "many"}, "y" => {"1" => "single", "other" => "more"}
+      }}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"x" => {"one" => "eins", "other" => "viele"}}}.to_yaml,
+      "config/locales/ru.yml" => {"ru" => {"x" => {"one" => "a", "other" => "b"}, "y" => {"other" => "c"}}}.to_yaml
     )
 
-    it "#missing_locale_forest finds a missing explicit form" do
-      expect(keys_of(task.missing_locale_forest(types: %w[diff]))).to eq [["de", %w[x 0], "none"]]
+    it "#missing_locale_forest finds them only when the whole group is missing" do
+      expect(keys_of(task.missing_locale_forest(types: %w[diff]))).to eq [["de", %w[y 1], "single"], ["de", %w[y other], "more"]]
+    end
+
+    it "#missing_locale_forest finds the forms the locale needs when it also lacks an explicit form" do
+      group = task.missing_locale_forest(locales: %w[ru])["ru"].dig("x")
+      expect(group).to be_leaf
+      expect(group.data).to include(type: :missing_plural, missing_keys: %i[few many])
+    end
+
+    it "#prunable_locale_forest keeps them when the base locale has the group" do
+      # `de` as the base: it has `x`, but not `x.0`
+      forest = task.prunable_locale_forest(base_locale: "de", locales: %w[en])
+      expect(keys_of(forest)).to eq [["en", %w[y 1], "single"], ["en", %w[y other], "more"]]
     end
   end
 

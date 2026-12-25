@@ -78,7 +78,7 @@ module I18n
             end
           end
           # Not `other` alone from `preferences: {other:, title:}`: `remove-unused` would remove all of `preferences`
-          forest.merge! root.key => collapse_plural_nodes!(keys) { |node, path|
+          forest.merge! root.key => collapse_plural_nodes!(keys) { |path, node|
             node.children.size == root.children.dig(*path).children.size
           }
         end

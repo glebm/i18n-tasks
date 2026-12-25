@@ -122,14 +122,16 @@ module I18n::Tasks
         each_plural_group(locale_tree_view(locale)) do |path, node|
           full_key = path.to_s
           children = node.children
-          present_keys = Set.new(children.map { |c| c.key.to_sym })
-          next if ignore_key?(full_key, :missing)
-          next if present_keys.superset?(required_keys)
+          next if ignore_key?(full_key, :missing, locale)
+
+          missing_forms = (required_keys - children.map { |c| c.key.to_sym })
+            .reject { |form| ignore_key?(path.child(form).to_s, :missing, locale) }
+          next if missing_forms.empty?
           next if usage&.skip?(full_key)
 
           # `derive` copies the data, so the stored node's data is not created or changed
           copy = node.derive(value: children.to_hash, children: nil).tap do |c|
-            c.data.update(type: :missing_plural, missing_keys: (required_keys - present_keys).to_a)
+            c.data.update(type: :missing_plural, missing_keys: missing_forms.to_a)
           end
           tree.merge! key_tree_at(path, copy)
         end
@@ -161,8 +163,8 @@ module I18n::Tasks
       external_nodes = data.external(locale)[locale.to_s]&.children
       # Copies only the selected nodes of the stored tree, so their data can be changed below
       locale_tree_view(compared_to).select_key_paths do |path, node|
-        # a plural form is present if its group is, but explicit `0` and `1` forms are reported themselves
-        path = plural_group_of(path, node) || path unless PluralKeys::EXPLICIT_0_1.include?(node.key)
+        # a plural form is present if its group is
+        path = plural_group_of(path, node) || path
         !stored_value?(locale_nodes.dig(*path)) && !external_nodes&.dig(*path) &&
           !ignore_key?(path.to_s, :missing, locale)
       end.tap do |tree|

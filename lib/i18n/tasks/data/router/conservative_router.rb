@@ -48,14 +48,14 @@ module I18n::Tasks
       # Looked up by key parts: splitting the dotted key would lose blank keys (e.g. `''`) and split keys containing a dot.
       def key_path(locale, key_parts, from: locale)
         node = adapter[from].dig(locale, *key_parts)
-        node.data[:path] if node&.data?
+        node.peek_data[:path] if node
       end
 
       # The file a key was read from when the locale's own files don't include it, e.g. `en-GB` keys in `en.yml`.
       # A missing key only carries a guess, from the locale it is missing from.
       def read_path(locale, node)
-        path = node.data[:path]
-        return unless path && !node.data.key?(:missing_diff_locale) && adapter.respond_to?(:read_for?)
+        path = node.peek_data[:path]
+        return unless path && !node.peek_data.key?(:missing_diff_locale) && adapter.respond_to?(:read_for?)
 
         path unless adapter.read_for?(path, locale)
       end
