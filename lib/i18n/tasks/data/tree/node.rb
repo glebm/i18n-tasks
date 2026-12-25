@@ -7,8 +7,14 @@ module I18n::Tasks::Data::Tree
     include Enumerable
     include Traversal
 
+    NO_DATA = {}.freeze
+    private_constant :NO_DATA
+
     attr_accessor :value
     attr_reader :key, :children, :parent
+
+    # A frozen Hash is shared, not copied: the leaves read from a file all hold the same one. See {#data}.
+    attr_writer :data
 
     # rubocop:disable Metrics/ParameterLists
     def initialize(key:, value: nil, data: nil, parent: nil, children: nil, warn_about_add_children_to_leaf: true)
@@ -23,7 +29,7 @@ module I18n::Tasks::Data::Tree
     # rubocop:enable Metrics/ParameterLists
 
     def attributes
-      {key: @key, value: @value, data: @data.try(:clone), parent: @parent, children: @children}
+      {key: @key, value: @value, data: (@data.frozen? ? @data : @data.clone), parent: @parent, children: @children}
     end
 
     def derive(new_attr = {})
@@ -80,8 +86,16 @@ module I18n::Tasks::Data::Tree
       children && !children.empty?
     end
 
+    # The node's data, to change. A shared Hash is copied for this node first, so to only read, use {#peek_data}.
     def data
+      @data = @data.dup if @data.frozen?
       @data ||= {}
+    end
+
+    # The node's data, to read only, without giving the node a Hash of its own.
+    # @return [Hash]
+    def peek_data
+      @data || NO_DATA
     end
 
     def data?

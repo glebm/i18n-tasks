@@ -66,13 +66,14 @@ module I18n::Tasks::Reports
 
     # @param forest (see #forest_to_attr)
     # @param sort [Boolean] by locale, then key
-    # @return [Array<[String, String, Object, Hash]>] the locale, key, value and data of each leaf, as
-    #   `Siblings#root_key_value_data` gives them for a forest whose roots are the locales
+    # @return [Array<[String, String, Object, Hash]>] the locale, key, value and data of each leaf. The data is only to
+    #   read, unlike that of `Siblings#root_key_value_data`: a table of every stored key makes no Hash for each of them.
     def locale_key_value_data(forest, sort: false)
-      return forest.root_key_value_data(sort) unless forest.is_a?(I18n::Tasks::Data::LocaleForest)
-
-      # `node.data` would create an empty hash on every node without data
-      rows = forest.keys.map { |locale, path, node| [locale, path.to_s, node.value, node.data? ? node.data : {}] }
+      rows = if forest.is_a?(I18n::Tasks::Data::LocaleForest)
+        forest.keys.map { |locale, path, node| [locale, path.to_s, node.value, node.peek_data] }
+      else
+        forest.keys.map { |key, node| [node.root.key, key, node.value, node.peek_data] }
+      end
       rows.sort! { |a, b| (a[0] == b[0]) ? a[1] <=> b[1] : a[0] <=> b[0] } if sort
       rows
     end
