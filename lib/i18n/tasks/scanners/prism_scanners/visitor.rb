@@ -436,10 +436,9 @@ module I18n::Tasks::Scanners::PrismScanners
       # since they can be lambdas that need to be processed in the context of the before_action
       @current_before_action = before_action
       array_arguments, keywords = process_arguments(node)
-      # A method name. Lambdas and blocks are visited in the context of the before_action.
+      # Method names. Lambdas and blocks are visited in the context of the before_action.
       # Other callbacks, such as an object or a class, cannot be followed.
-      first_argument = array_arguments.first
-      before_action.name = first_argument if first_argument.is_a?(String)
+      before_action.names = array_arguments.grep(String)
       before_action.only = keywords["only"]
       before_action.except = keywords["except"]
 
