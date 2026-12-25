@@ -493,7 +493,7 @@ module I18n::Tasks::Scanners::PrismScanners
           node: node,
           key: keys.first,
           candidate_keys: keys[1..],
-          candidate_chains: (chains if chains.size > 1),
+          candidate_chains: chains.presence,
           receiver: nil,
           parent: parent,
           options: {}

@@ -31,9 +31,9 @@ module I18n::Tasks
         # @return [Array<String>, nil] candidate keys that may be used at runtime
         attr_reader :candidate_keys
 
-        # @return [Array<Array<String>>, nil] the lookup chains that make up `candidate_keys`, if there are several: the
-        #   call may be on one of several classes, e.g. `errors.add` in a parent model, and each class uses the first key
-        #   of its own chain that has a value. nil if `candidate_keys` is the only chain.
+        # @return [Array<Array<String>>, nil] the lookup chain of each class that the call may be on, e.g. for
+        #   `errors.add` in a parent model: each class uses the first key of its own chain that has a value.
+        #   `candidate_keys` has the keys of all of them. nil if `candidate_keys` is the only chain.
         attr_reader :candidate_chains
 
         # @return [Boolean, nil] whether this key was used with a `count:` argument (plural usage).

@@ -5,6 +5,7 @@ require "spec_helper"
 RSpec.describe "Prism scanner: error messages added in a parent or abstract model" do
   let(:task) { I18n::Tasks::BaseTask.new }
   let(:models) { {} }
+  let(:messages) { {"unbilled" => "shared"} }
 
   in_test_app do
     {
@@ -35,11 +36,18 @@ RSpec.describe "Prism scanner: error messages added in a parent or abstract mode
           end
         end
       RUBY
+      "app/models/billable.rb" => <<~RUBY,
+        class Billable < ApplicationRecord
+          self.abstract_class = true
+          validate { errors.add(:base, :unbilled) }
+        end
+      RUBY
+      "app/models/invoice.rb" => "class Invoice < Billable; end\n",
       "app/models/truck.rb" => "class Truck < Vehicle; end\n",
       "app/models/car.rb" => "class Car < Vehicle; end\n",
       "app/models/sports_car.rb" => "class SportsCar < Car; end\n",
       "app/models/house.rb" => "class House < ApplicationRecord; end\n",
-      "config/locales/en.yml" => {"en" => {"activerecord" => {"errors" => {"models" => models}}}}.to_yaml
+      "config/locales/en.yml" => {"en" => {"activerecord" => {"errors" => {"messages" => messages, "models" => models}}}}.to_yaml
     }
   end
 
@@ -72,6 +80,14 @@ RSpec.describe "Prism scanner: error messages added in a parent or abstract mode
       # Every record of Car and SportsCar uses the text of the attribute
       expect(task.unused_locale_forest.to_siblings.key_names).to eq ["activerecord.errors.models.car.broken"]
       expect(task.missing_locale_forest(types: [:used]).to_siblings.key_names).to be_empty
+    end
+  end
+
+  context "when the only subclass of an abstract model has a text next to a shared one" do
+    let(:models) { {"invoice" => {"unbilled" => "invoice, read first"}} }
+
+    it "counts the text of the subclass as used" do
+      expect(task.unused_locale_forest.to_siblings.key_names).to be_empty
     end
   end
 
