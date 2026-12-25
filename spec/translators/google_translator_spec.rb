@@ -139,4 +139,49 @@ RSpec.describe "Google Translation" do
       end
     end
   end
+
+  describe "API key" do
+    delegate :run_cmd_capture_stderr, to: :TestCodebase
+
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        "base_locale" => "en", "locales" => %w[en es], "translation" => {"api_key" => "deprecated-key"}
+      }.to_yaml,
+      "config/locales/en.yml" => {"en" => {"hello" => "Hello"}}.to_yaml,
+      "config/locales/es.yml" => {"es" => {}}.to_yaml
+    )
+
+    let(:request_paths) { [] }
+
+    before do
+      response = Net::HTTPOK.new("1.1", "200", "OK")
+      allow(response).to receive(:body).and_return({data: {translations: [{translatedText: "Hola"}]}}.to_json)
+      http = instance_double(Net::HTTP)
+      allow(http).to receive(:request) do |request|
+        request_paths << request.path
+        response
+      end
+      allow(Net::HTTP).to receive(:start).and_yield(http)
+    end
+
+    it "translates with the deprecated translation.api_key, and warns" do
+      err = run_cmd_capture_stderr("translate-missing", "--backend", "google")
+
+      expect(err).to include("[DEPRECATED] Please rename Google Translate API Key from `api_key` to " \
+                             "`google_translate_api_key`.")
+      expect(request_paths).to eq ["/language/translate/v2?key=deprecated-key"]
+      expect(YAML.load_file("config/locales/es.yml")).to eq("es" => {"hello" => "Hola"})
+    end
+
+    # Only pins current behaviour
+    it "prefers google_translate_api_key over the deprecated translation.api_key" do
+      File.write("config/i18n-tasks.yml", {
+        "base_locale" => "en", "locales" => %w[en es],
+        "translation" => {"api_key" => "deprecated-key", "google_translate_api_key" => "current-key"}
+      }.to_yaml)
+      run_cmd_capture_stderr("translate-missing", "--backend", "google")
+
+      expect(request_paths).to eq ["/language/translate/v2?key=current-key"]
+    end
+  end
 end
