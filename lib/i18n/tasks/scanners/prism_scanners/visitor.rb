@@ -377,7 +377,7 @@ module I18n::Tasks::Scanners::PrismScanners
         rails_handle_controller_call_node(node, &)
       elsif @current_class&.mailer?
         rails_handle_mailer_call_node(node, &)
-      elsif active_record_model?
+      elsif model_error_call?(node) && active_record_model?
         rails_handle_model_call_node(node)
       else
         false
@@ -389,9 +389,19 @@ module I18n::Tasks::Scanners::PrismScanners
     RAILS_DEFAULT_ERROR_TYPES = %w[
       accepted blank confirmation empty equal_to even exclusion greater_than greater_than_or_equal_to in
       inclusion invalid less_than less_than_or_equal_to model_invalid not_a_number not_an_integer odd
-      other_than password_too_long present required restrict_dependent_destroy taken too_long too_short
+      other_than password_too_long present record_invalid required restrict_dependent_destroy.has_many
+      restrict_dependent_destroy.has_one taken too_long too_short
       wrong_length
     ].freeze
+
+    # Checked before the class, as looking the class up in the hierarchy costs more, and most calls are others.
+    def model_error_call?(node)
+      case node.name
+      when :add then errors_on_self?(node.receiver)
+      when :validates, :validates!, VALIDATES_OF_CALL then on_self?(node.receiver)
+      else false
+      end
+    end
 
     # Only ActiveRecord models: Active Model classes, whose messages are under `activemodel.errors`, and other
     # classes (services, jobs, POROs), which may have an unrelated `errors` or `validates`, are not scanned.
@@ -402,16 +412,18 @@ module I18n::Tasks::Scanners::PrismScanners
       hierarchy.present? && hierarchy.active_record?(@current_class_key)
     end
 
-    # Validation messages and `errors.add` in a model, see ActiveModel::Error#generate_message.
+    VALIDATES_OF_CALL = /\Avalidates_\w+_of\z/
+
+    # The calls of {#model_error_call?} in a model, see ActiveModel::Error#generate_message.
     # Always returns false so traversal continues into the arguments (e.g. `if: -> { ... }`).
     def rails_handle_model_call_node(node)
       case node.name
       when :add
-        rails_handle_errors_add(node) if errors_on_self?(node.receiver)
+        rails_handle_errors_add(node)
       when :validates, :validates!
-        rails_handle_validates(node, nested: true) if on_self?(node.receiver)
-      when /\Avalidates_\w+_of\z/
-        rails_handle_validates(node, nested: false) if on_self?(node.receiver)
+        rails_handle_validates(node, nested: true)
+      else
+        rails_handle_validates(node, nested: false)
       end
       false
     end
@@ -452,16 +464,18 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
+    # Rails looks the message up from the class of the record, which may be a subclass of the current class.
+    # An abstract class has no records: a message found nowhere is reported under the key that all its subclasses read.
     def add_model_error_call(node, attribute, type)
       return if RAILS_DEFAULT_ERROR_TYPES.include?(type)
 
-      keys = model_lookup_keys(@current_class_key).flat_map do |key_part|
-        [
-          "activerecord.errors.models.#{key_part}.attributes.#{attribute}.#{type}",
-          "activerecord.errors.models.#{key_part}.#{type}"
-        ]
-      end
+      hierarchy = resolved_model_hierarchy
+      models = hierarchy.abstract?(@current_class_key) ? [] : model_lookup_keys(@current_class_key)
+      keys = models.flat_map { |model| model_error_keys(model, attribute, type) }
       keys.push("activerecord.errors.messages.#{type}", "errors.attributes.#{attribute}.#{type}", "errors.messages.#{type}")
+      hierarchy.descendants_for(@current_class_key).each do |model|
+        keys.concat(model_error_keys(model, attribute, type)) unless hierarchy.abstract?(model)
+      end
 
       parent.add_translation_call(
         TranslationCall.new(
@@ -473,6 +487,10 @@ module I18n::Tasks::Scanners::PrismScanners
           options: {}
         )
       )
+    end
+
+    def model_error_keys(model, attribute, type)
+      ["activerecord.errors.models.#{model}.attributes.#{attribute}.#{type}", "activerecord.errors.models.#{model}.#{type}"]
     end
 
     # `errors` or `self.errors`, not `record.errors` (e.g. in a validator, where the model is unknown).

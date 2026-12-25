@@ -73,6 +73,7 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def register(class_key, superclass_key: nil, scopes: [], anchored: false)
+      @subclasses = nil
       @defined_classes << class_key
       @superclasses[class_key] ||= [superclass_key, scopes, anchored] if superclass_key
     end
@@ -114,6 +115,22 @@ module I18n::Tasks::Scanners::PrismScanners
       superclass_chain(class_key).any? { |key| ACTIVE_RECORD_BASE_KEYS.include?(key) }
     end
 
+    # Whether the class has no records of its own, so that Rails never looks up translations under its key.
+    def abstract?(class_key)
+      ACTIVE_RECORD_BASE_KEYS.include?(class_key) || @abstract_classes.include?(class_key)
+    end
+
+    # @return [Array<String>] the direct and indirect subclasses of the class defined in the scanned files, sorted.
+    def descendants_for(class_key)
+      @subclasses ||= @superclasses.keys.group_by { |key| superclass_of(key) }
+      found = Set.new
+      queue = [class_key]
+      while (current = queue.shift)
+        @subclasses[current]&.each { |key| queue << key if key != class_key && found.add?(key) }
+      end
+      found.sort
+    end
+
     # Returns ancestor model i18n keys (excluding `model_key` itself) in Rails
     # lookup order, stopping before abstract or framework base classes.
     # For an Active Model class, only the superclasses that are Active Model classes themselves, as Rails looks up only
@@ -152,14 +169,17 @@ module I18n::Tasks::Scanners::PrismScanners
       chain = []
       visited = Set.new([model_key])
       current = model_key
-      while (entry = @superclasses[current])
-        superclass_key, scopes, anchored = entry
-        current = resolve_constant(superclass_key, scopes: scopes, anchored: anchored)
+      while (current = superclass_of(current))
         break unless visited.add?(current)
 
         chain << current
       end
       chain
+    end
+
+    private def superclass_of(class_key)
+      superclass_key, scopes, anchored = @superclasses[class_key]
+      resolve_constant(superclass_key, scopes: scopes, anchored: anchored) if superclass_key
     end
 
     class Collector < Prism::Visitor

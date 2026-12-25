@@ -36,6 +36,7 @@ RSpec.describe "Prism scanner: model validation and error messages" do
             self.errors.add(:subject, :invalid, message: :subject_custom)
             errors.add(:owner)
             errors.add(:base, "Literal text")
+            errors.add(:base, :"restrict_dependent_destroy.has_many")
             other.errors.add(:base, :someone_elses)
           end
         end
