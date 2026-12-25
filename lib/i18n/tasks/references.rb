@@ -83,9 +83,11 @@ module I18n::Tasks
     # @param forest [Data::LocaleForest]
     # @return [Data::Tree::Siblings] the references of all the locales in one key tree.
     def merge_reference_trees(forest)
-      forest.each_locale.inject(empty_forest) do |merged, (_locale, tree)|
+      forest.each_locale.inject(empty_forest) do |merged, (locale, tree)|
         tree.keys(root: true) do |full_key, node|
-          log_warn "Self-referencing key #{full_key.inspect} in #{node.data[:locale].inspect}" if full_key == node.value.to_s
+          # The locale in the data is that of the last locale in the file when a file holds several
+          node.data[:locale] = locale
+          log_warn "Self-referencing key #{full_key.inspect} in #{locale.inspect}" if full_key == node.value.to_s
         end
         merged.merge!(
           tree,

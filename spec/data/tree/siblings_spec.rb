@@ -87,6 +87,15 @@ RSpec.describe "Tree siblings / forest" do
       expect { a.merge(b) }.to output("rspec: [WARN] 'a' was a leaf, now has children (value <- scope conflict)\n").to_stderr
     end
 
+    it "#merge! calls on_leaves_merge with the values of both leaves, at any level, and only for leaves" do
+      a = build_tree("a" => 1, "b" => {"c" => 2, "d" => {"e" => 3}}, "f" => 4, "g" => {"h" => 5})
+      b = build_tree("a" => 10, "b" => {"c" => 20, "d" => {"e" => 30}}, "g" => 6, "i" => 7)
+      calls = []
+      a.merge!(b, on_leaves_merge: ->(ours, other) { calls << [ours.full_key(root: true), ours.value, other.value] })
+      expect(calls).to eq [["a", 1, 10], ["b.c", 2, 20], ["b.d.e", 3, 30]]
+      expect(a.to_hash).to include("a" => 10, "b" => {"c" => 20, "d" => {"e" => 30}})
+    end
+
     it "#merge! with adopt: true takes over the nodes that are new, and merges the others" do
       a = build_tree(a: {b: 1, c: 1})
       b = build_tree(a: {c: 2, d: {e: 3}}, f: 4)
