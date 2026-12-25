@@ -107,6 +107,29 @@ RSpec.describe "Reference keys" do
     end
   end
 
+  describe "references in a file with several locales" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        "base_locale" => "en", "locales" => %w[en de fr], "data" => {"read" => ["config/locales/all.yml"]}
+      }.to_yaml,
+      "config/locales/all.yml" => {
+        "en" => {"ref" => :a, "self" => :self}, "de" => {"ref" => :b}, "fr" => {"ref" => :b}
+      }.to_yaml
+    )
+
+    it "warns with the locale of each reference" do
+      expect { task.process_references(build_tree({})) }.to output(
+        "rspec: [WARN] Self-referencing key \"self\" in \"en\"\n" \
+        "rspec: [WARN] Conflicting references: ref ⮕ a in en, but ⮕ b in de\n"
+      ).to_stderr
+    end
+
+    it "does not change the locale data" do
+      locales = -> { task.data["en"].leaves.map { |node| node.data[:locale] } }
+      expect { capture_stderr { task.process_references(build_tree({})) } }.not_to(change(&locales))
+    end
+  end
+
   describe "references that are the same in every locale" do
     in_test_app(
       "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
