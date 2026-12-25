@@ -12,9 +12,10 @@ Nothing has to change for 1.4. It warns about what 2.0 removes, so do these step
 1. **Save what i18n-tasks reports now**, after upgrading to 1.4 and before changing the config:
 
    ```sh
+   mkdir -p tmp
+   bundle exec i18n-tasks check-prism # leave this out if you already have `prism:`
    bundle exec i18n-tasks unused -f keys > tmp/unused-before.txt
    bundle exec i18n-tasks missing -f keys > tmp/missing-before.txt
-   bundle exec i18n-tasks check-prism
    ```
 
    `unused` and `missing` exit with 1 when they list keys. That is not an error. `check-prism` writes
@@ -50,12 +51,15 @@ Nothing has to change for 1.4. It warns about what 2.0 removes, so do these step
 
    | Where the key is used | What to do |
    | --- | --- |
-   | `t(".key")` in a cell, or a component outside `app/components` | Add an extension with [`scopes`](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md#scopes). The key is in use |
+   | `t(".key")` in a cell, a presenter, a component outside `app/components`, or another folder of `relative_roots` | Add an extension with [`scopes`](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md#scopes). The key is in use |
    | Your own translation helper | Add an extension with `match`. The key is in use |
    | `t(".key")` in a controller concern | Rails looks the key up under the controller and action that run it, which i18n-tasks cannot see. Add those keys to `ignore_unused`, or use full keys |
    | `t(".key")` in a helper | Rails looks the key up under the view that calls the helper. Use a full key, or add the view's key to `ignore_unused` |
    | `t(".key")` in a private controller method | Rails uses the action that calls it. If that key is now missing, the app was missing it before too: add it |
    | Nowhere | It is unused, and can be removed |
+
+   Write keys in `ignore_unused` without the locale: `posts.index.title`, not `en.posts.index.title`. Then repeat step 4,
+   until the only `>` lines left for `unused` are keys that can be removed.
 
 6. **Update a copied spec.** If `spec/i18n_spec.rb` or `test/i18n_test.rb` calls `i18n.missing_keys`, copy it again:
 
