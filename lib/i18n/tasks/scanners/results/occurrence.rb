@@ -31,6 +31,11 @@ module I18n::Tasks
         # @return [Array<String>, nil] candidate keys that may be used at runtime
         attr_reader :candidate_keys
 
+        # @return [Array<Array<String>>, nil] the lookup chain of each class that the call may be on, e.g. for
+        #   `errors.add` in a parent model: each class uses the first key of its own chain that has a value.
+        #   `candidate_keys` has the keys of all of them. nil if `candidate_keys` is the only chain.
+        attr_reader :candidate_chains
+
         # @return [Boolean, nil] whether this key was used with a `count:` argument (plural usage).
         #   `true`  - explicitly used as plural (Prism scanner detected `count:`)
         #   `false` - explicitly used without `count:` (Prism scanner, no count)
@@ -49,11 +54,13 @@ module I18n::Tasks
         # @param line        [String]
         # @param raw_key     [String, nil]
         # @param default_arg [String, nil]
+        # @param candidate_keys   [Array<String>, nil]
+        # @param candidate_chains [Array<Array<String>>, nil]
         # @param plural      [Boolean, nil]
         # @param hint        [Boolean]
         # rubocop:disable Metrics/ParameterLists
         def initialize(path:, pos:, line_num:, line_pos:, line:, raw_key: nil, default_arg: nil, candidate_keys: nil,
-          plural: nil, hint: false)
+          candidate_chains: nil, plural: nil, hint: false)
           @path = path
           @pos = pos
           @line_num = line_num
@@ -62,6 +69,7 @@ module I18n::Tasks
           @raw_key = raw_key
           @default_arg = default_arg
           @candidate_keys = candidate_keys
+          @candidate_chains = candidate_chains
           @plural = plural
           @hint = hint
         end
@@ -74,7 +82,7 @@ module I18n::Tasks
         def ==(other)
           other.path == @path && other.pos == @pos && other.line_num == @line_num && other.line == @line &&
             other.raw_key == @raw_key && other.default_arg == @default_arg && other.candidate_keys == @candidate_keys &&
-            other.plural == @plural && other.hint == @hint
+            other.candidate_chains == @candidate_chains && other.plural == @plural && other.hint == @hint
         end
 
         def eql?(other)
@@ -82,7 +90,7 @@ module I18n::Tasks
         end
 
         def hash
-          [@path, @pos, @line_num, @line_pos, @line, @default_arg, @candidate_keys, @plural, @hint].hash
+          [@path, @pos, @line_num, @line_pos, @line, @default_arg, @candidate_keys, @candidate_chains, @plural, @hint].hash
         end
 
         # @param raw_key [String]

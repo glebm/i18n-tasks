@@ -463,6 +463,7 @@ It handles the following cases:
 - `activemodel` keys for these calls on Active Model classes, which include `ActiveModel::Model`, `ActiveModel::API` or
   `ActiveModel::Validations`, or extend `ActiveModel::Translation`, and `activerecord` keys for the rest. Single-table
   inheritance is followed for both.
+- Symbol error messages in models: `validates :email, uniqueness: {message: :already_taken}`, `validates_*_of ..., message: :custom` and `errors.add(:base, :custom)`. Any key in Rails' lookup chain counts, from `activerecord.errors.models.<model>.attributes.<attribute>.<message>` to `errors.messages.<message>`. Rails' own messages such as `:blank` and `:taken` are skipped.
 
 Enable it by adding the following to your `config/i18n-tasks.yml`:
 

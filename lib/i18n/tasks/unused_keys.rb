@@ -106,11 +106,14 @@ module I18n
             candidates = occ.respond_to?(:candidate_keys) ? occ.candidate_keys : nil
             next if candidates.nil? || candidates.size <= 1
 
-            resolved = candidates.find { |candidate| candidate_key_value?(candidate, locale, root) || external_key?(candidate, locale) }
-            next unless resolved && candidate_key_value?(resolved, locale, root)
+            chains = (occ.candidate_chains if occ.respond_to?(:candidate_chains)) || [candidates]
+            chains.each do |chain|
+              resolved = chain.find { |candidate| candidate_key_value?(candidate, locale, root) || external_key?(candidate, locale) }
+              next unless resolved && candidate_key_value?(resolved, locale, root)
 
-            extra ||= UsedPaths.new
-            add_resolved_key_and_references!(extra, resolved, locale, root)
+              extra ||= UsedPaths.new
+              add_resolved_key_and_references!(extra, resolved, locale, root)
+            end
           end
         end
         extra
