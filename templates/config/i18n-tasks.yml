@@ -129,7 +129,7 @@ search:
 #   # Get an API key and subscription at https://www.deepl.com/pro to use DeepL Pro
 #   deepl_api_key: "48E92789-57A3-466A-9959-1A1A1A1A1A1A"
 #   # deepl_host: "https://api.deepl.com"
-#   # deepl_version: "v2"
+#   # deepl_version: "v2" # deepl-rb 3.x only (deprecated)
 #   # deepl_glossary_ids:
 #   #   - uuid
 #   # add additional options to the DeepL.translate call: https://www.deepl.com/docs-api/translate-text/translate-text/

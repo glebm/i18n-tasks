@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "set"
 require "i18n/tasks/translators/base_translator"
 
 module I18n::Tasks::Translators
@@ -8,6 +9,8 @@ module I18n::Tasks::Translators
     BATCH_SIZE = 50
     # those languages must be specified with their sub-kind e.g en-us
     SPECIFIC_TARGETS = %w[en pt].freeze
+    DEPRECATIONS_WARNED = Set.new
+    DEPRECATION_MUTEX = Mutex.new
 
     def initialize(*)
       begin
@@ -24,12 +27,24 @@ module I18n::Tasks::Translators
     def translate_values(list, from:, to:, **options)
       return [] if list.empty?
 
-      res = DeepL.translate(
-        list,
-        to_deepl_source_locale(from),
-        to_deepl_target_locale(to),
-        options_with_glossary(options, from, to)
-      )
+      source_locale = to_deepl_source_locale(from)
+      target_locale = to_deepl_target_locale(to)
+      options = options_with_glossary(options, source_locale, target_locale)
+      res = if client_api?
+        deepl_client.translate_text(
+          list,
+          source_locale,
+          target_locale,
+          **client_translate_options(options)
+        )
+      else
+        DeepL.translate(
+          list,
+          source_locale,
+          target_locale,
+          options
+        )
+      end
       results = if res.is_a?(DeepL::Resources::Text)
         [res.text]
       else
@@ -107,6 +122,20 @@ module I18n::Tasks::Translators
       version = @i18n_tasks.translation_config[:deepl_version]
       fail ::I18n::Tasks::CommandError, I18n.t("i18n_tasks.deepl_translate.errors.no_api_key") if api_key.blank?
 
+      @deepl_api_key = api_key
+      @deepl_host = host
+      if client_api?
+        if version.present? && warn_deprecated_once?(:deepl_version)
+          warn_deprecated "`deepl_version` is deprecated and has no effect with `deepl-rb` 4.x. " \
+                          "Remove `deepl_version` from your config."
+        end
+        return
+      end
+
+      if warn_deprecated_once?(:deepl_rb_3)
+        warn_deprecated "`deepl-rb` 3.x is deprecated and will be removed in the next major release. " \
+                        "Upgrade to `deepl-rb` 4.x."
+      end
       DeepL.configure do |config|
         config.auth_key = api_key
         config.host = host unless host.blank?
@@ -114,26 +143,56 @@ module I18n::Tasks::Translators
       end
     end
 
+    def warn_deprecated_once?(key)
+      DEPRECATION_MUTEX.synchronize { DEPRECATIONS_WARNED.add?(key) }
+    end
+
+    # deepl-rb 4.x only exposes DeepL::Client, while 3.10 has DeepL::Client without list_glossaries
+    # and still needs the module API to keep glossary support.
+    def client_api?
+      defined?(DeepL::Client) && DeepL::Client.method_defined?(:list_glossaries)
+    end
+
+    def deepl_client
+      @deepl_client ||= begin
+        options = {}
+        options[:server_url] = @deepl_host unless @deepl_host.blank?
+        DeepL::Client.new(@deepl_api_key, **options)
+      end
+    end
+
+    # html_escape is handled by BaseTranslator and is not a DeepL::Client#translate_text option.
+    def client_translate_options(options)
+      options.except(:html_escape, "html_escape")
+    end
+
     # The Free API endpoint doesn’t expose glossaries via DeepL.glossaries.list,
     # so if no API-backed glossary is found, fall back to the first ID from i18n-config.yml.
-    def options_with_glossary(options, from, to)
+    def options_with_glossary(options, source_locale, target_locale)
       configured = @i18n_tasks.translation_config[:deepl_glossary_ids]
-      gid = find_glossary(from, to)&.id || configured&.first
-      gid ? {glossary_id: gid}.merge(options) : options
+      gid = find_glossary(source_locale, target_locale)&.id || configured&.first
+      return options unless gid
+
+      glossary_option = client_api? ? :glossary : :glossary_id
+      {glossary_option => gid}.merge(options)
     end
 
     def all_ready_glossaries
-      @all_ready_glossaries ||= DeepL.glossaries.list
+      @all_ready_glossaries ||= if client_api?
+        deepl_client.list_glossaries
+      else
+        DeepL.glossaries.list
+      end
     end
 
-    def find_glossary(from, to)
+    def find_glossary(source_locale, target_locale)
       config_glossary_ids = @i18n_tasks.translation_config[:deepl_glossary_ids]
       return unless config_glossary_ids
 
       all_ready_glossaries.find do |glossary|
         glossary.ready \
-          && glossary.source_lang == from \
-          && glossary.target_lang == to \
+          && glossary.source_lang.casecmp?(source_locale.split("-").first) \
+          && glossary.target_lang.casecmp?(target_locale.split("-").first) \
           && config_glossary_ids.include?(glossary.id)
       end
     end
