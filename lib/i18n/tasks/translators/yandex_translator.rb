@@ -18,8 +18,7 @@ module I18n::Tasks::Translators
 
     # Once per process, as `warn_deprecated_method` warns.
     def warn_deprecated_backend
-      first = MUTEX.synchronize { DEPRECATED_METHODS_WARNED.add?("yandex translation backend") }
-      return unless first
+      return unless first_deprecation_warning?("yandex translation backend")
 
       warn_deprecated "The yandex translation backend is deprecated and will be removed in the next major release. " \
                       "Yandex stopped its free Translate API in 2020, and the yandex-translator gem it needs has had " \

@@ -3,6 +3,19 @@
 ### Upgrading
 
 - If your `ignore_missing` lists keys per locale, `missing` may report plural groups that only another locale's list ignores. Translate the missing forms, or ignore the group under each locale or `all`. [#832](https://github.com/glebm/i18n-tasks/pull/832)
+- i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. If you see a deprecation warning about it, follow [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md) to set `search.mode`. Do not run `remove-unused` before you have compared the reports as it says: keys your app uses can become unused. [#898](https://github.com/glebm/i18n-tasks/pull/898)
+- If you set `search.prism`, rename it to `search.mode`. i18n-tasks 2.0 will remove `prism`. [#898](https://github.com/glebm/i18n-tasks/pull/898)
+
+### Added
+
+- `search.mode: "rails"` or `"ruby"` scans Ruby and ERB files with Prism. It replaces `search.prism`, which still works, but is deprecated. [#898](https://github.com/glebm/i18n-tasks/pull/898)
+
+### Changed
+
+- `missing` no longer reports explicit `0` and `1` plural forms (`cats.0`), and `prune` no longer removes them, if the other locale has the plural group. [#901](https://github.com/glebm/i18n-tasks/pull/901)
+- `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
+- Commands that scan the source warn once when they use the whitequark/parser scanner, or when `search.ast_matchers`, `search.receiver_messages`, extra `search.relative_roots` or an `i18n-tasks-skip-prism` comment needs it. The keys found do not change. [#898](https://github.com/glebm/i18n-tasks/pull/898)
+- The config template sets `search.mode: "rails"`, so new projects use Prism. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 
 ### Fixed
 
@@ -14,11 +27,7 @@
 - `translate-missing` with Google Translate works with the deprecated `translation.api_key` setting, instead of skipping every key with an `undefined local variable or method` error. Rename the setting to `translation.google_translate_api_key`. [#905](https://github.com/glebm/i18n-tasks/pull/905)
 - Commands that look for used keys, such as `unused` and `missing`, warn about "Conflicting references" when a reference key (`link: :target`) points to different keys in different locales. The warning existed but was never printed. Only the last locale's target counts as used, so check it before you run `remove-unused`. [#906](https://github.com/glebm/i18n-tasks/pull/906)
   - The "Self-referencing key" warning names the right locale when one file holds several.
-
-### Changed
-
-- `missing` no longer reports explicit `0` and `1` plural forms (`cats.0`), and `prune` no longer removes them, if the other locale has the plural group. [#901](https://github.com/glebm/i18n-tasks/pull/901)
-- `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
+- `check-prism` uses the `rails` mode in Rails apps that don't list the `rails` gem. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 
 ### Performance
 

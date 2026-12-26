@@ -9,7 +9,7 @@ RSpec.describe "UsedKeysRubyPrism" do
   let(:strict) { true }
 
   around do |ex|
-    task.config[:search] = {paths: paths, strict: strict, prism: "rails"}.merge(
+    task.config[:search] = {paths: paths, strict: strict, mode: "rails"}.merge(
       extra_search_config
     )
     TestCodebase.in_test_app_dir(directory: "spec/fixtures/used_keys") do

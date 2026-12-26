@@ -34,6 +34,13 @@ RSpec.configure do |config|
   config.include StoredTrees
   config.extend TestAppGroup
 
+  # Many specs test the whitequark/parser scanner, which is deprecated. Specs of its warning clear the set.
+  config.before do
+    I18n::Tasks::Logging::DEPRECATED_METHODS_WARNED.merge(
+      [I18n::Tasks::Scanners::RubyScanner::PARSER_SCANNER, "search.ast_matchers", "search.relative_roots", "i18n-tasks-skip-prism"]
+    )
+  end
+
   # CI sets translation API keys. A task or translator built with one prints it in #inspect, and so in any failure
   # message that inspects it, which ends up in the CI log and the uploaded test results. Only the examples that call
   # the real APIs, tagged :real_api, see the keys.

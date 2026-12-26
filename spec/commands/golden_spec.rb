@@ -40,6 +40,8 @@ RSpec.describe "Command output" do
   end
 
   before do
+    # Warnings printed once per process would otherwise be in the first case only
+    I18n::Tasks::Logging::DEPRECATED_METHODS_WARNED.clear
     fail "UPDATE_GOLDEN is set on CI, where it would make every case pass" if Golden.update? && ENV["CI"]
   end
 

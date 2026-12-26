@@ -8,19 +8,25 @@ module I18n::Tasks::Logging
   MUTEX = Mutex.new
   DEPRECATED_METHODS_WARNED = Set.new
   PROGRAM_NAME = File.basename($PROGRAM_NAME)
+  UPGRADING_DOC = "https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md"
   # The note of the deprecated adapters that return the reports as Siblings, e.g. `missing_keys`.
   SIBLINGS_ADAPTER_NOTE = "Check it with empty? and key_count, or call to_siblings on it for the old shape. " \
                           "If this comes from a spec copied from an i18n-tasks template, copy the template again, " \
-                          "or rename the calls in it (see the Upgrading notes in CHANGES.md)."
+                          "or rename the calls in it: #{UPGRADING_DOC}"
 
   def warn_deprecated(message)
     log_stderr Rainbow("#{program_name}: [DEPRECATED] #{message}").yellow.bright
   end
 
+  # @param name [String] what is deprecated
+  # @return [Boolean] whether this is the first call for `name` in this process
+  def first_deprecation_warning?(name)
+    !!MUTEX.synchronize { DEPRECATED_METHODS_WARNED.add?(name) }
+  end
+
   # Warns that `method_name` is deprecated, once per process.
   def warn_deprecated_method(method_name, replacement, note = nil)
-    first = MUTEX.synchronize { DEPRECATED_METHODS_WARNED.add?(method_name) }
-    return unless first
+    return unless first_deprecation_warning?(method_name)
 
     warn_deprecated "#{method_name} is deprecated and will be removed in the next major release. " \
                     "Use #{replacement} instead.#{" #{note}" if note}"

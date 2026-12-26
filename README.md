@@ -445,8 +445,10 @@ NB: By default, only the `app/` directory is searched.
 
 #### Prism-based scanner
 
-There is an opt-in scanner based on [Prism](https://github.com/ruby/prism), usable in two different modes.
-The default scanner, used when `search.prism` is not set, is based on whitequark/parser.
+There is a scanner based on [Prism](https://github.com/ruby/prism), usable in two different modes.
+Setting `search.mode` to `"rails"` or `"ruby"` turns it on, as the [config template][config] does.
+
+_Deprecated_: when `search.mode` is not set, a scanner based on whitequark/parser is used. i18n-tasks 2.0 will remove it, with `ast_matchers`, `receiver_messages`, `relative_roots` for Ruby and ERB files, and `i18n-tasks-skip-prism` comments. Follow [UPGRADING.md](UPGRADING.md) to switch: it compares the keys before and after. `search.prism`, the name of `search.mode` before 1.4.0, still works, but is deprecated too.
 
 - `rails` mode parses Rails code and handles context such as controllers, before_actions, model translations and more.
 - `ruby` mode parses Ruby code only, and works similar to the existing whitequark/parser-implementation.
@@ -468,7 +470,7 @@ Enable it by adding the following to your `config/i18n-tasks.yml`:
 
 ```yaml
 search:
-  prism: "rails"
+  mode: "rails"
 ```
 
 ##### `ruby` mode
@@ -477,7 +479,7 @@ It finds all `I18n.t`, `I18n.translate`, `t` and `translate` calls in Ruby code.
 
 ```yaml
 search:
-  prism: "ruby"
+  mode: "ruby"
 ```
 
 ##### Prism extensions
@@ -496,7 +498,7 @@ end
 # config/i18n-tasks.yml
 <% require "./lib/i18n_tasks/it_method" %>
 search:
-  prism: "rails"
+  mode: "rails"
   extensions:
     - ItMethod
 ```
@@ -747,7 +749,7 @@ To report every plural group, set `search.plural_usage: false`:
 
 ```yaml
 search:
-  prism: "rails"
+  mode: "rails"
   plural_usage: false
 ```
 

@@ -33,8 +33,11 @@ module I18n::Tasks
             fail CommandError, "--prism-mode must be 'rails' or 'ruby'"
           end
 
-          {default: nil, prism: chosen_prism_mode}.each do |label, prism_mode|
-            i18n.config[:search] = orig_search.merge(prism: prism_mode)
+          # The parser scanner's deprecation warning links to steps that run this command
+          first_deprecation_warning?(I18n::Tasks::Scanners::RubyScanner::PARSER_SCANNER)
+
+          {default: nil, prism: chosen_prism_mode}.each do |label, mode|
+            i18n.config[:search] = orig_search.merge(mode: mode, prism: nil)
             # clear caches used by UsedKeys
             i18n.instance_variable_set(:@scanner, nil)
             i18n.instance_variable_set(:@search_config, nil)
@@ -166,6 +169,8 @@ module I18n::Tasks
         def rails_available?
           return true if defined?(Rails)
           return true if Gem.loaded_specs.key?("rails")
+          # Some apps depend on parts of Rails, without the `rails` gem
+          return true if File.exist?("config/application.rb")
           lock = File.join(Dir.pwd, "Gemfile.lock")
           return false unless File.exist?(lock)
           File.read(lock).lines.any? { |l| l.strip.start_with?("rails ") || l.strip =~ /^rails \(/ }
