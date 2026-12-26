@@ -103,10 +103,10 @@ module I18n::Tasks
     end
 
     # @return [Data::LocaleForest]
-    def missing_used_locale_forest(locales, _base = base_locale)
+    def missing_used_locale_forest(locales, base = base_locale)
       used = missing_used_key_tree
       locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
-        forest.merge! locale => missing_used_keys(locale, used)
+        forest.merge! locale => missing_used_keys(locale, used, base)
       end
     end
 
@@ -195,8 +195,10 @@ module I18n::Tasks
 
     # keys used in the code missing translations in locale
     # @param used [Siblings] the key tree from {#used_key_tree}.
+    # @param base [String] a usage that several keys can satisfy is reported under the one `base` has, if any, as
+    #   {#missing_diff_keys} does: translating a more specific key would hide a later translation of that one.
     # @return [Siblings] a key tree
-    def missing_used_keys(locale, used = used_key_tree)
+    def missing_used_keys(locale, used = used_key_tree, base = base_locale)
       locale_nodes = locale_tree_view(locale)
       external_nodes = data.external(locale)[locale.to_s]&.children
       used.select_key_paths do |path, node|
@@ -217,7 +219,8 @@ module I18n::Tasks
             used_key_missing?(locale, scanned_path, path.to_s, locale_nodes, external_nodes)
           end
         end
-      end.tap { |tree| tree.leaves { |node| node.data[:type] = :missing_used } }
+      end.then { |tree| (locale == base) ? tree : move_to_base_keys(tree, base) }
+        .tap { |tree| tree.leaves { |node| node.data[:type] = :missing_used } }
     end
 
     # @deprecated Use `Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to)))
@@ -290,6 +293,33 @@ module I18n::Tasks
         !ignore_key?(key, :missing, locale)
     end
     private :used_key_missing?
+
+    # Moves the occurrences with candidate keys to the first candidate that the base locale has, if any.
+    # @param tree [Siblings] the key tree of the used keys that a locale misses
+    # @return [Siblings] a key tree
+    def move_to_base_keys(tree, base)
+      base_nodes = locale_tree_view(base)
+      moved = Hash.new { |hash, path| hash[path] = [] }
+      kept = tree.select_key_paths do |path, node|
+        by_target = (node.data[:occurrences] || []).group_by do |occ|
+          candidates = occ.candidate_keys if occ.respond_to?(:candidate_keys)
+          candidates&.lazy&.map { |key| KeyPath.parse(key) }&.find { |key| stored_value?(base_nodes.dig(*key)) } || path
+        end
+        own = by_target.delete(path)
+        next true if by_target.empty?
+
+        by_target.each { |target, occurrences| moved[target].concat(occurrences) }
+        node.data[:occurrences] = own if own
+        own
+      end
+      moved.each do |path, occurrences|
+        present = kept.dig(*path)
+        occurrences = (present.data[:occurrences] || []) | occurrences if present
+        kept.merge!(key_tree_at(path, Data::Tree::Node.new(key: path.last, data: {occurrences: occurrences})), warn: false)
+      end
+      kept
+    end
+    private :move_to_base_keys
 
     # No longer used by i18n-tasks: reports group keys with {Reports::Base#missing_rows} instead.
     # @param [::I18n::Tasks::Data::Tree::Siblings] forest

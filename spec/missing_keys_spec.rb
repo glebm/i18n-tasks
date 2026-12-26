@@ -118,6 +118,51 @@ RSpec.describe "MissingKeys" do
     end
   end
 
+  describe "a usage that several keys can satisfy, with one of them in the base locale" do
+    let(:task) { I18n::Tasks::BaseTask.new }
+
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        base_locale: "en",
+        locales: %w[en fr],
+        search: {paths: %w[app/], prism: "rails"}
+      }.to_yaml,
+      "app/models/user.rb" => <<~RUBY,
+        class User < ApplicationRecord
+          def self.labels
+            [human_attribute_name(:nick), human_attribute_name(:nowhere), User.model_name.human(count: 2)]
+          end
+        end
+      RUBY
+      "config/locales/en.yml" => {
+        "en" => {"attributes" => {"nick" => "Nickname"}, "activerecord" => {"models" => {"user" => {"other" => "Users"}}}}
+      }.to_yaml,
+      "config/locales/fr.yml" => {"fr" => {"x" => "x"}}.to_yaml
+    )
+
+    it "is reported once in the other locales, under the key of the base locale" do
+      expect(task.missing_locale_forest(locales: %w[fr], types: %i[used diff]).to_siblings.key_names).to contain_exactly(
+        "attributes.nick", "activerecord.attributes.user.nowhere", "activerecord.models.user.other"
+      )
+    end
+
+    it "is reported under the key of the base locale with only the used type" do
+      forest = task.missing_locale_forest(types: %i[used]).to_siblings
+      expect(forest.key_names(root: true)).to contain_exactly(
+        "en.activerecord.attributes.user.nowhere",
+        "fr.activerecord.attributes.user.nowhere", "fr.activerecord.models.user.other", "fr.attributes.nick"
+      )
+      expect(forest.get("fr.attributes.nick").data[:occurrences].map(&:path)).to eq ["app/models/user.rb"]
+    end
+
+    it "is not added by add-missing under a key that hides the one of the base locale" do
+      TestCodebase.run_cmd("add-missing", "fr")
+      fr = YAML.load_file("config/locales/fr.yml")["fr"]
+      expect(fr["attributes"]).to eq("nick" => "Nickname")
+      expect(fr["activerecord"]["attributes"]["user"].keys).to eq ["nowhere"]
+    end
+  end
+
   describe "Nested ActiveRecord model with Prism scanner (rails)" do
     let(:task) { I18n::Tasks::BaseTask.new }
 
