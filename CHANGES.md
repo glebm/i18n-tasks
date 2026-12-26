@@ -115,6 +115,7 @@
   - `check-reserved-interpolations` only checks the locales given on the command line.
   - `check-consistent-interpolations` lets a plural form that the base locale lacks, and that is used for at most one count, drop a variable that not every base form has: e.g. an Arabic `two` ("twice") without `%{friendly_count}`, like the English `one`.
 - Tree API, as used from custom code or `i18n-tasks irb`: `to_hash` no longer returns stale content after a value or a nested key changed, and `levels` and `breadth_first` on a single node no longer crash with a `TypeError`. [#829](https://github.com/glebm/i18n-tasks/pull/829) [#858](https://github.com/glebm/i18n-tasks/pull/858)
+- YAML: emoji and other characters outside the Basic Multilingual Plane no longer turn `|` literal blocks into double-quoted strings, and no longer make lines wrap early. A translation containing the literal text `\U0001F600` is no longer changed into 😀 when written. Before writing a file, i18n-tasks now reads the YAML back and checks it matches; if it doesn't, it writes Psych's plain output instead. [#822](https://github.com/glebm/i18n-tasks/pull/822)
 
 ### Performance
 
