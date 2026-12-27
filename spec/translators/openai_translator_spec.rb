@@ -373,5 +373,31 @@ RSpec.describe "OpenAI Translation" do
         end
       end
     end
+
+    context "when translating several batches" do
+      {
+        "the default prompt" => {},
+        "a configured prompt" => {openai_system_prompt: +"Translate from %{from} to %{to}."},
+        "a locale prompt" => {openai_locale_prompts: {"es" => +"Translate from %{from} to Mexican Spanish."}}
+      }.each do |description, translation|
+        it "sends the same system prompt with every batch for #{description}" do
+          task.config = {translation: translation}
+          client = instance_double(OpenAI::Client)
+          allow(OpenAI::Client).to receive(:new).and_return(client)
+          prompts = []
+          allow(client).to receive(:chat) do |parameters:|
+            prompts << parameters[:messages].first[:content]
+            {"choices" => [{"message" => {"content" => {"translations" => ["Hola"]}.to_json}}]}
+          end
+
+          translator = I18n::Tasks::Translators::OpenAiTranslator.new(task)
+          3.times { translator.send(:translate, ["Hello"], "en", "es") }
+
+          expect(prompts.size).to eq(3)
+          expect(prompts.uniq.size).to eq(1)
+          expect(prompts.first.scan("Return the translations as a JSON object").size).to eq(1)
+        end
+      end
+    end
   end
 end
