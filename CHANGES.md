@@ -7,7 +7,7 @@
 
 ### Added
 
-- `translation.openai_base_uri` sends `translate-missing --backend=openai` to another host with an OpenAI-compatible API, such as OrcaRouter, DeepSeek or Ollama. See [OpenAI](https://github.com/glebm/i18n-tasks/blob/main/README.md#openai). [#591](https://github.com/glebm/i18n-tasks/issues/591)
+- `translation.openai_base_uri` sends `translate-missing --backend=openai` to another host with an OpenAI-compatible API, such as OrcaRouter, DeepSeek or Ollama. See [OpenAI](https://github.com/glebm/i18n-tasks/blob/main/README.md#openai). [#591](https://github.com/glebm/i18n-tasks/issues/591) [#916](https://github.com/glebm/i18n-tasks/pull/916)
   - Set `openai_model` and `openai_api_key` in the config file with it. The `OPENAI_API_KEY` environment variable is not sent to that host.
 
 ### Fixed
@@ -28,7 +28,7 @@
 
 ### Changed
 
-- `i18n-tasks config` and `inspect` on a task print `<redacted>` in place of the user name and password in a URL, e.g. in `deepl_host`.
+- `i18n-tasks config` and `inspect` on a task print `<redacted>` in place of the user name and password in a URL, e.g. in `deepl_host`. [#916](https://github.com/glebm/i18n-tasks/pull/916)
 - `missing` no longer reports explicit `0` and `1` plural forms (`cats.0`), and `prune` no longer removes them, if the other locale has the plural group. [#901](https://github.com/glebm/i18n-tasks/pull/901)
 - `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
 
