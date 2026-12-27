@@ -11,6 +11,8 @@ Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove
 | `search.include` | `search.only` | `lib/i18n/tasks/used_keys.rb` | v0.9.0 | next major |
 | `translation.api_key` for Google Translate | `translation.google_translate_api_key` | `lib/i18n/tasks/translators/google_translator.rb` | v0.9.22 | next major |
 | A DeepL target language without a variant, e.g. `en` or `pt` | a specific variant, e.g. `en-US` or `pt-BR`, or `translation.deepl_locale_aliases` | `lib/i18n/tasks/translators/deepl_translator.rb` | v1.0.13 | next major |
+| `deepl-rb` 3.x (its module API) | upgrade to `deepl-rb` 4.x | `lib/i18n/tasks/translators/deepl_translator.rb` | Unreleased | next major |
+| `translation.deepl_version` | remove it; it has no effect with `deepl-rb` 4.x | `lib/i18n/tasks/translators/deepl_translator.rb` | Unreleased | next major |
 | `RubyAstScanner` | `RubyScanner` | `lib/i18n/tasks/scanners/ruby_scanner.rb` | v1.1.0 | next major |
 | `PrismScanner` | `RubyScanner` with `prism: "rails"` or `prism: "ruby"` | `lib/i18n/tasks/scanners/ruby_scanner.rb` | v1.1.0 | next major |
 | `BaseTask#missing_diff_forest` | `missing_diff_locale_forest(locales, base).to_siblings` | `lib/i18n/tasks/missing_keys.rb` | v1.3.0 | next major |
