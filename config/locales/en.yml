@@ -121,6 +121,11 @@ en:
         no_api_key: >-
           Set OpenAI API key via OPENAI_API_KEY environment variable or translation.openai_api_key
           in config/i18n-tasks.yml. Get the key at https://openai.com/.
+        no_api_key_for_base_uri: >-
+          Set translation.openai_api_key in config/i18n-tasks.yml to the API key of the host in translation.openai_base_uri.
+          The OPENAI_API_KEY environment variable is not sent to that host.
+        no_model_for_base_uri: >-
+          Set translation.openai_model in config/i18n-tasks.yml to a model of the host in translation.openai_base_uri.
         no_results: OpenAI returned no results.
     prune:
       count:

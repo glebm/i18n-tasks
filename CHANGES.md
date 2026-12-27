@@ -5,6 +5,11 @@
 - If your `ignore_missing` lists keys per locale, `missing` may report plural groups that only another locale's list ignores. Translate the missing forms, or ignore the group under each locale or `all`. [#832](https://github.com/glebm/i18n-tasks/pull/832)
 - Support for `deepl-rb` 3.x is deprecated and will be removed in the next major release. Upgrade to `deepl-rb` 4.x and remove `deepl_version`, which has no effect with 4.x and warns when set. With `deepl-rb` 4.x, unknown `deepl_options` raise `ArgumentError`; send options the gem does not model through `extra_body_parameters`. [#818](https://github.com/glebm/i18n-tasks/issues/818)
 
+### Added
+
+- `translation.openai_base_uri` sends `translate-missing --backend=openai` to another host with an OpenAI-compatible API, such as OrcaRouter, DeepSeek or Ollama. See [OpenAI](https://github.com/glebm/i18n-tasks/blob/main/README.md#openai). [#591](https://github.com/glebm/i18n-tasks/issues/591)
+  - Set `openai_model` and `openai_api_key` in the config file with it. The `OPENAI_API_KEY` environment variable is not sent to that host.
+
 ### Fixed
 
 - `unused` and `remove-unused` no longer report or remove keys that are in use, such as plural groups read by one form (`t("cats.one")`) or the rest of a section also read as a whole. [#894](https://github.com/glebm/i18n-tasks/pull/894)
@@ -23,6 +28,7 @@
 
 ### Changed
 
+- `i18n-tasks config` and `inspect` on a task print `<redacted>` in place of the user name and password in a URL, e.g. in `deepl_host`.
 - `missing` no longer reports explicit `0` and `1` plural forms (`cats.0`), and `prune` no longer removes them, if the other locale has the plural group. [#901](https://github.com/glebm/i18n-tasks/pull/901)
 - `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
 

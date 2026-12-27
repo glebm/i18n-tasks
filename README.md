@@ -695,6 +695,24 @@ The model defaults to `gpt-4o-mini`.
 
 The translator sends temperature as usual when `openai_reasoning_effort` is unset or `none`. With other reasoning efforts, it omits temperature; do not configure `openai_temperature` at the same time.
 
+#### Other hosts with an OpenAI-compatible API
+
+Set `openai_base_uri` to translate with another service that speaks OpenAI's Chat Completions API, such as OrcaRouter, DeepSeek or Ollama:
+
+```yaml
+# config/i18n-tasks.yml
+translation:
+  backend: openai
+  openai_base_uri: https://api.orcarouter.ai/v1
+  openai_api_key: <%= ENV["ORCAROUTER_API_KEY"] %>
+  openai_model: orcarouter/fusion
+```
+
+- `openai_model` is required, as the default model is OpenAI's.
+- `openai_api_key` is required in the config file. The `OPENAI_API_KEY` environment variable is not used, so that your OpenAI key is not sent to another company. For a host that needs no key, such as a local Ollama (`http://localhost:11434/v1`), set any value.
+- `/v1` is added to a URL that does not contain it, so hosts with another version in their path do not work.
+- If the host rejects the temperature because the model reasons by default, set `openai_reasoning_effort`, e.g. to `none`.
+
 ### watsonx
 
 `i18n-tasks translate-missing` requires a watsonx project and an API key, get it at [IBM watsonx](https://www.ibm.com/watsonx/).

@@ -33,6 +33,7 @@ module I18n::Tasks::Translators
         raise ::I18n::Tasks::CommandError, "Add gem 'ruby-openai' to your Gemfile to use this command"
       end
       super
+      check_base_uri_config! if base_uri
     end
 
     def options_for_translate_values(from:, to:, **options)
@@ -61,16 +62,36 @@ module I18n::Tasks::Translators
     private
 
     def translator
-      @translator ||= OpenAI::Client.new(access_token: api_key, log_errors: true)
+      @translator ||= OpenAI::Client.new(access_token: api_key, log_errors: true, uri_base: base_uri)
+    end
+
+    # @return [String, nil] the URL of another host with an OpenAI-compatible API
+    def base_uri
+      @i18n_tasks.translation_config[:openai_base_uri].presence
+    end
+
+    # Fails before any request, as every batch would fail the same way: the default model is OpenAI's own.
+    def check_base_uri_config!
+      if api_key_from_config_file.blank?
+        fail ::I18n::Tasks::CommandError, I18n.t("i18n_tasks.openai_translate.errors.no_api_key_for_base_uri")
+      end
+      return if @i18n_tasks.translation_config[:openai_model].present?
+
+      fail ::I18n::Tasks::CommandError, I18n.t("i18n_tasks.openai_translate.errors.no_model_for_base_uri")
     end
 
     def api_key
       @api_key ||= begin
-        key = @i18n_tasks.translation_config[:openai_api_key]
+        key = base_uri ? api_key_from_config_file : @i18n_tasks.translation_config[:openai_api_key]
         fail ::I18n::Tasks::CommandError, I18n.t("i18n_tasks.openai_translate.errors.no_api_key") if key.blank?
 
         key
       end
+    end
+
+    # `translation_config` prefers OPENAI_API_KEY from the environment, which must not be sent to another host.
+    def api_key_from_config_file
+      (@i18n_tasks.config[:translation] || {}).with_indifferent_access[:openai_api_key]
     end
 
     def model

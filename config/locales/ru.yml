@@ -121,6 +121,11 @@ ru:
         no_api_key: |-
           Установить ключ API Яндекса с помощью переменной среды OPENAI_API_KEY или translation.openai_api_key
            в config / i18n-tasks.yml. Получите ключ по адресу https://openai.com/.
+        no_api_key_for_base_uri: >-
+          Укажите в translation.openai_api_key в config/i18n-tasks.yml ключ API хоста из translation.openai_base_uri.
+          Переменная среды OPENAI_API_KEY этому хосту не отправляется.
+        no_model_for_base_uri: >-
+          Укажите в translation.openai_model в config/i18n-tasks.yml модель хоста из translation.openai_base_uri.
         no_results: Яндекс не дал результатов.
     prune:
       count:

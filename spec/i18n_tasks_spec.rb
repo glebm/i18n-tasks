@@ -490,6 +490,16 @@ RSpec.describe "i18n-tasks" do
         google_translate_api_key: "fake-google-key-1234", deepl_api_key: "fake-deepl-key-5678"
       )
     end
+
+    it "redacts the user name and password in a URL and keeps them for the translators" do
+      ENV["DEEPL_HOST"] = "https://user:fake-password@proxy.example.com/v1"
+      task = in_test_app_dir { i18n_task }
+
+      printed = strip_ansi_escape(run_cmd("config", "translation"))
+      expect(YAML.load(printed)["translation"]).to include("deepl_host" => "https://<redacted>@proxy.example.com/v1")
+      expect(task.inspect).not_to include("fake-password")
+      expect(task.translation_config).to include(deepl_host: "https://user:fake-password@proxy.example.com/v1")
+    end
   end
 
   describe "find" do

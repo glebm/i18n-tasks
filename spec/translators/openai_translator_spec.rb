@@ -140,6 +140,49 @@ RSpec.describe "OpenAI Translation" do
       end
     end
 
+    context "with openai_base_uri" do
+      let(:other_host) do
+        {openai_base_uri: "https://llm.example.com/v1", openai_api_key: "other-key", openai_model: "other/model"}
+      end
+
+      def translator_with(translation)
+        task.config = {translation: translation}
+        I18n::Tasks::Translators::OpenAiTranslator.new(task)
+      end
+
+      # The around block sets OPENAI_API_KEY, which must not reach the other host
+      it "sends requests to that host with the key from the config" do
+        client = instance_double(OpenAI::Client)
+        expect(OpenAI::Client).to receive(:new) do |options|
+          expect(options).to include(uri_base: "https://llm.example.com/v1", access_token: "other-key")
+          client
+        end
+        expect(client).to receive(:chat) do |parameters:|
+          expect(parameters).to include(model: "other/model")
+          {"choices" => [{"message" => {"content" => {"translations" => ["Hola"]}.to_json}}]}
+        end
+
+        expect(translator_with(other_host).send(:translate, ["Hello"], "en", "es")).to eq(["Hola"])
+      end
+
+      it "fails without a key in the config, even with OPENAI_API_KEY set" do
+        expect(OpenAI::Client).not_to receive(:new)
+        expect { translator_with(other_host.except(:openai_api_key)) }
+          .to raise_error(I18n::Tasks::CommandError, /OPENAI_API_KEY environment variable is not sent/)
+      end
+
+      it "fails without a model" do
+        expect { translator_with(other_host.except(:openai_model)) }
+          .to raise_error(I18n::Tasks::CommandError, /Set translation.openai_model/)
+      end
+
+      it "keeps using OPENAI_API_KEY for OpenAI when the setting is blank" do
+        translator = translator_with({openai_base_uri: "", openai_api_key: "config-key"})
+        expect(OpenAI::Client).to receive(:new).with(hash_including(uri_base: nil, access_token: "stubbed_value"))
+        translator.send(:translator)
+      end
+    end
+
     context "when translating to spanish" do
       it "translates missing" do
         client = instance_double(OpenAI::Client)

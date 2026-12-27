@@ -137,6 +137,8 @@ search:
 #     formality: prefer_less
 #   # OpenAI
 #   openai_api_key: "sk-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+#   # openai_base_uri: "https://api.example.com/v1" # another host with an OpenAI-compatible API. Needs openai_model, and
+#   #   an openai_api_key in this file: OPENAI_API_KEY is not sent to it
 #   # openai_model: "gpt-4o-mini" # see https://platform.openai.com/docs/models
 #   # openai_temperature: 0.0 # Controls randomness in responses (0.0-2.0), default: 0.0
 #   # may contain `%{from}` and `%{to}`, which will be replaced by source and target locale codes, respectively (using `Kernel.format`)
