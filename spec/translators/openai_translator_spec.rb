@@ -203,7 +203,7 @@ RSpec.describe "OpenAI Translation" do
                 role: "user"
               ),
               hash_including(
-                content: a_string_including("Hello, X__0 O'Neill!"),
+                content: a_string_including("Hello, %{user} O'Neill!"),
                 role: "user"
               )
             ),
@@ -218,7 +218,7 @@ RSpec.describe "OpenAI Translation" do
               "message" => {
                 "content" => {
                   "translations" => [
-                    "¡Hola, X__0 O'Neill!"
+                    "¡Hola, %{user} O'Neill!"
 
                   ]
                 }.to_json
@@ -243,6 +243,69 @@ RSpec.describe "OpenAI Translation" do
       end
     end
 
+    context "when sending keys and interpolations" do
+      let(:client) { instance_double(OpenAI::Client) }
+      let(:requests) { [] }
+
+      # @return [Hash] what is written for `es`, with the model answering `translations`
+      def translate(texts, translations, config = {})
+        task.config = {translation: config}
+        allow(OpenAI::Client).to receive(:new).and_return(client)
+        allow(client).to receive(:chat) do |parameters:|
+          requests << parameters[:messages]
+          {"choices" => [{"message" => {"content" => {"translations" => translations}.to_json}}]}
+        end
+        forest = I18n::Tasks::Data::Tree::Siblings.from_nested_hash("es" => texts)
+        task.translate_forest(forest, from: "en", backend: :openai).to_hash["es"]
+      end
+
+      it "sends each text with its key, without the locale, and with its interpolations" do
+        result = silence_stderr do
+          translate(
+            {"cart" => {"items" => "%{count} items", "steps" => ["Pay", nil, "", "Done"]}, "open" => "Open"},
+            ["%{count} artículos", "Pagar", "Listo", "Abrir"]
+          )
+        end
+
+        expect(JSON.parse(requests.first.last[:content])).to eq([
+          {"key" => "cart.items", "text" => "%{count} items"},
+          {"key" => "cart.steps", "text" => "Pay"},
+          {"key" => "cart.steps", "text" => "Done"},
+          {"key" => "open", "text" => "Open"}
+        ])
+        expect(result).to eq(
+          "cart" => {"items" => "%{count} artículos", "steps" => ["Pagar", nil, "", "Listo"]}, "open" => "Abrir"
+        )
+      end
+
+      {
+        "openai_system_prompt" => {openai_system_prompt: +"Translate from %{from} to %{to}."},
+        "openai_locale_prompts" => {openai_locale_prompts: {"es" => +"Translate from %{from} to %{to}."}}
+      }.each do |setting, config|
+        it "explains keys and interpolations after the prompt of #{setting}" do
+          silence_stderr { translate({"open" => "Open"}, ["Abrir"], config) }
+
+          expect(requests.first.first[:content])
+            .to start_with("Translate from English to Spanish.")
+            .and include("Translate only the 'text'", "Keep variables such as %{name} exactly as they are")
+        end
+      end
+
+      it "writes a number that the model answers with as a string" do
+        result = silence_stderr { translate({"open" => "Open", "year" => "2024"}, ["Abrir", 2024]) }
+
+        expect(result).to eq("open" => "Abrir", "year" => "2024")
+      end
+
+      it "writes nothing when the model answers with keys and texts instead of strings" do
+        result = nil
+
+        expect { result = translate({"open" => "Open"}, [{"key" => "open", "text" => "Abrir"}]) }
+          .to output(/Expected a list of translated strings/).to_stderr
+        expect(result).to be_blank
+      end
+    end
+
     context "when translating to ukrainian" do
       before do
         TestCodebase.setup("config/locales/en.yml" => "", "config/locales/uk.yml" => "")
@@ -264,7 +327,7 @@ RSpec.describe "OpenAI Translation" do
                 role: "user"
               ),
               hash_including(
-                content: a_string_including("Hello, X__0 O'Neill!"),
+                content: a_string_including("Hello, %{user} O'Neill!"),
                 role: "user"
               )
             ),
@@ -280,7 +343,7 @@ RSpec.describe "OpenAI Translation" do
                 "role" => "assistant",
                 "content" => {
                   "translations" => [
-                    "Привіт, X__0 O'Neill!"
+                    "Привіт, %{user} O'Neill!"
 
                   ]
                 }.to_json,
@@ -347,7 +410,7 @@ RSpec.describe "OpenAI Translation" do
               "message" => {
                 "content" => {
                   "translations" => [
-                    "¡Órale, qué tal X__0!"
+                    "¡Órale, qué tal %{user}!"
                   ]
                 }.to_json
               }
@@ -393,7 +456,7 @@ RSpec.describe "OpenAI Translation" do
               "message" => {
                 "content" => {
                   "translations" => [
-                    "Bonjour, X__0!"
+                    "Bonjour, %{user}!"
                   ]
                 }.to_json
               }
