@@ -27,7 +27,7 @@
 - `missing` no longer reports explicit `0` and `1` plural forms (`cats.0`), and `prune` no longer removes them, if the other locale has the plural group. [#901](https://github.com/glebm/i18n-tasks/pull/901)
 - `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
 - `translate-missing --backend=openai` sends each text's key along, such as `orders.status.open`, so that the model knows where a short text like "Open" is used. [#915](https://github.com/glebm/i18n-tasks/pull/915)
-- `translate-missing` with `openai` or `watsonx` sends interpolations as they are, such as `%{count} items` instead of `X__0 items`. Run `i18n-tasks check-consistent-interpolations` afterwards to find any that the model changed. [#915](https://github.com/glebm/i18n-tasks/pull/915)
+- `translate-missing` with `openai` or `watsonx` sends interpolations as they are, such as `%{count} items` instead of `X__0 items`. Run `i18n-tasks check-consistent-interpolations` afterwards to find any that the model changed; it does not check the texts of array values. [#915](https://github.com/glebm/i18n-tasks/pull/915)
 
 ### Performance
 
