@@ -10,7 +10,7 @@ module I18n::Tasks::Translators
   class CustomTranslator < BaseTranslator
     include UnchangedInterpolations
 
-    # max texts per call, unless the backend has a `batch_size`
+    # max keys per call, unless the backend has a `batch_size`
     BATCH_SIZE = 50
 
     # @param [I18n::Tasks::BaseTask] i18n_tasks
@@ -31,13 +31,14 @@ module I18n::Tasks::Translators
       return [] if keys_and_texts.empty?
 
       keys, texts = keys_and_texts.transpose
-      result = @backend.translate(texts, from: from, to: to, html: html, keys: keys)
+      # Copies: the texts are the ones of the base locale, which the next locale is translated from too
+      result = @backend.translate(texts.map(&:dup), from: from, to: to, html: html, keys: keys)
       unless result.is_a?(Array) && result.all?(String)
         fail ::I18n::Tasks::CommandError, "#{@backend.class}#translate must return an Array of Strings"
       end
 
       @progress_bar.progress += texts.size
-      result
+      result.map { |text| to_utf8(text) }
     end
 
     def options_for_translate_values(**options)
@@ -61,6 +62,15 @@ module I18n::Tasks::Translators
     end
 
     private
+
+    # The body of a `Net::HTTP` response is binary, and would be written to the locale file as base64.
+    def to_utf8(text)
+      text = text.dup.force_encoding(Encoding::UTF_8) if text.encoding == Encoding::BINARY
+      text = text.encode(Encoding::UTF_8)
+      return text if text.valid_encoding?
+
+      fail ::I18n::Tasks::CommandError, "#{@backend.class}#translate returned text that is not valid UTF-8"
+    end
 
     def backend_class(name)
       klass = ActiveSupport::Inflector.safe_constantize(name)

@@ -757,7 +757,7 @@ translation:
 - `keys`: the key of each text, without the locale, such as `orders.status.open`. The texts of an array share its key.
 - `**`: keep it, as later versions may pass more.
 
-A batch has at most 50 texts. To change that, add a `batch_size` method. If `translate` raises an error, or does not return a String for each text, the batch is skipped with a warning and the others are still translated.
+A batch has at most 50 keys, and all texts of an array are in one batch, so `texts` can be longer. To change the number of keys, add a `batch_size` method. If `translate` raises an error, or does not return a String for each text, the batch is skipped with a warning and the others are still translated.
 
 Keep the file out of `lib/` and `app/`: Rails loads everything there in production, where the gems it needs may not be installed. `i18n-tasks config` hides the values of settings that end in `api_key`, `auth_key`, `token`, `secret` or `password`, so name yours that way.
 

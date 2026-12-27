@@ -89,9 +89,38 @@ RSpec.describe "Custom translation backend" do
     end
   end
 
+  context "with a class that changes the texts it is given" do
+    let(:translate) { ->(texts, **) { texts.map { |text| text.gsub!("%{name}", "<name>") || text } } }
+
+    it "sends the original texts for every locale" do
+      sent = []
+      seen = translate
+      backend.define_method(:translate) do |texts, **|
+        sent << texts.map(&:dup)
+        seen.call(texts)
+      end
+      File.write("config/i18n-tasks.yml",
+        {"base_locale" => "en", "locales" => %w[en de fr], "translation" => translation_config}.to_yaml)
+      run_cmd "translate-missing"
+
+      expect(sent.map(&:sort)).to eq([["Bye", "Hi %{name}"]] * 2)
+    end
+  end
+
+  context "with binary Strings, such as the body of a Net::HTTP response" do
+    let(:translate) { ->(texts, **) { texts.map { |text| "é #{text}".b } } }
+
+    it "writes them as UTF-8" do
+      run_cmd "translate-missing"
+
+      expect(translated).to eq("hi" => "é Hi %{name}", "bye" => "é Bye")
+    end
+  end
+
   describe "bad results" do
     {
       "values that are not Strings" => [->(texts, **) { texts.map { |text| {text: text} } }, /must return an Array of Strings/],
+      "invalid UTF-8" => [->(texts, **) { texts.map { "\xE9".b } }, /not valid UTF-8/],
       "nil" => [->(_texts, **) {}, /must return an Array of Strings/],
       "too few translations" => [->(texts, **) { texts.drop(1) }, /Expected 2 translations, got 1/]
     }.each do |description, (result, message)|
