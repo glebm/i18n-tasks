@@ -693,9 +693,11 @@ OPENAI_API_KEY=<OpenAI API key>
 OPENAI_MODEL=<optional>
 ```
 
-The model defaults to `gpt-4o-mini`.
+The model defaults to `gpt-6-luna`, with `openai_reasoning_effort: none`. With any other `openai_model`, no reasoning effort is sent unless you set one.
 
-The translator sends temperature as usual when `openai_reasoning_effort` is unset or `none`. With other reasoning efforts, it omits temperature; do not configure `openai_temperature` at the same time.
+The translator sends temperature as usual when `openai_reasoning_effort` is unset or `none`. With other reasoning efforts, it omits temperature; do not configure `openai_temperature` at the same time. Some newer models reason by default and reject the temperature unless `openai_reasoning_effort` is set.
+
+Each text is sent with its key, such as `orders.status.open`, so that the model knows where the text is used. Interpolations such as `%{name}` are sent as they are. Instructions about both, and about the answer format, are added to your own `openai_system_prompt` or `openai_locale_prompts` too.
 
 Each text is sent with its key, such as `orders.status.open`, so that the model knows where the text is used. Interpolations such as `%{name}` are sent as they are. Instructions about both, and about the answer format, are added to your own `openai_system_prompt` or `openai_locale_prompts` too.
 

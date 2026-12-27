@@ -140,6 +140,50 @@ RSpec.describe "OpenAI Translation" do
       end
     end
 
+    context "when choosing the model" do
+      let(:client) { instance_double(OpenAI::Client) }
+
+      # @return [Hash] the parameters of the request made with this `translation` config
+      def request_parameters(translation)
+        task.config = {translation: translation}
+        sent = nil
+        allow(OpenAI::Client).to receive(:new).and_return(client)
+        allow(client).to receive(:chat) do |parameters:|
+          sent = parameters
+          {"choices" => [{"message" => {"content" => {"translations" => ["Hola"]}.to_json}}]}
+        end
+        I18n::Tasks::Translators::OpenAiTranslator.new(task).send(:translate, ["Hello"], "en", "es")
+        sent
+      end
+
+      it "defaults to a model that takes a temperature only without reasoning" do
+        expect(request_parameters({})).to include(model: "gpt-6-luna", reasoning_effort: "none", temperature: 0.0)
+      end
+
+      it "turns reasoning off when the default model is configured by name" do
+        expect(request_parameters({openai_model: "gpt-6-luna"})).to include(reasoning_effort: "none", temperature: 0.0)
+      end
+
+      it "keeps a configured temperature with the default model" do
+        expect(request_parameters({openai_temperature: 0.7})).to include(reasoning_effort: "none", temperature: 0.7)
+      end
+
+      it "keeps a configured reasoning effort with the default model" do
+        parameters = request_parameters({openai_reasoning_effort: "low"})
+
+        expect(parameters).to include(model: "gpt-6-luna", reasoning_effort: "low")
+        expect(parameters).not_to have_key(:temperature)
+      end
+
+      # Pins the behaviour from before the default model needed a reasoning effort: gpt-4o rejects the parameter
+      it "sends no reasoning effort to another model" do
+        parameters = request_parameters({openai_model: "gpt-4o"})
+
+        expect(parameters).to include(model: "gpt-4o", temperature: 0.0)
+        expect(parameters).not_to have_key(:reasoning_effort)
+      end
+    end
+
     context "when translating to spanish" do
       it "translates missing" do
         client = instance_double(OpenAI::Client)
@@ -163,7 +207,8 @@ RSpec.describe "OpenAI Translation" do
                 role: "user"
               )
             ),
-            model: "gpt-4o-mini",
+            model: "gpt-6-luna",
+            reasoning_effort: "none",
             response_format: {type: "json_object"},
             temperature: 0.0
           }
@@ -286,7 +331,8 @@ RSpec.describe "OpenAI Translation" do
                 role: "user"
               )
             ),
-            model: "gpt-4o-mini",
+            model: "gpt-6-luna",
+            reasoning_effort: "none",
             response_format: {type: "json_object"},
             temperature: 0.0
           }
@@ -353,7 +399,8 @@ RSpec.describe "OpenAI Translation" do
                 content: a_string_including("Custom Spanish prompt for English to Spanish: Use informal language and Mexican expressions.")
               )
             ),
-            model: "gpt-4o-mini",
+            model: "gpt-6-luna",
+            reasoning_effort: "none",
             response_format: {type: "json_object"},
             temperature: 0.0
           }
@@ -398,7 +445,8 @@ RSpec.describe "OpenAI Translation" do
                 content: a_string_including("You are a professional translator that translates content from the English locale to the French locale")
               )
             ),
-            model: "gpt-4o-mini",
+            model: "gpt-6-luna",
+            reasoning_effort: "none",
             response_format: {type: "json_object"},
             temperature: 0.0
           }
@@ -433,6 +481,32 @@ RSpec.describe "OpenAI Translation" do
           run_cmd "translate-missing", "--backend=openai", "--locales=fr"
 
           expect(task.t("common.hello", "fr")).to eq("Bonjour, %{user}!")
+        end
+      end
+    end
+
+    context "when translating several batches" do
+      {
+        "the default prompt" => {},
+        "a configured prompt" => {openai_system_prompt: +"Translate from %{from} to %{to}."},
+        "a locale prompt" => {openai_locale_prompts: {"es" => +"Translate from %{from} to Mexican Spanish."}}
+      }.each do |description, translation|
+        it "sends the same system prompt with every batch for #{description}" do
+          task.config = {translation: translation}
+          client = instance_double(OpenAI::Client)
+          allow(OpenAI::Client).to receive(:new).and_return(client)
+          prompts = []
+          allow(client).to receive(:chat) do |parameters:|
+            prompts << parameters[:messages].first[:content]
+            {"choices" => [{"message" => {"content" => {"translations" => ["Hola"]}.to_json}}]}
+          end
+
+          translator = I18n::Tasks::Translators::OpenAiTranslator.new(task)
+          3.times { translator.send(:translate, ["Hello"], "en", "es") }
+
+          expect(prompts.size).to eq(3)
+          expect(prompts.uniq.size).to eq(1)
+          expect(prompts.first.scan("Return the translations as a JSON object").size).to eq(1)
         end
       end
     end
