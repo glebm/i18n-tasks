@@ -761,6 +761,54 @@ A batch has at most 50 keys, and all texts of an array are in one batch, so `tex
 
 Keep the file out of `lib/` and `app/`: Rails loads everything there in production, where the gems it needs may not be installed. `i18n-tasks config` hides the values of settings that end in `api_key`, `auth_key`, `token`, `secret` or `password`, so name yours that way.
 
+#### Example: a host with an OpenAI-compatible API
+
+OrcaRouter, DeepSeek, Ollama and others speak OpenAI's API, so the `ruby-openai` gem can call them:
+
+```ruby
+# config/i18n_tasks/orca_router_translator.rb
+require "json"
+require "openai"
+
+class OrcaRouterTranslator
+  PROMPT = <<~TEXT
+    Translate the text of each item from the locale %{from} to the locale %{to}. The key says where the text is used.
+    Keep HTML tags and variables such as %%{name} unchanged.
+    Return a JSON object with a "translations" array of strings: one per item, in the same order.
+  TEXT
+
+  def initialize(config)
+    @model = config.fetch(:orcarouter_model)
+    @client = OpenAI::Client.new(
+      uri_base: "https://api.orcarouter.ai/v1",
+      access_token: config.fetch(:orcarouter_api_key)
+    )
+  end
+
+  def translate(texts, from:, to:, keys:, **)
+    items = keys.zip(texts).map { |key, text| {key: key, text: text} }
+    response = @client.chat(parameters: {
+      model: @model,
+      response_format: {type: "json_object"},
+      messages: [
+        {role: "system", content: format(PROMPT, from: from, to: to)},
+        {role: "user", content: items.to_json}
+      ]
+    })
+    JSON.parse(response.dig("choices", 0, "message", "content")).fetch("translations")
+  end
+end
+```
+
+```yaml
+# config/i18n-tasks.yml
+<% require "./config/i18n_tasks/orca_router_translator" %>
+translation:
+  backend: OrcaRouterTranslator
+  orcarouter_api_key: <%= ENV["ORCAROUTER_API_KEY"] %>
+  orcarouter_model: orcarouter/fusion
+```
+
 ## Features & limitations
 
 `i18n-tasks` uses an AST scanner for `.rb` and `.erb` files, and a regexp-based scanner for other files, such as `.haml`.
