@@ -52,6 +52,7 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
   - [Yandex](#yandex)
   - [OpenAI](#openai)
   - [watsonx](#watsonx)
+  - [Your own backend](#your-own-backend)
 - [Features & limitations](#features--limitations)
   - [Relative keys](#relative-keys)
   - [Plural keys](#plural-keys)
@@ -184,6 +185,7 @@ Available backends:
 - `yandex` – [Yandex](#yandex) (deprecated)
 - `openai` – [OpenAI](#openai)
 - `watsonx` – [watsonx](#watsonx)
+- a class of your own – [Your own backend](#your-own-backend)
 
 ### Remove unused keys
 
@@ -717,6 +719,47 @@ WATSONX_API_KEY=<watsonx API key>
 WATSONX_PROJECT_ID=<watsonx project id>
 WATSONX_MODEL=<optional>
 ```
+
+### Your own backend
+
+To translate with another service or tool, write a class with a `translate` method:
+
+```ruby
+# config/i18n_tasks/my_translator.rb
+class MyTranslator
+  # @param config [Hash] the `translation` section of config/i18n-tasks.yml
+  def initialize(config)
+    @client = MyService.new(config[:my_service_api_key])
+  end
+
+  # @return [Array<String>] the translations, in the order of `texts`
+  def translate(texts, from:, to:, html:, keys:, **)
+    texts.map { |text| @client.translate(text, from, to) }
+  end
+end
+```
+
+Require it at the top of the config, and set the class name as the backend:
+
+```yaml
+# config/i18n-tasks.yml
+<% require "./config/i18n_tasks/my_translator" %>
+translation:
+  backend: MyTranslator
+  my_service_api_key: <%= ENV["MY_SERVICE_API_KEY"] %>
+```
+
+`translate` is called once for each batch, and receives:
+
+- `texts`: an Array of Strings. Interpolations are sent as they are, so the backend must keep `%{name}` unchanged. Run `i18n-tasks check-consistent-interpolations` afterwards to find any that changed.
+- `from` and `to`: locales, such as `en` and `pt-BR`.
+- `html`: `true` if the texts are HTML, i.e. their keys end in `_html` or `.html`, or are plural forms of such a key. Texts of the two kinds are not mixed in a batch.
+- `keys`: the key of each text, without the locale, such as `orders.status.open`. The texts of an array share its key.
+- `**`: keep it, as later versions may pass more.
+
+A batch has at most 50 texts. To change that, add a `batch_size` method. If `translate` raises an error, or does not return a String for each text, the batch is skipped with a warning and the others are still translated.
+
+Keep the file out of `lib/` and `app/`: Rails loads everything there in production, where the gems it needs may not be installed. `i18n-tasks config` hides the values of settings that end in `api_key`, `auth_key`, `token`, `secret` or `password`, so name yours that way.
 
 ## Features & limitations
 

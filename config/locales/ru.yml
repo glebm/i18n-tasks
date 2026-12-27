@@ -72,6 +72,9 @@ ru:
         invalid: "%{invalid} не является одним из: %{valid}."
       errors:
         invalid_backend: 'Недопустимый источник данных: %{invalid}. Должен быть одним из %{valid}.'
+        invalid_custom_backend: >-
+          Недопустимый движок перевода: %{class_name} не является загруженным классом с методом `translate`.
+          Подключите его файл через require в начале config/i18n-tasks.yml.
         invalid_format: 'Неизвестный формат %{invalid}. Форматы: %{valid}.'
         invalid_locale: Неверный язык %{invalid}
         invalid_missing_type:
