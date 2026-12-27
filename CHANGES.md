@@ -9,6 +9,10 @@
   - If you also set `openai_reasoning_effort: minimal`, change it: `gpt-6-luna` supports `none`, `low`, `medium`, `high`, `xhigh` and `max`.
   - If you send requests to Azure or another OpenAI-compatible host without setting `openai_model`, set it to the model you use there. On Azure the deployment picks the model, but the default now also sends `reasoning_effort: none`, which older models reject.
 
+### Added
+
+- `translation.backend` can name a class of your own, so that `translate-missing` works with any service or tool. See [Your own backend](https://github.com/glebm/i18n-tasks/blob/main/README.md#your-own-backend). [#917](https://github.com/glebm/i18n-tasks/pull/917)
+
 ### Fixed
 
 - `unused` and `remove-unused` no longer report or remove keys that are in use, such as plural groups read by one form (`t("cats.one")`) or the rest of a section also read as a whole. [#894](https://github.com/glebm/i18n-tasks/pull/894)

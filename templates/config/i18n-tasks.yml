@@ -122,6 +122,9 @@ search:
 
 ## Translation Services
 # translation:
+#   # google, deepl, openai, watsonx, or the name of your own class:
+#   # https://github.com/glebm/i18n-tasks/blob/main/README.md#your-own-backend
+#   backend: google
 #   # Google Translate
 #   # Get an API key and set billing info at https://code.google.com/apis/console to use Google Translate
 #   google_translate_api_key: "AbC-dEf5"
