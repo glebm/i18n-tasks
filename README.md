@@ -751,7 +751,7 @@ translation:
 
 `translate` is called once for each batch, and receives:
 
-- `texts`: an Array of Strings. Interpolations are sent as they are, so the backend must keep `%{name}` unchanged. Run `i18n-tasks check-consistent-interpolations` afterwards to find any that changed.
+- `texts`: an Array of Strings. Interpolations are sent as they are, so the backend must keep `%{name}` unchanged. Run `i18n-tasks check-consistent-interpolations` afterwards to find any that changed, except in the texts of arrays, which it does not check.
 - `from` and `to`: locales, such as `en` and `pt-BR`.
 - `html`: `true` if the texts are HTML, i.e. their keys end in `_html` or `.html`, or are plural forms of such a key. Texts of the two kinds are not mixed in a batch.
 - `keys`: the key of each text, without the locale, such as `orders.status.open`. The texts of an array share its key.
