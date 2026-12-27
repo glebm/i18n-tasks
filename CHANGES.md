@@ -2,6 +2,7 @@
 
 ### Upgrading
 
+- If your `openai_system_prompt`, `openai_locale_prompts` or `watsonx_system_prompt` mentions `X__0`, change it to `%%{name}`: the AI backends now get the interpolations as they are. A `watsonx_system_prompt` must tell the model to keep them; for OpenAI, `i18n-tasks` adds that. [#PRNUM](https://github.com/glebm/i18n-tasks/pull/PRNUM)
 - If your `ignore_missing` lists keys per locale, `missing` may report plural groups that only another locale's list ignores. Translate the missing forms, or ignore the group under each locale or `all`. [#832](https://github.com/glebm/i18n-tasks/pull/832)
 - Support for `deepl-rb` 3.x is deprecated and will be removed in the next major release. Upgrade to `deepl-rb` 4.x and remove `deepl_version`, which has no effect with 4.x and warns when set. With `deepl-rb` 4.x, unknown `deepl_options` raise `ArgumentError`; send options the gem does not model through `extra_body_parameters`. [#818](https://github.com/glebm/i18n-tasks/issues/818)
 
@@ -25,6 +26,8 @@
 
 - `missing` no longer reports explicit `0` and `1` plural forms (`cats.0`), and `prune` no longer removes them, if the other locale has the plural group. [#901](https://github.com/glebm/i18n-tasks/pull/901)
 - `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
+- `translate-missing --backend=openai` sends each text's key along, such as `orders.status.open`, so that the model knows where a short text like "Open" is used. [#PRNUM](https://github.com/glebm/i18n-tasks/pull/PRNUM)
+- `translate-missing` with `openai` or `watsonx` sends interpolations as they are, such as `%{count} items` instead of `X__0 items`. Run `i18n-tasks check-consistent-interpolations` afterwards to find any that the model changed. [#PRNUM](https://github.com/glebm/i18n-tasks/pull/PRNUM)
 
 ### Performance
 

@@ -155,8 +155,8 @@ search:
 #   #     Translate content from the %{from} locale to the %{to} locale using formal, professional
 #   #     language appropriate for business contexts.
 #   #
-#   #   The array has a structured format and contains multiple strings. Your task is to translate
-#   #   each of these strings and create a new array with the translated strings.
+#   #   The array has a structured format and contains multiple texts, each with its i18n key. Your task is
+#   #   to translate each of these texts and create a new array with the translated strings.
 #   #
 #   #   HTML markups (enclosed in < and > characters) must not be changed under any circumstance.
 #   #   Variables (starting with %%{ and ending with }) must not be changed under any circumstance.
