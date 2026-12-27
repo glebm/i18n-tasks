@@ -92,7 +92,7 @@ module I18n::Tasks::Translators
         @i18n_tasks.translation_config[:openai_system_prompt].presence || DEFAULT_SYSTEM_PROMPT
       end
 
-      prompt.concat("\n#{JSON_FORMAT_INSTRUCTIONS_SYSTEM_PROMPT}")
+      "#{prompt}\n#{JSON_FORMAT_INSTRUCTIONS_SYSTEM_PROMPT}"
     end
 
     def locale_prompts
