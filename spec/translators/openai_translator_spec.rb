@@ -246,6 +246,12 @@ RSpec.describe "OpenAI Translation" do
         end
       end
 
+      it "writes a number that the model answers with as a string" do
+        result = silence_stderr { translate({"open" => "Open", "year" => "2024"}, ["Abrir", 2024]) }
+
+        expect(result).to eq("open" => "Abrir", "year" => "2024")
+      end
+
       it "writes nothing when the model answers with keys and texts instead of strings" do
         result = nil
 

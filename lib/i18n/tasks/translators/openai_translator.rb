@@ -119,10 +119,12 @@ module I18n::Tasks::Translators
 
       result = translate(list, from, to)
       # E.g. the objects of the request: they must not end up in the locale files
-      fail "Expected a list of translated strings" unless result.is_a?(Array) && result.all?(String)
+      if !result.is_a?(Array) || result.any? { |text| text.nil? || text.is_a?(Enumerable) }
+        fail "Expected a list of translated strings"
+      end
 
       @progress_bar.progress += result.size
-      result
+      result.map(&:to_s) # the model may answer the text "2024" with a number
     end
 
     def translate(values, from, to)
