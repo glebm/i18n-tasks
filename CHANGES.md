@@ -3,6 +3,7 @@
 ### Upgrading
 
 - If your `ignore_missing` lists keys per locale, `missing` may report plural groups that only another locale's list ignores. Translate the missing forms, or ignore the group under each locale or `all`. [#832](https://github.com/glebm/i18n-tasks/pull/832)
+- Support for `deepl-rb` 3.x is deprecated and will be removed in the next major release. Upgrade to `deepl-rb` 4.x and remove `deepl_version`, which has no effect with 4.x and warns when set. With `deepl-rb` 4.x, unknown `deepl_options` raise `ArgumentError`; send options the gem does not model through `extra_body_parameters`. [#818](https://github.com/glebm/i18n-tasks/issues/818)
 - If you use `search.prism: rails`, `missing` may report error messages of your models that have no translation, which can fail your i18n spec. Translate them, or add them to `ignore_missing`, e.g. if the model's name has a custom acronym (`inflect.acronym`), which i18n-tasks does not know. See _Added_. [#826](https://github.com/glebm/i18n-tasks/pull/826)
 
 ### Added
@@ -19,6 +20,11 @@
 - `translate-missing` with Google Translate works with the deprecated `translation.api_key` setting, instead of skipping every key with an `undefined local variable or method` error. Rename the setting to `translation.google_translate_api_key`. [#905](https://github.com/glebm/i18n-tasks/pull/905)
 - Commands that look for used keys, such as `unused` and `missing`, warn about "Conflicting references" when a reference key (`link: :target`) points to different keys in different locales. The warning existed but was never printed. Only the last locale's target counts as used, so check it before you run `remove-unused`. [#906](https://github.com/glebm/i18n-tasks/pull/906)
   - The "Self-referencing key" warning names the right locale when one file holds several.
+- `translate-missing --backend=deepl` works with `deepl-rb` 4.x: the DeepL translator uses `DeepL::Client` when the gem provides `list_glossaries`, and keeps the module API for 3.x. [#818](https://github.com/glebm/i18n-tasks/issues/818)
+  - Using the `deepl-rb` 3.x module API warns once that it is deprecated and will be removed in the next major release.
+  - `deepl_version` applies to `deepl-rb` 3.x only and warns once when set with 4.x, which has no API version setting.
+  - `deepl_glossary_ids` lookup matches DeepL's lowercase glossary language codes, including locale aliases.
+  - With `deepl-rb` 4.x, `DEEPL_SERVER_URL` is used when `deepl_host` is blank, requests time out after 60 seconds per attempt as on 3.x, and `deepl_options: {glossary_id: ...}` is mapped to the `glossary` option.
 
 ### Changed
 
