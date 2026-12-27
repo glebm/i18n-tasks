@@ -4,6 +4,7 @@
 
 - If your `ignore_missing` lists keys per locale, `missing` may report plural groups that only another locale's list ignores. Translate the missing forms, or ignore the group under each locale or `all`. [#832](https://github.com/glebm/i18n-tasks/pull/832)
 - Support for `deepl-rb` 3.x is deprecated and will be removed in the next major release. Upgrade to `deepl-rb` 4.x and remove `deepl_version`, which has no effect with 4.x and warns when set. With `deepl-rb` 4.x, unknown `deepl_options` raise `ArgumentError`; send options the gem does not model through `extra_body_parameters`. [#818](https://github.com/glebm/i18n-tasks/issues/818)
+- OpenAI shuts down `gpt-4o-mini` on [January 14, 2027](https://developers.openai.com/api/docs/deprecations). If you set `openai_model` or `OPENAI_MODEL` to it, or to another model on that page, switch to `gpt-6-luna` or remove the setting. If you send requests to another OpenAI-compatible host without setting a model, set one that the host serves. [#912](https://github.com/glebm/i18n-tasks/pull/912)
 
 ### Fixed
 
@@ -23,6 +24,8 @@
 
 ### Changed
 
+- `translate-missing --backend=openai` uses `gpt-6-luna` by default instead of `gpt-4o-mini`, which OpenAI shuts down on January 14, 2027. See _Upgrading_. [#912](https://github.com/glebm/i18n-tasks/pull/912)
+  - `openai_reasoning_effort` defaults to `none` for `gpt-6-luna`, which otherwise rejects the temperature. Nothing changes for other models.
 - `missing` no longer reports explicit `0` and `1` plural forms (`cats.0`), and `prune` no longer removes them, if the other locale has the plural group. [#901](https://github.com/glebm/i18n-tasks/pull/901)
 - `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
 

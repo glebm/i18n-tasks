@@ -9,6 +9,9 @@ module I18n::Tasks::Translators
 
     # max allowed texts per request
     BATCH_SIZE = 50
+    DEFAULT_MODEL = "gpt-6-luna"
+    # The default model reasons unless told not to, and rejects a temperature while it does.
+    DEFAULT_MODEL_REASONING_EFFORT = "none"
     DEFAULT_SYSTEM_PROMPT = <<~PROMPT.squish
       You are a professional translator that translates content from the %{from} locale
       to the %{to} locale in an i18n locale array.
@@ -74,7 +77,7 @@ module I18n::Tasks::Translators
     end
 
     def model
-      @model ||= @i18n_tasks.translation_config[:openai_model].presence || "gpt-4o-mini"
+      @model ||= @i18n_tasks.translation_config[:openai_model].presence || DEFAULT_MODEL
     end
 
     def temperature
@@ -82,7 +85,9 @@ module I18n::Tasks::Translators
     end
 
     def reasoning_effort
-      @i18n_tasks.translation_config[:openai_reasoning_effort].presence
+      # Other models get no default: older ones, such as gpt-4o, reject the parameter.
+      @i18n_tasks.translation_config[:openai_reasoning_effort].presence ||
+        (DEFAULT_MODEL_REASONING_EFFORT if model == DEFAULT_MODEL)
     end
 
     def system_prompt(to_locale)
