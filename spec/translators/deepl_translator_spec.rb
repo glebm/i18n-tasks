@@ -85,7 +85,7 @@ RSpec.describe "DeepL Translation" do
   describe "deepl-rb compatibility" do
     let(:client) { instance_double(DeepL::Client) }
 
-    before { I18n::Tasks::Translators::DeeplTranslator::DEPRECATIONS_WARNED.clear }
+    before { I18n::Tasks::Logging::DEPRECATED_METHODS_WARNED.clear }
 
     def build_translator(translation = {})
       task = I18n::Tasks::BaseTask.new(
@@ -123,7 +123,7 @@ RSpec.describe "DeepL Translation" do
         expect(err).to include("no effect with `deepl-rb` 4.x")
       end
 
-      it "passes the configured host as server_url to DeepL::Client" do
+      it "passes the configured host and timeout to DeepL::Client" do
         client_args = []
         allow(DeepL::Client).to receive(:new) do |*args, **options|
           client_args << [args, options]
@@ -134,7 +134,7 @@ RSpec.describe "DeepL Translation" do
         translator = build_translator(deepl_host: "https://api-free.deepl.com")
         translate_forest(translator, {"hello" => "Hello"})
 
-        expect(client_args).to eq([[["dummy-key"], {server_url: "https://api-free.deepl.com"}]])
+        expect(client_args).to eq([[["dummy-key"], {server_url: "https://api-free.deepl.com", timeout: 60}]])
       end
 
       it "leaves server_url out when no host is configured" do
@@ -148,7 +148,37 @@ RSpec.describe "DeepL Translation" do
         translator = build_translator
         translate_forest(translator, {"hello" => "Hello"})
 
-        expect(client_args).to eq([[["dummy-key"], {}]])
+        expect(client_args).to eq([[["dummy-key"], {timeout: 60}]])
+      end
+
+      it "falls back to DEEPL_SERVER_URL when no host is configured" do
+        ENV["DEEPL_SERVER_URL"] = "https://proxy.internal"
+        client_args = []
+        allow(DeepL::Client).to receive(:new) do |*args, **options|
+          client_args << [args, options]
+          client
+        end
+        allow(client).to receive(:translate_text) { |values| texts_for(values) }
+
+        translator = build_translator
+        translate_forest(translator, {"hello" => "Hello"})
+
+        expect(client_args).to eq([[["dummy-key"], {server_url: "https://proxy.internal", timeout: 60}]])
+      end
+
+      it "prefers deepl_host over DEEPL_SERVER_URL" do
+        ENV["DEEPL_SERVER_URL"] = "https://proxy.internal"
+        client_args = []
+        allow(DeepL::Client).to receive(:new) do |*args, **options|
+          client_args << [args, options]
+          client
+        end
+        allow(client).to receive(:translate_text) { |values| texts_for(values) }
+
+        translator = build_translator(deepl_host: "https://api-free.deepl.com")
+        translate_forest(translator, {"hello" => "Hello"})
+
+        expect(client_args).to eq([[["dummy-key"], {server_url: "https://api-free.deepl.com", timeout: 60}]])
       end
 
       it "translates through DeepL::Client with client options and restores interpolations" do
@@ -193,6 +223,51 @@ RSpec.describe "DeepL Translation" do
         expect(calls.first[:formality]).to eq("prefer_less")
       end
 
+      it "maps deepl_options glossary_id to the client glossary option" do
+        calls = []
+        allow(client).to receive(:translate_text) do |values, _source, _target, **options|
+          calls << options
+          texts_for(values)
+        end
+        translator = build_translator(deepl_options: {glossary_id: "gid-option"})
+
+        translate_forest(translator, {"hello" => "Hello"})
+
+        expect(calls.first).to include(glossary: "gid-option")
+        expect(calls.first).not_to have_key(:glossary_id)
+      end
+
+      it "maps a string glossary_id deepl_options key to the client glossary option" do
+        calls = []
+        allow(client).to receive(:translate_text) do |values, _source, _target, **options|
+          calls << options
+          texts_for(values)
+        end
+        translator = build_translator(deepl_options: {"glossary_id" => "gid-string"})
+
+        translate_forest(translator, {"hello" => "Hello"})
+
+        expect(calls.first).to include(glossary: "gid-string")
+        expect(calls.first).not_to have_key(:glossary_id)
+      end
+
+      it "lets deepl_options glossary_id override the glossary from deepl_glossary_ids" do
+        allow(client).to receive(:list_glossaries).and_return([
+          double(id: "gid-list", ready: true, source_lang: "en", target_lang: "es")
+        ])
+        calls = []
+        allow(client).to receive(:translate_text) do |values, _source, _target, **options|
+          calls << options
+          texts_for(values)
+        end
+        translator = build_translator(deepl_glossary_ids: %w[gid-list], deepl_options: {glossary_id: "gid-option"})
+
+        translate_forest(translator, {"hello" => "Hello"})
+
+        expect(calls.first).to include(glossary: "gid-option")
+        expect(calls.first).not_to have_key(:glossary_id)
+      end
+
       it "lets deepl-rb reject unknown deepl_options instead of dropping them" do
         allow(DeepL::Client).to receive(:new).and_call_original
         translator = build_translator(deepl_options: {unknown_option: true})
@@ -222,6 +297,24 @@ RSpec.describe "DeepL Translation" do
 
         expect(result).to eq("es" => {"hello" => "HELLO"})
         expect(calls.first[:glossary]).to eq("gid-2")
+      end
+
+      it "selects the ready glossary matching the target language from several deepl_glossary_ids" do
+        glossaries = [
+          double(id: "gid-fr", ready: true, source_lang: "en", target_lang: "fr"),
+          double(id: "gid-es", ready: true, source_lang: "en", target_lang: "es")
+        ]
+        allow(client).to receive(:list_glossaries).and_return(glossaries)
+        calls = []
+        allow(client).to receive(:translate_text) do |values, _source, _target, **options|
+          calls << options
+          texts_for(values)
+        end
+        translator = build_translator(deepl_glossary_ids: %w[gid-fr gid-es])
+
+        translate_forest(translator, {"hello" => "Hello"})
+
+        expect(calls.first[:glossary]).to eq("gid-es")
       end
 
       it "falls back to the first configured glossary id when no glossary is listed" do

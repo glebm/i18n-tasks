@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "set"
 require "i18n/tasks/translators/base_translator"
 
 module I18n::Tasks::Translators
@@ -9,8 +8,6 @@ module I18n::Tasks::Translators
     BATCH_SIZE = 50
     # those languages must be specified with their sub-kind e.g en-us
     SPECIFIC_TARGETS = %w[en pt].freeze
-    DEPRECATIONS_WARNED = Set.new
-    DEPRECATION_MUTEX = Mutex.new
 
     def initialize(*)
       begin
@@ -125,14 +122,14 @@ module I18n::Tasks::Translators
       @deepl_api_key = api_key
       @deepl_host = host
       if client_api?
-        if version.present? && warn_deprecated_once?(:deepl_version)
+        if version.present? && MUTEX.synchronize { DEPRECATED_METHODS_WARNED.add?("deepl_version") }
           warn_deprecated "`deepl_version` is deprecated and has no effect with `deepl-rb` 4.x. " \
                           "Remove `deepl_version` from your config."
         end
         return
       end
 
-      if warn_deprecated_once?(:deepl_rb_3)
+      if MUTEX.synchronize { DEPRECATED_METHODS_WARNED.add?("deepl-rb 3.x") }
         warn_deprecated "`deepl-rb` 3.x is deprecated and will be removed in the next major release. " \
                         "Upgrade to `deepl-rb` 4.x."
       end
@@ -143,10 +140,6 @@ module I18n::Tasks::Translators
       end
     end
 
-    def warn_deprecated_once?(key)
-      DEPRECATION_MUTEX.synchronize { DEPRECATIONS_WARNED.add?(key) }
-    end
-
     # deepl-rb 4.x only exposes DeepL::Client, while 3.10 has DeepL::Client without list_glossaries
     # and still needs the module API to keep glossary support.
     def client_api?
@@ -155,15 +148,19 @@ module I18n::Tasks::Translators
 
     def deepl_client
       @deepl_client ||= begin
-        options = {}
-        options[:server_url] = @deepl_host unless @deepl_host.blank?
+        options = {timeout: 60}
+        server_url = @deepl_host.presence || ENV["DEEPL_SERVER_URL"].presence
+        options[:server_url] = server_url if server_url
         DeepL::Client.new(@deepl_api_key, **options)
       end
     end
 
     # html_escape is handled by BaseTranslator and is not a DeepL::Client#translate_text option.
+    # deepl-rb 4.x renamed the glossary_id option to glossary and rejects unknown options.
     def client_translate_options(options)
-      options.except(:html_escape, "html_escape")
+      options = options.except(:html_escape, "html_escape").symbolize_keys
+      options[:glossary] = options.delete(:glossary_id) if options.key?(:glossary_id)
+      options
     end
 
     # The Free API endpoint doesn’t expose glossaries via DeepL.glossaries.list,
