@@ -3,6 +3,7 @@
 ### Upgrading
 
 - If your `ignore_missing` lists keys per locale, `missing` may report plural groups that only another locale's list ignores. Translate the missing forms, or ignore the group under each locale or `all`. [#832](https://github.com/glebm/i18n-tasks/pull/832)
+- Support for `deepl-rb` 3.x is deprecated and will be removed in the next major release. Upgrade to `deepl-rb` 4.x and remove `deepl_version`, which has no effect with 4.x and warns when set. With `deepl-rb` 4.x, unknown `deepl_options` raise `ArgumentError`; send options the gem does not model through `extra_body_parameters`. [#818](https://github.com/glebm/i18n-tasks/issues/818)
 
 ### Fixed
 
@@ -14,6 +15,11 @@
 - `translate-missing` with Google Translate works with the deprecated `translation.api_key` setting, instead of skipping every key with an `undefined local variable or method` error. Rename the setting to `translation.google_translate_api_key`. [#905](https://github.com/glebm/i18n-tasks/pull/905)
 - Commands that look for used keys, such as `unused` and `missing`, warn about "Conflicting references" when a reference key (`link: :target`) points to different keys in different locales. The warning existed but was never printed. Only the last locale's target counts as used, so check it before you run `remove-unused`. [#906](https://github.com/glebm/i18n-tasks/pull/906)
   - The "Self-referencing key" warning names the right locale when one file holds several.
+- `translate-missing --backend=deepl` works with `deepl-rb` 4.x: the DeepL translator uses `DeepL::Client` when the gem provides `list_glossaries`, and keeps the module API for 3.x. [#818](https://github.com/glebm/i18n-tasks/issues/818)
+  - Using the `deepl-rb` 3.x module API warns once that it is deprecated and will be removed in the next major release.
+  - `deepl_version` applies to `deepl-rb` 3.x only and warns once when set with 4.x, which has no API version setting.
+  - `deepl_glossary_ids` lookup matches DeepL's lowercase glossary language codes, including locale aliases.
+  - With `deepl-rb` 4.x, `DEEPL_SERVER_URL` is used when `deepl_host` is blank, requests time out after 60 seconds per attempt as on 3.x, and `deepl_options: {glossary_id: ...}` is mapped to the `glossary` option.
 
 ### Changed
 
@@ -42,7 +48,6 @@
 - If you look keys up with a custom `separator:` or set `I18n.default_separator`, add the keys with a dot in a segment to `ignore_unused`: `unused` now reports them, and `remove-unused` would remove them. [#848](https://github.com/glebm/i18n-tasks/pull/848)
 - If your app has a `spec/i18n_spec.rb` or `test/i18n_test.rb` copied from an i18n-tasks template before this release, copy it again with `cp $(bundle exec i18n-tasks gem-path)/templates/rspec/i18n_spec.rb spec/` (or `templates/minitest/i18n_test.rb` to `test/`). The old one keeps working, but prints deprecation warnings, and the methods it calls will be removed in the next major release. To keep your own changes to the file, rename the calls in it instead: `missing_keys` to `missing_locale_forest`, `unused_keys` to `unused_locale_forest`, `inconsistent_interpolations` to `inconsistent_interpolations_locale_forest`, and `leaves.count` on their results to `key_count`. Specs of your own that call `eq_base_keys` or `reserved_interpolations` use `eq_base_locale_forest` and `reserved_interpolations_locale_forest`. [#890](https://github.com/glebm/i18n-tasks/pull/890)
 - If you translate with `backend: yandex`, switch to another backend, such as `deepl`, `google` or `openai`. Yandex will be removed in the next major release. [#890](https://github.com/glebm/i18n-tasks/pull/890)
-- Support for `deepl-rb` 3.x is deprecated and will be removed in the next major release. Upgrade to `deepl-rb` 4.x and remove `deepl_version`, which has no effect with 4.x and warns when set. With `deepl-rb` 4.x, unknown `deepl_options` raise `ArgumentError`; send options the gem does not model through `extra_body_parameters`. [#818](https://github.com/glebm/i18n-tasks/issues/818)
 
 ### Added
 
@@ -71,11 +76,6 @@
 ### Fixed
 
 - With `search.strict: false`, a dynamic key with multibyte characters before an interpolation, e.g. `t("категория.#{key}.title")`, keeps the part after the interpolation, so matching keys are no longer reported as unused. Dynamic keys are split without `StringScanner`, and i18n-tasks no longer requires `strscan`. [#875](https://github.com/glebm/i18n-tasks/pull/875)
-- `translate-missing --backend=deepl` works with `deepl-rb` 4.x: the DeepL translator uses `DeepL::Client` when the gem provides `list_glossaries`, and keeps the module API for 3.x. [#818](https://github.com/glebm/i18n-tasks/issues/818)
-  - Using the `deepl-rb` 3.x module API warns once that it is deprecated and will be removed in the next major release.
-  - `deepl_version` applies to `deepl-rb` 3.x only and warns once when set with 4.x, which has no API version setting.
-  - `deepl_glossary_ids` lookup matches DeepL's lowercase glossary language codes, including locale aliases.
-  - With `deepl-rb` 4.x, `DEEPL_SERVER_URL` is used when `deepl_host` is blank, requests time out after 60 seconds per attempt as on 3.x, and `deepl_options: {glossary_id: ...}` is mapped to the `glossary` option.
 - Locale files read through `data.read` paths without `%{locale}`, or holding several locales: [#813](https://github.com/glebm/i18n-tasks/issues/813) [#588](https://github.com/glebm/i18n-tasks/issues/588) [#834](https://github.com/glebm/i18n-tasks/pull/834)
   - `normalize` and other commands no longer write every locale into each file, a regression in v1.2.0.
   - Writing a locale keeps the other locales of a file that holds several, such as an `all.yml`, `en-GB` keys in `en.yml`, or files named without a locale. v1.1 could drop them.
