@@ -71,6 +71,16 @@ RSpec.describe "Custom translation backend" do
     end
   end
 
+  context "without an initialize method" do
+    let(:backend) { Class.new { define_method(:translate) { |texts, **| texts.map { |text| "T #{text}" } } } }
+
+    it "creates the class without the config" do
+      run_cmd "translate-missing"
+
+      expect(translated).to eq("hi" => "T Hi %{name}", "bye" => "T Bye")
+    end
+  end
+
   describe "batches" do
     let(:base_values) { (1..60).to_h { |i| ["k#{i}", "Text #{i}"] } }
 

@@ -739,7 +739,7 @@ class MyTranslator
 end
 ```
 
-Require it at the top of the config, and set the class name as the backend:
+`initialize` is optional. Require the file at the top of the config, and set the class name as the backend:
 
 ```yaml
 # config/i18n-tasks.yml
@@ -808,6 +808,8 @@ translation:
   orcarouter_api_key: <%= ENV["ORCAROUTER_API_KEY"] %>
   orcarouter_model: orcarouter/fusion
 ```
+
+If the host rejects `response_format`, remove that line: not every host supports `json_object`.
 
 ## Features & limitations
 

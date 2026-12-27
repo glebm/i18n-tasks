@@ -17,7 +17,9 @@ module I18n::Tasks::Translators
     # @param [String] class_name
     def initialize(i18n_tasks, class_name)
       super(i18n_tasks)
-      @backend = backend_class(class_name).new(i18n_tasks.translation_config)
+      klass = backend_class(class_name)
+      # A class without settings needs no `initialize`
+      @backend = klass.instance_method(:initialize).arity.zero? ? klass.new : klass.new(i18n_tasks.translation_config)
     end
 
     protected
