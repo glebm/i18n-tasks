@@ -176,9 +176,29 @@ RSpec.describe "OpenAI Translation" do
           .to raise_error(I18n::Tasks::CommandError, /Set translation.openai_model/)
       end
 
+      it "uses the model from the config rather than OPENAI_MODEL" do
+        ENV["OPENAI_MODEL"] = "gpt-from-env"
+        expect(translator_with(other_host).send(:model)).to eq("other/model")
+        expect { translator_with(other_host.except(:openai_model)) }.to raise_error(I18n::Tasks::CommandError)
+      ensure
+        ENV.delete("OPENAI_MODEL")
+      end
+
+      it "sends nothing from the app's global OpenAI configuration" do
+        allow(OpenAI).to receive(:configuration).and_return(
+          OpenAI::Configuration.new.tap do |c|
+            c.api_type = :azure
+            c.organization_id = "org-1"
+            c.extra_headers = {"Helicone-Auth" => "Bearer secret"}
+          end
+        )
+        headers = translator_with(other_host).send(:translator).send(:headers).compact
+        expect(headers).to eq("Content-Type" => "application/json", "Authorization" => "Bearer other-key")
+      end
+
       it "keeps using OPENAI_API_KEY for OpenAI when the setting is blank" do
         translator = translator_with({openai_base_uri: "", openai_api_key: "config-key"})
-        expect(OpenAI::Client).to receive(:new).with(hash_including(uri_base: nil, access_token: "stubbed_value"))
+        expect(OpenAI::Client).to receive(:new).with({access_token: "stubbed_value", log_errors: true})
         translator.send(:translator)
       end
     end

@@ -708,8 +708,9 @@ translation:
   openai_model: orcarouter/fusion
 ```
 
-- `openai_model` is required, as the default model is OpenAI's.
-- `openai_api_key` is required in the config file. The `OPENAI_API_KEY` environment variable is not used, so that your OpenAI key is not sent to another company. For a host that needs no key, such as a local Ollama (`http://localhost:11434/v1`), set any value.
+- `openai_model` is required in the config file, as the default model is OpenAI's. The `OPENAI_MODEL` environment variable is not used.
+- `openai_api_key` is required in the config file. The `OPENAI_API_KEY` environment variable is not used, so that your OpenAI key is not sent to another company. The key in the config file is always sent, so change a line such as `openai_api_key: <%= ENV["OPENAI_API_KEY"] %>` unless that key is for this host. For a host that needs no key, such as a local Ollama (`http://localhost:11434/v1`), set any value.
+- Headers, the organization and the Azure mode set with `OpenAI.configure` are not used for this host, as they may hold credentials for another one.
 - `/v1` is added to a URL that does not contain it, so hosts with another version in their path do not work.
 - If the host rejects the temperature because the model reasons by default, set `openai_reasoning_effort`, e.g. to `none`.
 

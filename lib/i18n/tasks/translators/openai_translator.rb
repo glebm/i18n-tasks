@@ -62,7 +62,7 @@ module I18n::Tasks::Translators
     private
 
     def translator
-      @translator ||= OpenAI::Client.new(access_token: api_key, log_errors: true, uri_base: base_uri)
+      @translator ||= OpenAI::Client.new(access_token: api_key, log_errors: true, **base_uri_options)
     end
 
     # @return [String, nil] the URL of another host with an OpenAI-compatible API
@@ -70,32 +70,46 @@ module I18n::Tasks::Translators
       @i18n_tasks.translation_config[:openai_base_uri].presence
     end
 
+    # The client falls back to the app's global `OpenAI.configure` for what is not given here. Its headers and
+    # organization may be meant for OpenAI and hold credentials, so they are not sent to another host. A nil header is
+    # left out of the request, and is the only way to unset the organization.
+    def base_uri_options
+      return {} unless base_uri
+
+      {uri_base: base_uri, api_type: :openai, api_version: "v1", extra_headers: {"OpenAI-Organization" => nil}}
+    end
+
     # Fails before any request, as every batch would fail the same way: the default model is OpenAI's own.
     def check_base_uri_config!
-      if api_key_from_config_file.blank?
+      if config_file_setting(:openai_api_key).blank?
         fail ::I18n::Tasks::CommandError, I18n.t("i18n_tasks.openai_translate.errors.no_api_key_for_base_uri")
       end
-      return if @i18n_tasks.translation_config[:openai_model].present?
+      return if config_file_setting(:openai_model).present?
 
       fail ::I18n::Tasks::CommandError, I18n.t("i18n_tasks.openai_translate.errors.no_model_for_base_uri")
     end
 
     def api_key
       @api_key ||= begin
-        key = base_uri ? api_key_from_config_file : @i18n_tasks.translation_config[:openai_api_key]
+        key = openai_setting(:openai_api_key)
         fail ::I18n::Tasks::CommandError, I18n.t("i18n_tasks.openai_translate.errors.no_api_key") if key.blank?
 
         key
       end
     end
 
-    # `translation_config` prefers OPENAI_API_KEY from the environment, which must not be sent to another host.
-    def api_key_from_config_file
-      (@i18n_tasks.config[:translation] || {}).with_indifferent_access[:openai_api_key]
+    # `translation_config` prefers OPENAI_API_KEY and OPENAI_MODEL from the environment. They are for OpenAI: the key
+    # must not be sent to another host, and the model does not exist there.
+    def openai_setting(name)
+      base_uri ? config_file_setting(name) : @i18n_tasks.translation_config[name]
+    end
+
+    def config_file_setting(name)
+      (@i18n_tasks.config[:translation] || {}).with_indifferent_access[name]
     end
 
     def model
-      @model ||= @i18n_tasks.translation_config[:openai_model].presence || "gpt-4o-mini"
+      @model ||= openai_setting(:openai_model).presence || "gpt-4o-mini"
     end
 
     def temperature

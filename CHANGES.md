@@ -8,7 +8,7 @@
 ### Added
 
 - `translation.openai_base_uri` sends `translate-missing --backend=openai` to another host with an OpenAI-compatible API, such as OrcaRouter, DeepSeek or Ollama. See [OpenAI](https://github.com/glebm/i18n-tasks/blob/main/README.md#openai). [#591](https://github.com/glebm/i18n-tasks/issues/591) [#916](https://github.com/glebm/i18n-tasks/pull/916)
-  - Set `openai_model` and `openai_api_key` in the config file with it. The `OPENAI_API_KEY` environment variable is not sent to that host.
+  - Set `openai_model` and `openai_api_key` in the config file with it. The `OPENAI_API_KEY` and `OPENAI_MODEL` environment variables are not used for that host.
 
 ### Fixed
 
