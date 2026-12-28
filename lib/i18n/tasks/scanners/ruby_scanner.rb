@@ -8,7 +8,9 @@ require "i18n/tasks/scanners/ruby_parser_factory"
 require "i18n/tasks/scanners/ast_matchers/default_i18n_subject_matcher"
 require "i18n/tasks/scanners/ast_matchers/message_receivers_matcher"
 require "i18n/tasks/scanners/ast_matchers/rails_model_matcher"
-require "i18n/tasks/scanners/prism_extensions/extension_set"
+require "i18n/tasks/scanners/extensions/extension_set"
+require "i18n/tasks/scanners/extensions/translation_method"
+require "i18n/tasks/scanners/extensions/rails_extensions"
 require "i18n/tasks/scanners/prism_extensions/translation_method"
 require "i18n/tasks/scanners/prism_extensions/rails_extensions"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
@@ -33,19 +35,107 @@ module I18n::Tasks::Scanners
     PRISM_EXTENSIONS_DOC = "https://github.com/glebm/i18n-tasks/blob/main/" \
                            "skills/i18n-tasks-prism-extension/references/prism-extensions.md"
 
+    # The name the deprecation warning of the whitequark/parser scanner is kept under, see {Logging}
+    PARSER_SCANNER = "whitequark/parser scanner"
+    BUILT_IN_AST_MATCHERS = %w[
+      I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher
+      I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher
+    ].freeze
+
+    MODES = %w[rails ruby].freeze
+
+    # The Prism mode of a config, from `mode`, or else from the deprecated `prism`, where anything but "ruby" is "rails".
+    #
+    # @param config [Hash] a scanner's config, or the `search` config
+    # @return ["rails", "ruby", nil] nil for the whitequark/parser scanner
+    def self.mode(config)
+      mode = config[:mode].presence&.to_s
+      return ((config[:prism] == "ruby") ? "ruby" : "rails") if mode.nil? && config[:prism].present?
+      return mode if mode.nil? || MODES.include?(mode)
+
+      fail ::I18n::Tasks::CommandError, "search.mode must be \"rails\" or \"ruby\", not #{mode.inspect}"
+    end
+
+    def initialize(**args)
+      super
+      @mode = self.class.mode(config)
+    end
+
     protected
 
     # Extract all occurrences of translate calls from the file at the given path.
     #
     # @return [Array<[key, Results::KeyOccurrence]>] each occurrence found in the file
     def scan_file(path)
-      if config[:prism]
+      warn_parser_deprecations
+      if @mode
         prism_parse_file(path)
       else
         ast_parser_parse_file(path)
       end
     rescue => e
       raise ::I18n::Tasks::CommandError.new(e, "Error scanning #{path}: #{e.message}")
+    end
+
+    # Warns, once per process, about what i18n-tasks 2.0 removes with the whitequark/parser scanner.
+    def warn_parser_deprecations
+      return if @parser_deprecations_checked
+
+      @parser_deprecations_checked = true
+      @mode ? warn_prism_setting : warn_parser_scanner
+      warn_ast_matchers
+      warn_relative_roots unless @mode
+    end
+
+    def warn_parser_scanner
+      return unless first_deprecation_warning?(PARSER_SCANNER)
+
+      warn_deprecated "i18n-tasks 2.0 will scan Ruby and ERB files with Prism only, and drop the whitequark/parser " \
+                      "scanner used now. To switch to Prism, set `mode: \"rails\"` under `search` in " \
+                      "config/i18n-tasks.yml, or `mode: \"ruby\"` without Rails. This can change which keys are " \
+                      "reported as unused, so follow the steps in #{UPGRADING_DOC}"
+    end
+
+    def warn_prism_setting
+      return if config[:prism].blank? || !first_deprecation_warning?("search.prism")
+
+      warn_deprecated "`search.prism` will be removed in i18n-tasks 2.0. Use `mode: \"#{@mode}\"` instead. See #{UPGRADING_DOC}"
+    end
+
+    # Prism does not read these settings, so they are reported with `search.mode` too.
+    def warn_ast_matchers
+      settings = %i[ast_matchers receiver_messages].select { |name| config[name].present? }
+      return if settings.empty? || !first_deprecation_warning?("search.ast_matchers")
+
+      custom = Array(config[:ast_matchers]).map { |name| name.to_s.delete_prefix("::") } - BUILT_IN_AST_MATCHERS
+      replacement =
+        if custom.empty? && settings == %i[ast_matchers]
+          "`mode: \"rails\"` finds the keys of the built-in matchers itself."
+        else
+          "Use a Prism extension in `search.extensions` instead#{" of #{custom.join(", ")}" if custom.any?}."
+        end
+      warn_deprecated "#{settings.map { |name| "`search.#{name}`" }.join(" and ")} will be removed in i18n-tasks 2.0. " \
+                      "#{replacement} See #{UPGRADING_DOC}"
+    end
+
+    def warn_relative_roots
+      # Engines have the default folders under their own, e.g. `engine/app/views`
+      default = ::I18n::Tasks::UsedKeys::SEARCH_DEFAULTS[:relative_roots]
+      custom = Array(config[:relative_roots]).reject { |root| root.chomp("/").end_with?(*default) }
+      return if custom.empty? || !first_deprecation_warning?("search.relative_roots")
+
+      names = "#{custom.first(3).join(", ")}#{", …" if custom.size > 3}"
+      warn_deprecated "i18n-tasks 2.0 will not use `search.relative_roots` (#{names}) for Ruby and ERB files. " \
+                      "`mode: \"rails\"` resolves relative keys in views, ViewComponents, controllers and " \
+                      "mailers without it. For other folders, use a Prism extension with `scopes`. " \
+                      "See #{UPGRADING_DOC}"
+    end
+
+    def warn_skip_prism(path)
+      return unless first_deprecation_warning?(MAGIC_COMMENT_SKIP_PRISM)
+
+      warn_deprecated "i18n-tasks 2.0 will ignore `#{MAGIC_COMMENT_SKIP_PRISM}` comments, as in #{path}, and scan " \
+                      "these files with Prism. Remove the comment to see which keys change. See #{UPGRADING_DOC}"
     end
 
     def ast_parser_parse_file(path)
@@ -196,7 +286,10 @@ module I18n::Tasks::Scanners
       parsed = parse_results.value
 
       # Check for magic comment to skip prism parsing, fallback to Parser AST
-      return ast_parser_parse_file(path) if skip_prism_comment?(comments)
+      if skip_prism_comment?(comments)
+        warn_skip_prism(path)
+        return ast_parser_parse_file(path)
+      end
 
       rails = prism_rails?
       visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(
@@ -205,7 +298,7 @@ module I18n::Tasks::Scanners
         model_hierarchy: -> { prism_model_hierarchy(parsed) },
         extensions: prism_extension_set,
         scopes_extensions: prism_scopes_extensions,
-        context: (@prism_match_context ||= PrismExtensions::Context.new(node: nil))
+        context: (@prism_match_context ||= Extensions::Context.new(node: nil))
       )
       parsed.accept(visitor)
 
@@ -251,15 +344,15 @@ module I18n::Tasks::Scanners
     end
 
     def prism_rails?
-      config[:prism] != "ruby"
+      @mode != "ruby"
     end
 
-    # The extensions of `search.extensions` that implement #scopes, then, with `prism: "rails"`, the built-in ones.
+    # The extensions of `search.extensions` that implement #scopes, then, with `mode: "rails"`, the built-in ones.
     #
-    # @return [Array<PrismExtensions::Extension>]
+    # @return [Array<Extensions::Extension>]
     def prism_scopes_extensions
       @prism_scopes_extensions ||= begin
-        built_in = prism_rails? ? PrismExtensions::RailsExtensions::ALL.map { |klass| klass.new(scanner: self) } : []
+        built_in = prism_rails? ? Extensions::RailsExtensions::ALL.map { |klass| klass.new(scanner: self) } : []
         (prism_extensions.select { |extension| extension.class.implements_scopes? } + built_in).freeze
       end
     end
@@ -267,34 +360,43 @@ module I18n::Tasks::Scanners
     # The translation calls (TranslationMethod), then the extensions of `search.extensions` that implement #match, read with this scanner's
     # `search.strict`.
     #
-    # @return [PrismExtensions::ExtensionSet]
+    # @return [Extensions::ExtensionSet]
     def prism_extension_set
-      @prism_extension_set ||= PrismExtensions::ExtensionSet.new([PrismExtensions::TranslationMethod.new(scanner: self),
+      @prism_extension_set ||= Extensions::ExtensionSet.new([Extensions::TranslationMethod.new(scanner: self),
         *prism_extensions.select { |extension| extension.class.implements_match? }])
     end
 
     # One instance of each class in `search.extensions`.
     #
-    # @return [Array<PrismExtensions::Extension>]
+    # @return [Array<Extensions::Extension>]
     def prism_extensions
       @prism_extensions ||= Array(config[:extensions]).map do |class_name|
         prism_extension_class(class_name.to_s).new(scanner: self)
       end
     end
 
-    # @return [Class<PrismExtensions::Extension>] the class of a `search.extensions` entry.
+    # @return [Class<Extensions::Extension>] the class of a `search.extensions` entry.
     def prism_extension_class(class_name)
       klass = ActiveSupport::Inflector.constantize(class_name)
-      unless klass <= PrismExtensions::Extension
+      unless klass <= Extensions::Extension
         fail ArgumentError, "search.extensions: #{class_name} must be a subclass of " \
-                            "I18n::Tasks::Scanners::PrismExtensions::Extension. AST matchers for the whitequark/parser " \
+                            "I18n::Tasks::Scanners::Extensions::Extension. AST matchers for the whitequark/parser " \
                             "scanner go in `search.ast_matchers`. See #{PRISM_EXTENSIONS_DOC}"
       end
       unless klass.implements_match? || klass.implements_scopes?
         fail ArgumentError, "search.extensions: #{class_name} must implement #match, #scopes or both. " \
                             "See #{PRISM_EXTENSIONS_DOC}"
       end
+      warn_node_format(class_name) if klass < PrismExtensions::NodeFormat
       klass
+    end
+
+    def warn_node_format(class_name)
+      return unless first_deprecation_warning?("search.extensions: #{class_name}")
+
+      warn_deprecated "search.extensions: #{class_name} is a subclass of a PrismExtensions class, which i18n-tasks 2.0 " \
+                      "will remove. Use the class of the same name in I18n::Tasks::Scanners::Extensions. Its #match " \
+                      "gets a call instead of a Prism node: #{PRISM_EXTENSIONS_DOC}#porting-from-prismextensions"
     end
 
     def skip_prism_comment?(comments)
@@ -315,7 +417,7 @@ module I18n::Tasks::Scanners
 
   class PrismScanner < RubyScanner
     def initialize(**args)
-      warn_deprecated('PrismScanner is deprecated, use RubyScanner with prism: "rails" or prism: "ruby" instead')
+      warn_deprecated('PrismScanner is deprecated, use RubyScanner with mode: "rails" or mode: "ruby" instead')
       super
     end
   end

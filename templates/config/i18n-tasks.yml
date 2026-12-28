@@ -54,11 +54,16 @@ data:
 
 # Find translate calls
 search:
+  ## Scan Ruby and ERB files with Prism: "rails" also handles controllers, mailers, models and views as Rails does, and
+  ## "ruby" is for projects without Rails. Without `mode`, a deprecated scanner is used, which i18n-tasks 2.0 removes.
+  mode: "rails"
+
   ## Paths or `Find.find` patterns to search in:
   # paths:
   #  - app/
 
-  ## Root directories for relative keys resolution.
+  ## Root directories for relative keys resolution in files other than Ruby and ERB, such as Slim and Haml.
+  ## In Ruby and ERB files, Prism resolves relative keys with the `scopes` of `extensions` below.
   # relative_roots:
   #   - app/controllers
   #   - app/helpers
@@ -89,26 +94,10 @@ search:
   ## If `strict` is `false`, guess usages such as t("categories.#{category}.title"). The default is `true`.
   # strict: true
 
-  ## Allows adding ast_matchers for finding translations using the AST-scanners
-  ## The available matchers are:
-  ## - RailsModelMatcher
-  ##     Matches ActiveRecord translations like
-  ##     User.human_attribute_name(:email) and User.model_name.human
-  ## - DefaultI18nSubjectMatcher
-  ##     Matches ActionMailer's default_i18n_subject method
-  ##
-  ## With `prism: "rails"`, the Prism scanner handles both of these on its own.
-  ##
-  ## To implement your own for the whitequark/parser scanner, see `I18n::Tasks::Scanners::AstMatchers::BaseMatcher`.
-  ## For the Prism scanner, use `extensions` below.
-  # ast_matchers:
-  #   - 'I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher'
-  #   - 'I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher'
-
-  ## Extends the Prism scanner (`prism:`). Each class subclasses `I18n::Tasks::Scanners::PrismExtensions::Extension` and
+  ## Extends the Prism scanner. Each class subclasses `I18n::Tasks::Scanners::Extensions::Extension` and
   ## implements `match`, `scopes` or both:
   ## - `match` finds the keys used by your own methods. For translation methods, subclass
-  ##   `I18n::Tasks::Scanners::PrismExtensions::TranslationMethod`.
+  ##   `I18n::Tasks::Scanners::Extensions::TranslationMethod`.
   ## - `scopes` resolves relative keys (t(".title")) instead of `relative_roots`. The Rails mode has extensions for
   ##   views, ViewComponent, controllers and mailers; add your own for others, e.g. cells.
   ## See https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md
@@ -122,6 +111,9 @@ search:
 
 ## Translation Services
 # translation:
+#   # google, deepl, openai, watsonx, or the name of your own class:
+#   # https://github.com/glebm/i18n-tasks/blob/main/README.md#your-own-backend
+#   backend: google
 #   # Google Translate
 #   # Get an API key and set billing info at https://code.google.com/apis/console to use Google Translate
 #   google_translate_api_key: "AbC-dEf5"
@@ -137,7 +129,8 @@ search:
 #     formality: prefer_less
 #   # OpenAI
 #   openai_api_key: "sk-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
-#   # openai_model: "gpt-4o-mini" # see https://platform.openai.com/docs/models
+#   # openai_model: "gpt-6-luna" # see https://developers.openai.com/api/docs/models
+#   # openai_reasoning_effort: none # default: none for gpt-6-luna, not sent for other models
 #   # openai_temperature: 0.0 # Controls randomness in responses (0.0-2.0), default: 0.0
 #   # may contain `%{from}` and `%{to}`, which will be replaced by source and target locale codes, respectively (using `Kernel.format`)
 #   # openai_system_prompt: >-
@@ -155,8 +148,8 @@ search:
 #   #     Translate content from the %{from} locale to the %{to} locale using formal, professional
 #   #     language appropriate for business contexts.
 #   #
-#   #   The array has a structured format and contains multiple strings. Your task is to translate
-#   #   each of these strings and create a new array with the translated strings.
+#   #   The array has a structured format and contains multiple texts, each with its i18n key. Your task is
+#   #   to translate each of these texts and create a new array with the translated strings.
 #   #
 #   #   HTML markups (enclosed in < and > characters) must not be changed under any circumstance.
 #   #   Variables (starting with %%{ and ending with }) must not be changed under any circumstance.

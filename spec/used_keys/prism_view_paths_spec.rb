@@ -9,7 +9,7 @@ RSpec.describe "Prism relative keys in views of an engine" do
     "config/i18n-tasks.yml" => {
       "base_locale" => "en",
       "locales" => ["en"],
-      "search" => {"paths" => %w[app/ engines/ webapp/], "prism" => "rails"}
+      "search" => {"paths" => %w[app/ engines/ webapp/], "mode" => "rails"}
     }.to_yaml,
     "app/views/users/show.html.erb" => %(<%= t(".title") %>\n),
     "engines/blog/app/views/blog/posts/show.html.erb" => %(<%= t(".title") %>\n),

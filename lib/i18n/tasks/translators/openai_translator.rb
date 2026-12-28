@@ -1,20 +1,25 @@
 # frozen_string_literal: true
 
 require "i18n/tasks/translators/base_translator"
+require "i18n/tasks/translators/unchanged_interpolations"
 require "active_support/core_ext/string/filters"
 
 module I18n::Tasks::Translators
   class OpenAiTranslator < BaseTranslator
     include ::I18n::Tasks::Data::LanguageNames
+    include UnchangedInterpolations
 
     # max allowed texts per request
     BATCH_SIZE = 50
+    DEFAULT_MODEL = "gpt-6-luna"
+    # The default model reasons unless told not to, and rejects a temperature while it does.
+    DEFAULT_MODEL_REASONING_EFFORT = "none"
     DEFAULT_SYSTEM_PROMPT = <<~PROMPT.squish
       You are a professional translator that translates content from the %{from} locale
       to the %{to} locale in an i18n locale array.
 
-      The array has a structured format and contains multiple strings. Your task is to translate
-      each of these strings and create a new array with the translated strings.
+      The array has a structured format and contains multiple texts, each with its i18n key. Your task is
+      to translate each of these texts and create a new array with the translated strings.
 
       HTML markups (enclosed in < and > characters) must not be changed under any circumstance.
       Variables (starting with %%{ and ending with }) must not be changed under any circumstance.
@@ -22,8 +27,13 @@ module I18n::Tasks::Translators
       Keep in mind the context of all the strings for a more accurate translation.
       It is CRITICAL you output only the result, without any additional information, code block syntax or comments.
     PROMPT
+    # Added to every system prompt, also to a configured one, which may not mention keys or variables.
     JSON_FORMAT_INSTRUCTIONS_SYSTEM_PROMPT = <<~PROMPT.squish
-      Return the translations as a JSON object with a 'translations' array containing the translated strings.
+      Each item of the array to translate is an object with a 'key' and a 'text'. Translate only the 'text'.
+      The 'key' is the i18n key of the text: use it only to understand where and how the text is used.
+      Keep variables such as %%{name} exactly as they are, and do not translate their names.
+      Return the translations as a JSON object with a 'translations' array containing only the translated
+      strings, one for each item and in the same order, without the keys.
     PROMPT
 
     def initialize(*)
@@ -58,6 +68,14 @@ module I18n::Tasks::Translators
       I18n.t("i18n_tasks.openai_translate.errors.no_results")
     end
 
+    protected
+
+    # @param [Array<[String, Object]>] list of key-value pairs
+    # @return [Array<Hash{Symbol => String}>] each text with its key, as context for the model
+    def to_values(list, opts)
+      texts_with_keys(list, opts).map { |key, text| {key: key, text: text} }
+    end
+
     private
 
     def translator
@@ -74,7 +92,7 @@ module I18n::Tasks::Translators
     end
 
     def model
-      @model ||= @i18n_tasks.translation_config[:openai_model].presence || "gpt-4o-mini"
+      @model ||= @i18n_tasks.translation_config[:openai_model].presence || DEFAULT_MODEL
     end
 
     def temperature
@@ -82,7 +100,9 @@ module I18n::Tasks::Translators
     end
 
     def reasoning_effort
-      @i18n_tasks.translation_config[:openai_reasoning_effort].presence
+      # Other models get no default: older ones, such as gpt-4o, reject the parameter.
+      @i18n_tasks.translation_config[:openai_reasoning_effort].presence ||
+        (DEFAULT_MODEL_REASONING_EFFORT if model == DEFAULT_MODEL)
     end
 
     def system_prompt(to_locale)
@@ -92,7 +112,7 @@ module I18n::Tasks::Translators
         @i18n_tasks.translation_config[:openai_system_prompt].presence || DEFAULT_SYSTEM_PROMPT
       end
 
-      prompt.concat("\n#{JSON_FORMAT_INSTRUCTIONS_SYSTEM_PROMPT}")
+      "#{prompt}\n#{JSON_FORMAT_INSTRUCTIONS_SYSTEM_PROMPT}"
     end
 
     def locale_prompts
@@ -103,8 +123,13 @@ module I18n::Tasks::Translators
       return [] if list.empty?
 
       result = translate(list, from, to)
-      @progress_bar.progress += result.size
-      result
+      # E.g. the objects of the request: they must not end up in the locale files
+      if !result.is_a?(Array) || result.any? { |text| text.nil? || text.is_a?(Enumerable) }
+        fail "Expected a list of translated strings"
+      end
+
+      @progress_bar.progress += list.size
+      result.map(&:to_s) # the model may answer the text "2024" with a number
     end
 
     def translate(values, from, to)

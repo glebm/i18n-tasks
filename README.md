@@ -52,6 +52,7 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
   - [Yandex](#yandex)
   - [OpenAI](#openai)
   - [watsonx](#watsonx)
+  - [Your own backend](#your-own-backend)
 - [Features & limitations](#features--limitations)
   - [Relative keys](#relative-keys)
   - [Plural keys](#plural-keys)
@@ -184,6 +185,7 @@ Available backends:
 - `yandex` – [Yandex](#yandex) (deprecated)
 - `openai` – [OpenAI](#openai)
 - `watsonx` – [watsonx](#watsonx)
+- a class of your own – [Your own backend](#your-own-backend)
 
 ### Remove unused keys
 
@@ -445,8 +447,10 @@ NB: By default, only the `app/` directory is searched.
 
 #### Prism-based scanner
 
-There is an opt-in scanner based on [Prism](https://github.com/ruby/prism), usable in two different modes.
-The default scanner, used when `search.prism` is not set, is based on whitequark/parser.
+There is a scanner based on [Prism](https://github.com/ruby/prism), usable in two different modes.
+Setting `search.mode` to `"rails"` or `"ruby"` turns it on, as the [config template][config] does.
+
+_Deprecated_: when `search.mode` is not set, a scanner based on whitequark/parser is used. i18n-tasks 2.0 will remove it, with `ast_matchers`, `receiver_messages`, `relative_roots` for Ruby and ERB files, and `i18n-tasks-skip-prism` comments. Follow [UPGRADING.md](UPGRADING.md) to switch: it compares the keys before and after. `search.prism`, the name of `search.mode` before 1.4.0, still works, but is deprecated too.
 
 - `rails` mode parses Rails code and handles context such as controllers, before_actions, model translations and more.
 - `ruby` mode parses Ruby code only, and works similar to the existing whitequark/parser-implementation.
@@ -468,7 +472,7 @@ Enable it by adding the following to your `config/i18n-tasks.yml`:
 
 ```yaml
 search:
-  prism: "rails"
+  mode: "rails"
 ```
 
 ##### `ruby` mode
@@ -477,7 +481,7 @@ It finds all `I18n.t`, `I18n.translate`, `t` and `translate` calls in Ruby code.
 
 ```yaml
 search:
-  prism: "ruby"
+  mode: "ruby"
 ```
 
 ##### Prism extensions
@@ -485,8 +489,8 @@ search:
 The Prism scanner is extended with classes listed in `search.extensions`. Each one implements `match`, which finds the keys used by method calls, `scopes`, which says what relative keys are relative to, or both. For your own translation methods, subclass `TranslationMethod`, which finds `t` and `I18n.t`:
 
 ```ruby
-# lib/i18n_tasks/it_method.rb
-class ItMethod < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
+# config/i18n_tasks/it_method.rb
+class ItMethod < I18n::Tasks::Scanners::Extensions::TranslationMethod
   def messages = %i[it]          # method names
   def receivers = [nil, "It"]    # constant names, or nil for no receiver: it(".key") and It.it("key")
 end
@@ -494,18 +498,22 @@ end
 
 ```yaml
 # config/i18n-tasks.yml
-<% require "./lib/i18n_tasks/it_method" %>
+<% require "./config/i18n_tasks/it_method" %>
 search:
-  prism: "rails"
+  mode: "rails"
   extensions:
     - ItMethod
 ```
 
-For other calls, subclass `I18n::Tasks::Scanners::PrismExtensions::Extension` and implement `match(node, context)`, which gets the call and where it is: the file, class and method. Extensions from the config run before the Rails rules, so one can take over `human_attribute_name` for some models.
+Keep the file out of `lib/` and `app/`: new Rails apps load everything there in production (`lib/` through `config.autoload_lib`), where i18n-tasks is usually not installed, so the app would crash at boot. If your extensions are already in `lib/i18n_tasks/`, move them, or add `i18n_tasks` to `config.autoload_lib(ignore: ...)` in `config/application.rb`.
+
+For other calls, subclass `I18n::Tasks::Scanners::Extensions::Extension` and implement `match(call, context)`, which gets the call (its name, receiver and arguments) and where it is: the file, class and method. Extensions from the config run before the Rails rules, so one can take over `human_attribute_name` for some models.
 
 The Prism scanner does not read `ast_matchers` or `receiver_messages`, which are for the whitequark/parser scanner. The Rails mode handles what the built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` do on its own.
 
 The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by extensions that implement `scopes`: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. For cells, or components in another folder, implement `scopes(context)` in an `Extension` subclass. One class can implement both `match` and `scopes`.
+
+_Deprecated_: subclasses of `I18n::Tasks::Scanners::PrismExtensions`, the format of 1.3, still work. Their `match` gets a Prism node instead of a call. i18n-tasks 2.0 will remove them: see [how to port one](skills/i18n-tasks-prism-extension/references/prism-extensions.md#porting-from-prismextensions).
 
 See [the Prism extensions reference](skills/i18n-tasks-prism-extension/references/prism-extensions.md). The agent skill [i18n-tasks-prism-extension](skills/i18n-tasks-prism-extension/SKILL.md) writes, ports and checks extensions. To install it in Claude Code from this repository's plugin marketplace:
 
@@ -691,9 +699,13 @@ OPENAI_API_KEY=<OpenAI API key>
 OPENAI_MODEL=<optional>
 ```
 
-The model defaults to `gpt-4o-mini`.
+The model defaults to `gpt-6-luna`, with `openai_reasoning_effort: none`. With any other `openai_model`, no reasoning effort is sent unless you set one.
 
-The translator sends temperature as usual when `openai_reasoning_effort` is unset or `none`. With other reasoning efforts, it omits temperature; do not configure `openai_temperature` at the same time.
+The translator sends temperature as usual when `openai_reasoning_effort` is unset or `none`. With other reasoning efforts, it omits temperature; do not configure `openai_temperature` at the same time. Some newer models reason by default and reject the temperature unless `openai_reasoning_effort` is set.
+
+Each text is sent with its key, such as `orders.status.open`, so that the model knows where the text is used. Interpolations such as `%{name}` are sent as they are. Instructions about both, and about the answer format, are added to your own `openai_system_prompt` or `openai_locale_prompts` too.
+
+Each text is sent with its key, such as `orders.status.open`, so that the model knows where the text is used. Interpolations such as `%{name}` are sent as they are. Instructions about both, and about the answer format, are added to your own `openai_system_prompt` or `openai_locale_prompts` too.
 
 ### watsonx
 
@@ -715,6 +727,97 @@ WATSONX_API_KEY=<watsonx API key>
 WATSONX_PROJECT_ID=<watsonx project id>
 WATSONX_MODEL=<optional>
 ```
+
+### Your own backend
+
+To translate with another service or tool, write a class with a `translate` method:
+
+```ruby
+# config/i18n_tasks/my_translator.rb
+class MyTranslator
+  # @param config [Hash] the `translation` section of config/i18n-tasks.yml
+  def initialize(config)
+    @client = MyService.new(config[:my_service_api_key])
+  end
+
+  # @return [Array<String>] the translations, in the order of `texts`
+  def translate(texts, from:, to:, html:, keys:, **)
+    texts.map { |text| @client.translate(text, from, to) }
+  end
+end
+```
+
+`initialize` is optional. Require the file at the top of the config, and set the class name as the backend:
+
+```yaml
+# config/i18n-tasks.yml
+<% require "./config/i18n_tasks/my_translator" %>
+translation:
+  backend: MyTranslator
+  my_service_api_key: <%= ENV["MY_SERVICE_API_KEY"] %>
+```
+
+`translate` is called once for each batch, and receives:
+
+- `texts`: an Array of Strings. Interpolations are sent as they are, so the backend must keep `%{name}` unchanged. Run `i18n-tasks check-consistent-interpolations` afterwards to find any that changed, except in the texts of arrays, which it does not check.
+- `from` and `to`: locales, such as `en` and `pt-BR`.
+- `html`: `true` if the texts are HTML, i.e. their keys end in `_html` or `.html`, or are plural forms of such a key. Texts of the two kinds are not mixed in a batch.
+- `keys`: the key of each text, without the locale, such as `orders.status.open`. The texts of an array share its key.
+- `**`: keep it, as later versions may pass more.
+
+A batch has at most 50 keys, and all texts of an array are in one batch, so `texts` can be longer. To change the number of keys, add a `batch_size` method. If `translate` raises an error, or does not return a String for each text, the batch is skipped with a warning and the others are still translated.
+
+Keep the file out of `lib/` and `app/`: Rails loads everything there in production, where the gems it needs may not be installed. `i18n-tasks config` hides the values of settings that end in `api_key`, `auth_key`, `token`, `secret` or `password`, so name yours that way.
+
+#### Example: a host with an OpenAI-compatible API
+
+OrcaRouter, DeepSeek, Ollama and others speak OpenAI's API, so the `ruby-openai` gem can call them:
+
+```ruby
+# config/i18n_tasks/orca_router_translator.rb
+require "json"
+require "openai"
+
+class OrcaRouterTranslator
+  PROMPT = <<~TEXT
+    Translate the text of each item from the locale %{from} to the locale %{to}. The key says where the text is used.
+    Keep HTML tags and variables such as %%{name} unchanged.
+    Return a JSON object with a "translations" array of strings: one per item, in the same order.
+  TEXT
+
+  def initialize(config)
+    @model = config.fetch(:orcarouter_model)
+    @client = OpenAI::Client.new(
+      uri_base: "https://api.orcarouter.ai/v1",
+      access_token: config.fetch(:orcarouter_api_key)
+    )
+  end
+
+  def translate(texts, from:, to:, keys:, **)
+    items = keys.zip(texts).map { |key, text| {key: key, text: text} }
+    response = @client.chat(parameters: {
+      model: @model,
+      response_format: {type: "json_object"},
+      messages: [
+        {role: "system", content: format(PROMPT, from: from, to: to)},
+        {role: "user", content: items.to_json}
+      ]
+    })
+    JSON.parse(response.dig("choices", 0, "message", "content")).fetch("translations")
+  end
+end
+```
+
+```yaml
+# config/i18n-tasks.yml
+<% require "./config/i18n_tasks/orca_router_translator" %>
+translation:
+  backend: OrcaRouterTranslator
+  orcarouter_api_key: <%= ENV["ORCAROUTER_API_KEY"] %>
+  orcarouter_model: orcarouter/fusion
+```
+
+If the host rejects `response_format`, remove that line: not every host supports `json_object`.
 
 ## Features & limitations
 
@@ -748,7 +851,7 @@ To report every plural group, set `search.plural_usage: false`:
 
 ```yaml
 search:
-  prism: "rails"
+  mode: "rails"
   plural_usage: false
 ```
 

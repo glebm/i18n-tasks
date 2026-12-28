@@ -4,15 +4,15 @@ require "prism/visitor"
 require_relative "nodes"
 require_relative "arguments"
 require_relative "model_hierarchy"
-require_relative "../prism_extensions/extension_set"
-require_relative "../prism_extensions/translation_method"
+require_relative "../extensions/extension_set"
+require_relative "../extensions/translation_method"
 
 # Implementation of Prism::Visitor (https://ruby.github.io/prism/rb/Prism/Visitor.html)
 # It processes the parsed AST from Prism and creates a new AST with the nodes defined in prism_scanners/nodes.rb
 # It defines processing of arguments in a way that is needed for the translation calls.
 # The argument `rails` is used to determine if the scanner should handle Rails specific calls, such as
 # `before_action`, `human_attribute_name`, and `model_name.human`.
-# Calls are matched by `extensions`, a PrismExtensions::ExtensionSet: TranslationMethod, then the extensions listed
+# Calls are matched by `extensions`, an Extensions::ExtensionSet: TranslationMethod, then the extensions listed
 # in `search.extensions`.
 
 module I18n::Tasks::Scanners::PrismScanners
@@ -24,14 +24,14 @@ module I18n::Tasks::Scanners::PrismScanners
     VISIBILITY_CALLS = %i[private protected public].freeze
     TRANSLATE_CALLS = %i[t t! translate translate!].freeze
     SEND_CALLS = %i[send public_send __send__].freeze
-    BUILT_IN_EXTENSIONS = I18n::Tasks::Scanners::PrismExtensions::ExtensionSet.new(
-      [I18n::Tasks::Scanners::PrismExtensions::TranslationMethod.new(scanner: nil)]
+    BUILT_IN_EXTENSIONS = I18n::Tasks::Scanners::Extensions::ExtensionSet.new(
+      [I18n::Tasks::Scanners::Extensions::TranslationMethod.new(scanner: nil)]
     )
 
-    # @param extensions [PrismExtensions::ExtensionSet] the translation calls (TranslationMethod), then the extensions from
+    # @param extensions [Extensions::ExtensionSet] the translation calls (TranslationMethod), then the extensions from
     #   `search.extensions`, read with the scanner's `search.strict`. Without a scanner, keys are read strictly.
-    # @param scopes_extensions [Array<PrismExtensions::Extension>] the extensions that resolve relative keys, in order.
-    # @param context [PrismExtensions::Context, nil] reused for the calls of this visitor, e.g. one per scanner, as
+    # @param scopes_extensions [Array<Extensions::Extension>] the extensions that resolve relative keys, in order.
+    # @param context [Extensions::Context, nil] reused for the calls of this visitor, e.g. one per scanner, as
     #   ERB files are scanned with a visitor for each piece of code.
     def initialize(rails: false, file_path: nil, model_hierarchy: nil, extensions: BUILT_IN_EXTENSIONS,
       scopes_extensions: nil, context: nil)
@@ -43,7 +43,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @current_method = nil
       @root = Root.new(file_path:, rails: rails, scopes_extensions:)
       # One context for every call, pointed at this visitor and the current node before the extensions run.
-      @context = context || I18n::Tasks::Scanners::PrismExtensions::Context.new(node: @root)
+      @context = context || I18n::Tasks::Scanners::Extensions::Context.new(node: @root)
       @processed_magic_comment_ids = []
 
       @rails = rails
@@ -156,7 +156,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @root.process
     end
 
-    # For {PrismExtensions::Context#model_key}.
+    # For {Extensions::Context#model_key}.
     def model_key(node)
       if node.nil? || node.is_a?(Prism::SelfNode) || self_class?(node)
         current_model_key
@@ -165,12 +165,12 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    # For {PrismExtensions::Context#model_ancestors}.
+    # For {Extensions::Context#model_ancestors}.
     def model_ancestors(model_key)
       model_lookup_keys(model_key).drop(1)
     end
 
-    # For {PrismExtensions::Context#model_includes}.
+    # For {Extensions::Context#model_includes}.
     def model_includes(model_key)
       resolved_model_hierarchy&.includes_for(model_key) || []
     end
