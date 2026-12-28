@@ -92,6 +92,25 @@ RSpec.describe "Keys used in Ruby and ERB files" do
     end
   end
 
+  describe "relative keys whose acronym only the autoloader may know" do
+    let(:search) { {"mode" => "rails", "strict" => false} }
+    let(:files) do
+      {
+        "app/controllers/oauth_controller.rb" => "class OAuthController\n  def show = [t('.title'), t(\".\#{x}.text\")]\nend\n",
+        "config/locales/en.yml" => {
+          "en" => {
+            "oauth" => {"title" => "T"},
+            "o_auth" => {"show" => {"title" => "T", "a" => {"text" => "T"}}, "b" => {"text" => "T"}, "dead" => "T"}
+          }
+        }.to_yaml
+      }
+    end
+
+    it "count as used in both spellings, also dynamic ones" do
+      expect(I18n::Tasks::BaseTask.new.unused_locale_forest.to_siblings.key_names(root: true)).to eq(%w[en.o_auth.dead])
+    end
+  end
+
   describe "human on other receivers than model_name" do
     let(:files) { {"app/models/user.rb" => "'x'.human\n[1].human\n(a || b).human\ndef f(model_name) = model_name.human\nt('k')\n"} }
 

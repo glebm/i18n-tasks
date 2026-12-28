@@ -43,6 +43,7 @@
   - `i18n-tasks-use` comments with a note (`# i18n-tasks-use t("a") # why`), several calls (`t("a") t("b")`) or, with `strict: false`, a dynamic key.
   - The arguments and block of `mail` without `subject:`, and the arguments of `default_i18n_subject`, `human_attribute_name` and `model_name.human`, such as `default: t("unknown")`.
   - Relative keys in classes with an acronym in their name, such as `OAuthController` in `oauth_controller.rb`: `oauth.show.title`, or `o_auth.show.title` if only the autoloader knows the acronym.
+  - With `strict: false`, dynamic relative keys in a controller that Rails finds without the action: `users.a.title` for `t(".#{x}.title")` in `UsersController#show`.
   - Relative keys in mailers with another name than `*Mailer`, such as `class Notifier < ApplicationMailer`, or any class in `app/mailers`.
 - Prism: `human` called on something other than `model_name`, such as `"x".human`, no longer stops the scan with an `undefined method 'name'` error. [#927](https://github.com/glebm/i18n-tasks/pull/927)
 - Commands that look for used keys, such as `unused` and `missing`, warn about "Conflicting references" when a reference key (`link: :target`) points to different keys in different locales. The warning existed but was never printed. Only the last locale's target counts as used, so check it before you run `remove-unused`. [#906](https://github.com/glebm/i18n-tasks/pull/906)
