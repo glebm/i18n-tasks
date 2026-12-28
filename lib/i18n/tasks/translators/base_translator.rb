@@ -119,6 +119,17 @@ module I18n::Tasks
         list.map { |l| dump_value(l[1], opts) }.flatten.compact
       end
 
+      # For a backend that uses the keys as context: its {#to_values} can build on this.
+      # @param [Array<[String, Object]>] list of key-value pairs
+      # @return [Array<[String, String]>] the key, without the locale, and the text of each value that
+      #   {BaseTranslator#to_values} extracts, in the same order. The texts of an array or hash value share its key.
+      def texts_with_keys(list, opts)
+        list.flat_map do |key, value|
+          key_without_locale = key.delete_prefix("#{opts[:to]}.")
+          [dump_value(value, opts)].flatten.compact.map { |text| [key_without_locale, text] }
+        end
+      end
+
       # @param [Array<[String, Object]>] list
       # @param [Array<String>] translated_values
       # @return [Array<[String, Object]>] translated key-value pairs

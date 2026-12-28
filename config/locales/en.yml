@@ -74,6 +74,9 @@ en:
         invalid: "%{invalid} is not one of: %{valid}."
       errors:
         invalid_backend: 'Invalid backend: %{invalid}. Must be one of %{valid}.'
+        invalid_custom_backend: >-
+          Invalid backend: %{class_name} is not a loaded class with a `translate` method. Require
+          its file at the top of config/i18n-tasks.yml.
         invalid_format: 'invalid format: %{invalid}. valid: %{valid}.'
         invalid_locale: 'invalid locale: %{invalid}'
         invalid_missing_type:

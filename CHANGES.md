@@ -2,19 +2,28 @@
 
 ### Upgrading
 
+- If your `openai_system_prompt`, `openai_locale_prompts` or `watsonx_system_prompt` mentions `X__0`, change it to `%%{name}`: the AI backends now get the interpolations as they are. A `watsonx_system_prompt` must tell the model to keep them; for OpenAI, `i18n-tasks` adds that. [#915](https://github.com/glebm/i18n-tasks/pull/915)
 - If your `ignore_missing` lists keys per locale, `missing` may report plural groups that only another locale's list ignores. Translate the missing forms, or ignore the group under each locale or `all`. [#832](https://github.com/glebm/i18n-tasks/pull/832)
 - Support for `deepl-rb` 3.x is deprecated and will be removed in the next major release. Upgrade to `deepl-rb` 4.x and remove `deepl_version`, which has no effect with 4.x and warns when set. With `deepl-rb` 4.x, unknown `deepl_options` raise `ArgumentError`; send options the gem does not model through `extra_body_parameters`. [#818](https://github.com/glebm/i18n-tasks/issues/818)
+- OpenAI shuts down `gpt-4o-mini` on [January 14, 2027](https://developers.openai.com/api/docs/deprecations). If you set `openai_model` or `OPENAI_MODEL` to it, or to another model on that page, switch to `gpt-6-luna` or remove the setting. [#912](https://github.com/glebm/i18n-tasks/pull/912)
+  - If you also set `openai_reasoning_effort: minimal`, change it: `gpt-6-luna` supports `none`, `low`, `medium`, `high`, `xhigh` and `max`.
+  - If you send requests to Azure or another OpenAI-compatible host without setting `openai_model`, set it to the model you use there. On Azure the deployment picks the model, but the default now also sends `reasoning_effort: none`, which older models reject.
 - i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. If you see a deprecation warning about it, follow [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md) to set `search.mode`. Do not run `remove-unused` before you have compared the reports as it says: keys your app uses can become unused. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 - If you set `search.prism`, rename it to `search.mode`. i18n-tasks 2.0 will remove `prism`. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 
 ### Added
 
+- `translation.backend` can name a class of your own, so that `translate-missing` works with any service or tool. See [Your own backend](https://github.com/glebm/i18n-tasks/blob/main/README.md#your-own-backend). [#917](https://github.com/glebm/i18n-tasks/pull/917)
 - `search.mode: "rails"` or `"ruby"` scans Ruby and ERB files with Prism. It replaces `search.prism`, which still works, but is deprecated. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 
 ### Changed
 
+- `translate-missing --backend=openai` uses `gpt-6-luna` by default instead of `gpt-4o-mini`, which OpenAI shuts down on January 14, 2027. See _Upgrading_. [#912](https://github.com/glebm/i18n-tasks/pull/912)
+  - `openai_reasoning_effort` defaults to `none` for `gpt-6-luna`, which otherwise rejects the temperature. Nothing changes for other models.
 - `missing` no longer reports explicit `0` and `1` plural forms (`cats.0`), and `prune` no longer removes them, if the other locale has the plural group. [#901](https://github.com/glebm/i18n-tasks/pull/901)
 - `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
+- `translate-missing --backend=openai` sends each text's key along, such as `orders.status.open`, so that the model knows where a short text like "Open" is used. [#915](https://github.com/glebm/i18n-tasks/pull/915)
+- `translate-missing` with `openai` or `watsonx` sends interpolations as they are, such as `%{count} items` instead of `X__0 items`. Run `i18n-tasks check-consistent-interpolations` afterwards to find any that the model changed; it does not check the texts of array values. [#915](https://github.com/glebm/i18n-tasks/pull/915)
 - Commands that scan the source warn once when they use the whitequark/parser scanner, or when `search.ast_matchers`, `search.receiver_messages`, extra `search.relative_roots` or an `i18n-tasks-skip-prism` comment needs it. The keys found do not change. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 - The config template sets `search.mode: "rails"`, so new projects use Prism. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 
@@ -25,6 +34,7 @@
 - `add-missing -v` and `tree-set-value` keep `%{key}`, `%{human_key}` and the other placeholder names in the values they insert, instead of replacing them too: `TRME %{value}` on `Press %{key}` gives `TRME Press %{key}`.
 - Prism: relative keys in a controller method that an action or a `before_action` only calls through other methods are found, so `unused` and `remove-unused` no longer report or remove them. `missing` may report such keys that have no translation. [#907](https://github.com/glebm/i18n-tasks/pull/907) [#908](https://github.com/glebm/i18n-tasks/pull/908)
   - Every method in `before_action :load_event, :authorize` is followed, not only the first.
+- `translate-missing --backend=openai` sends the same system prompt with every batch of 50 texts, instead of adding the JSON instruction once more each time. [#914](https://github.com/glebm/i18n-tasks/pull/914)
 - `translate-missing` with Google Translate works with the deprecated `translation.api_key` setting, instead of skipping every key with an `undefined local variable or method` error. Rename the setting to `translation.google_translate_api_key`. [#905](https://github.com/glebm/i18n-tasks/pull/905)
 - Commands that look for used keys, such as `unused` and `missing`, warn about "Conflicting references" when a reference key (`link: :target`) points to different keys in different locales. The warning existed but was never printed. Only the last locale's target counts as used, so check it before you run `remove-unused`. [#906](https://github.com/glebm/i18n-tasks/pull/906)
   - The "Self-referencing key" warning names the right locale when one file holds several.

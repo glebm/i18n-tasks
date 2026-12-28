@@ -45,6 +45,8 @@ Nothing at the moment. List here what should be deprecated but cannot warn yet, 
 
 Specs that apps copied from `templates/rspec/i18n_spec.rb` or `templates/minitest/i18n_test.rb` before v1.3.0 call `missing_keys`, `unused_keys` and `inconsistent_interpolations`. [UPGRADING.md](UPGRADING.md) says how to update them. Proposed: keep these three methods as errors that say so, instead of `undefined method`.
 
+The OpenAI translator stops sending `temperature: 0` that nobody asked for: it sends a temperature only when `translation.openai_temperature` is set or the reasoning effort is `none`. Models that always reason, such as `gpt-6.2-sol`, reject a temperature, so today `openai_model` alone is not enough to use them. `openai_temperature` stays. The "Upgrading" note tells people who set `openai_model` without a reasoning effort that `openai_temperature: 0` keeps the old requests; without it, the API's own default applies (1 at OpenAI), and translations may vary more between runs.
+
 Removing the `yandex` backend also removes `translation.yandex_api_key`, the `YANDEX_API_KEY` environment variable and `yandex-translator` in the Gemfile.
 
 Removing the whitequark/parser scanner also removes `AstMatchers`, `RubyAstCallFinder`, `LocalRubyParser`, `RubyParserFactory`, the `parser` and `ast` gems, and `check-prism`, which compares the two scanners. Stop with an error when `search.ast_matchers` or `search.receiver_messages` is still set: ignoring them could make used keys look unused, and `remove-unused` would delete them. `search.relative_roots` stays for the regexp scanner.

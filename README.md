@@ -52,6 +52,7 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
   - [Yandex](#yandex)
   - [OpenAI](#openai)
   - [watsonx](#watsonx)
+  - [Your own backend](#your-own-backend)
 - [Features & limitations](#features--limitations)
   - [Relative keys](#relative-keys)
   - [Plural keys](#plural-keys)
@@ -184,6 +185,7 @@ Available backends:
 - `yandex` – [Yandex](#yandex) (deprecated)
 - `openai` – [OpenAI](#openai)
 - `watsonx` – [watsonx](#watsonx)
+- a class of your own – [Your own backend](#your-own-backend)
 
 ### Remove unused keys
 
@@ -693,9 +695,13 @@ OPENAI_API_KEY=<OpenAI API key>
 OPENAI_MODEL=<optional>
 ```
 
-The model defaults to `gpt-4o-mini`.
+The model defaults to `gpt-6-luna`, with `openai_reasoning_effort: none`. With any other `openai_model`, no reasoning effort is sent unless you set one.
 
-The translator sends temperature as usual when `openai_reasoning_effort` is unset or `none`. With other reasoning efforts, it omits temperature; do not configure `openai_temperature` at the same time.
+The translator sends temperature as usual when `openai_reasoning_effort` is unset or `none`. With other reasoning efforts, it omits temperature; do not configure `openai_temperature` at the same time. Some newer models reason by default and reject the temperature unless `openai_reasoning_effort` is set.
+
+Each text is sent with its key, such as `orders.status.open`, so that the model knows where the text is used. Interpolations such as `%{name}` are sent as they are. Instructions about both, and about the answer format, are added to your own `openai_system_prompt` or `openai_locale_prompts` too.
+
+Each text is sent with its key, such as `orders.status.open`, so that the model knows where the text is used. Interpolations such as `%{name}` are sent as they are. Instructions about both, and about the answer format, are added to your own `openai_system_prompt` or `openai_locale_prompts` too.
 
 ### watsonx
 
@@ -717,6 +723,97 @@ WATSONX_API_KEY=<watsonx API key>
 WATSONX_PROJECT_ID=<watsonx project id>
 WATSONX_MODEL=<optional>
 ```
+
+### Your own backend
+
+To translate with another service or tool, write a class with a `translate` method:
+
+```ruby
+# config/i18n_tasks/my_translator.rb
+class MyTranslator
+  # @param config [Hash] the `translation` section of config/i18n-tasks.yml
+  def initialize(config)
+    @client = MyService.new(config[:my_service_api_key])
+  end
+
+  # @return [Array<String>] the translations, in the order of `texts`
+  def translate(texts, from:, to:, html:, keys:, **)
+    texts.map { |text| @client.translate(text, from, to) }
+  end
+end
+```
+
+`initialize` is optional. Require the file at the top of the config, and set the class name as the backend:
+
+```yaml
+# config/i18n-tasks.yml
+<% require "./config/i18n_tasks/my_translator" %>
+translation:
+  backend: MyTranslator
+  my_service_api_key: <%= ENV["MY_SERVICE_API_KEY"] %>
+```
+
+`translate` is called once for each batch, and receives:
+
+- `texts`: an Array of Strings. Interpolations are sent as they are, so the backend must keep `%{name}` unchanged. Run `i18n-tasks check-consistent-interpolations` afterwards to find any that changed, except in the texts of arrays, which it does not check.
+- `from` and `to`: locales, such as `en` and `pt-BR`.
+- `html`: `true` if the texts are HTML, i.e. their keys end in `_html` or `.html`, or are plural forms of such a key. Texts of the two kinds are not mixed in a batch.
+- `keys`: the key of each text, without the locale, such as `orders.status.open`. The texts of an array share its key.
+- `**`: keep it, as later versions may pass more.
+
+A batch has at most 50 keys, and all texts of an array are in one batch, so `texts` can be longer. To change the number of keys, add a `batch_size` method. If `translate` raises an error, or does not return a String for each text, the batch is skipped with a warning and the others are still translated.
+
+Keep the file out of `lib/` and `app/`: Rails loads everything there in production, where the gems it needs may not be installed. `i18n-tasks config` hides the values of settings that end in `api_key`, `auth_key`, `token`, `secret` or `password`, so name yours that way.
+
+#### Example: a host with an OpenAI-compatible API
+
+OrcaRouter, DeepSeek, Ollama and others speak OpenAI's API, so the `ruby-openai` gem can call them:
+
+```ruby
+# config/i18n_tasks/orca_router_translator.rb
+require "json"
+require "openai"
+
+class OrcaRouterTranslator
+  PROMPT = <<~TEXT
+    Translate the text of each item from the locale %{from} to the locale %{to}. The key says where the text is used.
+    Keep HTML tags and variables such as %%{name} unchanged.
+    Return a JSON object with a "translations" array of strings: one per item, in the same order.
+  TEXT
+
+  def initialize(config)
+    @model = config.fetch(:orcarouter_model)
+    @client = OpenAI::Client.new(
+      uri_base: "https://api.orcarouter.ai/v1",
+      access_token: config.fetch(:orcarouter_api_key)
+    )
+  end
+
+  def translate(texts, from:, to:, keys:, **)
+    items = keys.zip(texts).map { |key, text| {key: key, text: text} }
+    response = @client.chat(parameters: {
+      model: @model,
+      response_format: {type: "json_object"},
+      messages: [
+        {role: "system", content: format(PROMPT, from: from, to: to)},
+        {role: "user", content: items.to_json}
+      ]
+    })
+    JSON.parse(response.dig("choices", 0, "message", "content")).fetch("translations")
+  end
+end
+```
+
+```yaml
+# config/i18n-tasks.yml
+<% require "./config/i18n_tasks/orca_router_translator" %>
+translation:
+  backend: OrcaRouterTranslator
+  orcarouter_api_key: <%= ENV["ORCAROUTER_API_KEY"] %>
+  orcarouter_model: orcarouter/fusion
+```
+
+If the host rejects `response_format`, remove that line: not every host supports `json_object`.
 
 ## Features & limitations
 

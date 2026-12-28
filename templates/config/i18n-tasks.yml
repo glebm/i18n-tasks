@@ -111,6 +111,9 @@ search:
 
 ## Translation Services
 # translation:
+#   # google, deepl, openai, watsonx, or the name of your own class:
+#   # https://github.com/glebm/i18n-tasks/blob/main/README.md#your-own-backend
+#   backend: google
 #   # Google Translate
 #   # Get an API key and set billing info at https://code.google.com/apis/console to use Google Translate
 #   google_translate_api_key: "AbC-dEf5"
@@ -126,7 +129,8 @@ search:
 #     formality: prefer_less
 #   # OpenAI
 #   openai_api_key: "sk-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
-#   # openai_model: "gpt-4o-mini" # see https://platform.openai.com/docs/models
+#   # openai_model: "gpt-6-luna" # see https://developers.openai.com/api/docs/models
+#   # openai_reasoning_effort: none # default: none for gpt-6-luna, not sent for other models
 #   # openai_temperature: 0.0 # Controls randomness in responses (0.0-2.0), default: 0.0
 #   # may contain `%{from}` and `%{to}`, which will be replaced by source and target locale codes, respectively (using `Kernel.format`)
 #   # openai_system_prompt: >-
@@ -144,8 +148,8 @@ search:
 #   #     Translate content from the %{from} locale to the %{to} locale using formal, professional
 #   #     language appropriate for business contexts.
 #   #
-#   #   The array has a structured format and contains multiple strings. Your task is to translate
-#   #   each of these strings and create a new array with the translated strings.
+#   #   The array has a structured format and contains multiple texts, each with its i18n key. Your task is
+#   #   to translate each of these texts and create a new array with the translated strings.
 #   #
 #   #   HTML markups (enclosed in < and > characters) must not be changed under any circumstance.
 #   #   Variables (starting with %%{ and ending with }) must not be changed under any circumstance.
