@@ -55,7 +55,7 @@ data:
 # Find translate calls
 search:
   ## Scan Ruby and ERB files with Prism: "rails" also handles controllers, mailers, models and views as Rails does, and
-  ## "ruby" is for projects without Rails. Without `mode`, a deprecated scanner is used, which i18n-tasks 2.0 removes.
+  ## "ruby" is for projects without Rails. The default is "rails".
   mode: "rails"
 
   ## Paths or `Find.find` patterns to search in:
@@ -130,7 +130,7 @@ search:
 #   openai_api_key: "sk-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
 #   # openai_model: "gpt-6-luna" # see https://developers.openai.com/api/docs/models
 #   # openai_reasoning_effort: none # default: none for gpt-6-luna, not sent for other models
-#   # openai_temperature: 0.0 # Controls randomness in responses (0.0-2.0), default: 0.0
+#   # openai_temperature: 0.0 # Controls randomness in responses (0.0-2.0), default: 0.0 with reasoning effort none, otherwise not sent
 #   # may contain `%{from}` and `%{to}`, which will be replaced by source and target locale codes, respectively (using `Kernel.format`)
 #   # openai_system_prompt: >-
 #   #   You are a professional translator that translates content from the %{from} locale

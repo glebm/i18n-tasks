@@ -1,3 +1,32 @@
+## Unreleased
+
+### Highlights
+
+- i18n-tasks 2.0 removes everything that 1.4 warns about. Upgrade to 1.4 first: a project without `[DEPRECATED]` warnings there needs few or no changes. [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20) lists them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- Ruby and ERB files are scanned with Prism only, and `search.mode` is `"rails"` unless you set it.
+
+### Upgrading
+
+- If you do not set `search.mode` yet, stay on 1.4 until you have followed [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20), and do not run `remove-unused` before that: keys your app uses can become unused. Without Rails, set `mode: "ruby"`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- Commands that scan the source stop with an error if the config still has `search.prism`, `ast_matchers`, `receiver_messages`, `scanner`, `include`, `ignore_lines` or `exclude_method_name_paths`, or `relative_roots` at the top level. The error says what to use instead. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If `spec/i18n_spec.rb` or `test/i18n_test.rb` calls `missing_keys`, `unused_keys` or `inconsistent_interpolations`, it fails with an error that names the replacement. Copy the template again. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If you set `openai_model` to anything but `gpt-6-luna`, without `openai_reasoning_effort`, set `openai_temperature: 0` to keep the requests as they were. Without it, the API's own default applies, which is 1 at OpenAI, and translations may vary more between runs. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If you translate with DeepL, use `deepl-rb` 4.x, and map the target locales `en` and `pt` to a variant such as `en-US` in `deepl_locale_aliases`. Both now stop with an error. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If you translate with Google and set `translation.api_key`, rename it to `google_translate_api_key`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+
+### Changed
+
+- `search.mode` defaults to `"rails"`. The scanner based on whitequark/parser is gone, with `check-prism`, `add_ast_matcher`, `RubyAstScanner`, `PrismScanner` and `i18n-tasks-skip-prism` comments. `search.relative_roots` applies only to files that are not Ruby or ERB. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- `PrismExtensions`, the extension format of 1.3, is gone: use `Extensions`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- `translate-missing --backend=openai` sends a temperature only if `openai_temperature` is set or the reasoning effort is `none`, so that models that always reason work with `openai_model` alone. See _Upgrading_. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- The `yandex` backend is gone. Yandex turned off its free API in 2020. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- The `BaseTask` methods that 1.3 and 1.4 deprecated are gone. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+
+### Fixed
+
+- Prism: `missing` no longer reports the target of a reference key (`link: :target`) that is translated, and `add-missing` no longer overwrites its translation. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+
 ## v1.4.0
 
 ### Highlights
