@@ -98,6 +98,17 @@ RSpec.describe "References in missing and unused" do
         end
       end
 
+      context "with a section, with a reference in it, that only the base locale has" do
+        let(:en) { {"section" => {"title" => :target}, "target" => "Target"} }
+        let(:de) { {"target" => "Ziel"} }
+        let(:calls) { %w[section] }
+
+        it "keeps the locale's text for the target" do
+          expect(unused).to be_empty
+          expect(missing).to contain_exactly("de.section.title")
+        end
+      end
+
       context "with a section in one locale and a reference in the other" do
         let(:en) { {"link" => {"title" => "Title"}, "section" => {"title" => "Section"}} }
         let(:de) { {"link" => :section, "section" => {"title" => "Titel"}} }

@@ -172,14 +172,12 @@ module I18n
         # @param sections [Set<KeyPath>] the sections read so far, as their references may lead back to them
         def add_read_paths(used_paths, candidates, lookup, sections)
           result = lookup.resolve(candidates)
-          result.steps.each { |step| used_paths << step }
-          if result.found
-            section = result.steps.last
-            add_section_references(used_paths, section, lookup, sections) if section && sections.add?(section)
-          else
-            # Another locale has a reference that this one lacks: once it is added, this locale's text for the target is used
-            candidates = [result.target] if result.target
-            @steps_in_any_locale[candidates].each { |step| used_paths << step }
+          steps = result.steps
+          # Another locale has a reference that this one lacks: once it is added, this locale's text for the target is used
+          steps |= @steps_in_any_locale[result.target ? [result.target] : candidates] unless result.found
+          steps.each do |step|
+            used_paths << step
+            add_section_references(used_paths, step, lookup, sections) if sections.add?(step)
           end
         end
 
