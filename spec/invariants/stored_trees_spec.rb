@@ -113,7 +113,6 @@ RSpec.describe "Stored locale trees" do
     it "leaves them unchanged, and returns nothing that shares state with them" do
       before = stored_nodes_snapshot(task)
       results = [
-        # `.to_siblings` is what the deprecated Siblings adapters (`eq_base_keys`, `missing_keys`, ...) return
         task.eq_base_locale_forest, task.eq_base_locale_forest.to_siblings,
         task.equal_values_keys("de", task.locale_tree_view("en")),
         task.inconsistent_interpolations_locale_forest, task.inconsistent_interpolations_locale_forest.to_siblings,

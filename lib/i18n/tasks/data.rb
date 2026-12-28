@@ -49,16 +49,6 @@ module I18n::Tasks
       data.write forest.to_siblings!(keep_empty: true)
     end
 
-    # @deprecated Use {#locale_forest_copy}, and `to_siblings(keep_empty: true)` on it for a forest whose roots are the
-    #   locales. To read the stored trees without copying them, use {#data_view}.
-    # @return [Siblings] a copy of the stored trees.
-    def data_forest(locales = self.locales)
-      warn_deprecated_method "data_forest", "locale_forest_copy(locales).to_siblings(keep_empty: true)"
-      locales.inject(empty_forest) do |tree, locale|
-        tree.merge! data[locale]
-      end
-    end
-
     # @return [Data::Tree::Siblings] a copy of the stored key tree of the locale, without the locale root.
     #   Files read from `data.read` paths without `%{locale}` hold other locales too, these are left out.
     def locale_tree(locale)
