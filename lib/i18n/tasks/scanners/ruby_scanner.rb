@@ -13,6 +13,7 @@ require "i18n/tasks/scanners/extensions/translation_method"
 require "i18n/tasks/scanners/extensions/rails_extensions"
 require "i18n/tasks/scanners/prism_extensions/translation_method"
 require "i18n/tasks/scanners/prism_extensions/rails_extensions"
+require "i18n/tasks/scanners/prism_scanners/magic_comment"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "i18n/tasks/scanners/prism_scanners/visitor"
 require "prism"
@@ -25,7 +26,6 @@ module I18n::Tasks::Scanners
     include AST::Sexp
     include ::I18n::Tasks::Logging
 
-    MAGIC_COMMENT_PREFIX = /\A.\s*i18n-tasks-use\s+/
     # Only the magic comments need comments attached to nodes, and they all contain this.
     MAGIC_COMMENT_MARKER = "i18n-tasks-"
 
@@ -173,7 +173,7 @@ module I18n::Tasks::Scanners
     # @param comments [Parser::Source::Comment]
     # @return [nil, [key, Occurrence]] full absolute key name and the occurrence.
     def comments_to_occurences(path, ast, comments)
-      magic_comments = comments.select { |comment| comment.text =~ MAGIC_COMMENT_PREFIX }
+      magic_comments = comments.select { |comment| comment.text =~ PrismScanners::MagicComment::PREFIX }
       comment_to_node = Parser::Source::Comment.associate_locations(ast, magic_comments).tap do |h|
         h.transform_values!(&:first)
       end.invert
@@ -181,7 +181,7 @@ module I18n::Tasks::Scanners
       magic_comments.flat_map do |comment|
         @parser.reset
         associated_node = comment_to_node[comment]
-        ast = @parser.parse(make_buffer(path, comment.text.sub(MAGIC_COMMENT_PREFIX, "").split(/\s+(?=t)/).join("; ")))
+        ast = @parser.parse(make_buffer(path, comment.text.sub(PrismScanners::MagicComment::PREFIX, "").split(/\s+(?=t)/).join("; ")))
         calls = RubyAstCallFinder.new.collect_calls(ast)
         results = []
 
@@ -309,15 +309,11 @@ module I18n::Tasks::Scanners
       comments.each do |comment|
         next if visitor.processed_magic_comment_ids.include?(comment.object_id)
 
-        content = comment.respond_to?(:slice) ? comment.slice : comment.location.slice
-        next unless MAGIC_COMMENT_PREFIX.match?(content)
-
-        payload = content.sub(MAGIC_COMMENT_PREFIX, "").delete("#").strip
-        parsed_comment = Prism.parse(payload)
-        next if parsed_comment.respond_to?(:errors) && parsed_comment.errors.any?
+        program = PrismScanners::MagicComment.parse(comment)
+        next if program.nil?
 
         comment_visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(rails:, extensions: prism_extension_set)
-        parsed_comment.value.accept(comment_visitor)
+        program.accept(comment_visitor)
 
         comment_visitor.process.each do |translation_call|
           translation_calls << translation_call.with_node(comment).with_plural(nil)

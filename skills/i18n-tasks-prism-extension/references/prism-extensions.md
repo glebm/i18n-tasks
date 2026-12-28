@@ -27,7 +27,7 @@ writing, registering and checking an extension.
 |-----------------------------|-------------------------------------------------------------------|--------------------------------------------------|
 | `Extensions::TranslationMethod` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
 | `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. An extension can replace it for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Ignored: model translations need the Rails mode |
-| `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Ignored: relative keys in mailers need the Rails mode |
+| `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in mailers | Ignored: relative keys in mailers need the Rails mode |
 
 The Prism scanner does not read `ast_matchers`, and warns that it is deprecated. Port a parser matcher to a subclass
 of `TranslationMethod` (for `MessageReceiversMatcher` subclasses) or `Extension`.
@@ -35,7 +35,7 @@ of `TranslationMethod` (for `MessageReceiversMatcher` subclasses) or `Extension`
 Differences from the parser scanner, kept as they are:
 
 - The parser `DefaultI18nSubjectMatcher` resolves `.subject` from the file path anywhere (e.g. in a module included in
-  mailers); Prism only in classes named `*Mailer`.
+  mailers); Prism only in mailers: classes named `*Mailer`, with such a superclass, or in `app/mailers/`.
 
 ## Translation calls
 
@@ -239,7 +239,7 @@ search:
   ones follow, in `Extensions::RailsExtensions`: `Views` (files under the last `app/views/`, outside classes),
   `ViewComponent` (classes under `app/components/` and their templates, including sidecar templates), `Controller`
   (`*Controller` classes: the action, then the controller, as Rails looks them up) and `Mailer` (`*Mailer`
-  classes). With `mode: "ruby"`, only the configured ones are used.
+  classes, classes with such a superclass, and those in `app/mailers/`). With `mode: "ruby"`, only the configured ones are used.
 - For ViewComponent in another folder, subclass `RailsExtensions::ViewComponent` and override `root`:
 
   ```ruby
@@ -252,7 +252,8 @@ search:
   actions that call those methods get their keys. In components they are, as ViewComponent resolves them in any
   method. An extension of your own decides for itself.
 - `context.class_path` follows `context.class_name`, so compact names count in full: `module Decidim::Conferences;
-  class SpeakerCell` gives `["decidim", "conferences", "speaker_cell"]`.
+  class SpeakerCell` gives `["decidim", "conferences", "speaker_cell"]`. Acronyms follow the file's name: `OAuthController`
+  in `oauth_controller.rb` gives `["oauth_controller"]`.
 - A result that is not `nil` or a list of key part lists raises an `ArgumentError`.
 
 ## match and scopes in one class

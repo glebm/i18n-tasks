@@ -63,10 +63,25 @@ module I18n::Tasks::Scanners::Extensions
       end
     end
 
-    # Mailers: UserMailer#welcome resolves ".subject" to "user_mailer.welcome.subject".
+    # Mailers: UserMailer#welcome resolves ".subject" to "user_mailer.welcome.subject". Classes with another name, such
+    # as Notifier, are mailers if their superclass is named like one, or if they are in `app/mailers`.
     class Mailer < Extension
+      SUPERCLASS = /Mailer\z|\A(?:::)?ActionMailer::Base\z/
+      MAILERS_ROOT = %r{(?:\A|/)app/mailers/}
+
+      # @param class_name [String, nil]
+      # @param superclass_name [String, nil] as written
+      # @param file_path [String, nil]
+      def self.mailer?(class_name:, superclass_name:, file_path:)
+        return false if class_name.nil?
+
+        class_name.end_with?("Mailer") || SUPERCLASS.match?(superclass_name) || MAILERS_ROOT.match?(file_path)
+      end
+
       def scopes(context)
-        return unless context.class_name&.end_with?("Mailer")
+        return unless self.class.mailer?(
+          class_name: context.class_name, superclass_name: context.superclass_name, file_path: context.file_path
+        )
         return [] if context.private_method?
 
         [[*context.class_path, *context.method_name]]
