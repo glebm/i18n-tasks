@@ -489,7 +489,7 @@ search:
 The Prism scanner is extended with classes listed in `search.extensions`. Each one implements `match`, which finds the keys used by method calls, `scopes`, which says what relative keys are relative to, or both. For your own translation methods, subclass `TranslationMethod`, which finds `t` and `I18n.t`:
 
 ```ruby
-# lib/i18n_tasks/it_method.rb
+# config/i18n_tasks/it_method.rb
 class ItMethod < I18n::Tasks::Scanners::Extensions::TranslationMethod
   def messages = %i[it]          # method names
   def receivers = [nil, "It"]    # constant names, or nil for no receiver: it(".key") and It.it("key")
@@ -498,12 +498,14 @@ end
 
 ```yaml
 # config/i18n-tasks.yml
-<% require "./lib/i18n_tasks/it_method" %>
+<% require "./config/i18n_tasks/it_method" %>
 search:
   mode: "rails"
   extensions:
     - ItMethod
 ```
+
+Keep the file out of `lib/` and `app/`: new Rails apps load everything there in production (`lib/` through `config.autoload_lib`), where i18n-tasks is usually not installed, so the app would crash at boot. If your extensions are already in `lib/i18n_tasks/`, move them, or add `i18n_tasks` to `config.autoload_lib(ignore: ...)` in `config/application.rb`.
 
 For other calls, subclass `I18n::Tasks::Scanners::Extensions::Extension` and implement `match(call, context)`, which gets the call (its name, receiver and arguments) and where it is: the file, class and method. Extensions from the config run before the Rails rules, so one can take over `human_attribute_name` for some models.
 

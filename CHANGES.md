@@ -11,6 +11,7 @@
 - i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. If you see a deprecation warning about it, follow [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md) to set `search.mode`. Do not run `remove-unused` before you have compared the reports as it says: keys your app uses can become unused. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 - If you set `search.prism`, rename it to `search.mode`. i18n-tasks 2.0 will remove `prism`. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 - If you wrote a Prism extension for 1.3 (`search.extensions`), it keeps working, but prints a deprecation warning. Change `PrismExtensions` to `Extensions` in its superclass, and if it has a `match` method, [port that](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md#porting-from-prismextensions). i18n-tasks 2.0 will remove `PrismExtensions`. [#918](https://github.com/glebm/i18n-tasks/pull/918)
+- If you followed the 1.3 README and put a Prism extension in `lib/i18n_tasks/`, move it to `config/i18n_tasks/` and update the `require` in the config, or add `i18n_tasks` to `config.autoload_lib(ignore: ...)`. Rails apps that use `autoload_lib` load everything in `lib/` in production, where they crash at boot if i18n-tasks is not installed.
 
 ### Added
 
