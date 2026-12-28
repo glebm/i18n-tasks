@@ -105,7 +105,7 @@ the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only two things ca
 
 | Removed | Use instead |
 | --- | --- |
-| `search.prism` | `search.mode`, with the same value |
+| `search.prism` | `search.mode`, with the same value: `"rails"` or `"ruby"`. For `prism: false`, steps 1 to 5 above, then set `mode` to one of them |
 | `search.ast_matchers`, `search.receiver_messages` | Nothing for the built-in matchers with `mode: "rails"`, otherwise a [Prism extension](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md) |
 | `I18n::Tasks.add_ast_matcher`, in the config or in Ruby code | As for `search.ast_matchers` |
 | `search.relative_roots` with folders of your own, such as `app/cells`, or `search.relative_exclude_method_name_paths`, and no `search.mode` | Steps 1 to 5 above, then set `mode` |

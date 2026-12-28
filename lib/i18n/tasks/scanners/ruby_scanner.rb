@@ -26,7 +26,8 @@ module I18n::Tasks::Scanners
     # @param config [Hash] a scanner's config
     # @return ["rails", "ruby"]
     def self.mode(config)
-      mode = config[:mode].presence&.to_s || "rails"
+      # `false` is no mode: it could be a renamed `prism: false`, which asked for the scanner that 2.0 removed
+      mode = (config[:mode].nil? || config[:mode] == "") ? "rails" : config[:mode].to_s
       return mode if MODES.include?(mode)
 
       fail ::I18n::Tasks::CommandError, "search.mode must be \"rails\" or \"ruby\", not #{mode.inspect}"

@@ -37,6 +37,15 @@ RSpec.describe "remove-unused without search.mode" do
     end
   end
 
+  context "with mode: false, as a renamed prism: false" do
+    let(:search) { {"mode" => false} }
+
+    it "fails and removes nothing" do
+      expect { remove_unused }.to raise_error(I18n::Tasks::CommandError, /search\.mode must be "rails" or "ruby", not "false"/)
+      expect(keys).to eq %w[used unused]
+    end
+  end
+
   it "does not stop unused" do
     expect(TestCodebase.run_cmd("unused", "-fkeys")).to include("en.unused")
   end
