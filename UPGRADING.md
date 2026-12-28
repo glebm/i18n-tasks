@@ -17,7 +17,7 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
 
    ```sh
    mkdir -p tmp
-   bundle exec i18n-tasks check-prism # leave this out if you already have `prism:`
+   bundle exec i18n-tasks check-prism # leave this out if you already have `prism: "rails"` or `"ruby"`
    bundle exec i18n-tasks unused -f keys > tmp/unused-before.txt
    bundle exec i18n-tasks missing -f keys > tmp/missing-before.txt
    ```
@@ -32,7 +32,8 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
      mode: "rails" # or "ruby" for a project without Rails
    ```
 
-   If you have `prism:`, rename it to `mode:` and keep its value.
+   If you have `prism: "rails"` or `"ruby"`, rename it to `mode:` and keep its value. Replace `prism: false` with one of
+   the two modes, and `prism: true` with `mode: "rails"`, which it meant.
 
 3. **Remove or port what 2.0 drops:**
 
