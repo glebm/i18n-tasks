@@ -7,7 +7,7 @@ require "spec_helper"
 module PrismExtensionExamples
   # Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to
   # "decidim.hero.title", as Cell::Translation does.
-  class CellScopes < I18n::Tasks::Scanners::PrismExtensions::Extension
+  class CellScopes < I18n::Tasks::Scanners::Extensions::Extension
     ROOT = %r{\A(?:.*/)?app/cells/}
 
     def scopes(context)
@@ -24,24 +24,23 @@ module PrismExtensionExamples
   end
 
   # ViewComponent in app/frontend/components instead of app/components.
-  class FrontendComponentScopes < I18n::Tasks::Scanners::PrismExtensions::RailsExtensions::ViewComponent
+  class FrontendComponentScopes < I18n::Tasks::Scanners::Extensions::RailsExtensions::ViewComponent
     def root
       %r{\A(?:.*/)?app/frontend/components/}
     end
   end
 
   # `human_attribute_name` of AttrJson models uses `activemodel`, not `activerecord`.
-  class AttrJsonExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
+  class AttrJsonExtension < I18n::Tasks::Scanners::Extensions::Extension
     def messages
       %i[human_attribute_name]
     end
 
-    def match(node, context)
-      model = context.model_key(node.receiver)
+    def match(call, context)
+      model = context.model_key(call.receiver)
       return unless model && context.model_includes(model).include?("AttrJson::Model")
 
-      args, = arguments(node)
-      attribute = literal_string(args.first)
+      attribute = literal_string(call.arguments.first)
       return unless attribute
 
       keys = [model, *context.model_ancestors(model)].map { |key| "activemodel.attributes.#{key}.#{attribute}" }
@@ -60,7 +59,7 @@ RSpec.describe "Prism extensions for cells, ViewComponent and AttrJson" do
       "config/i18n-tasks.yml" => {
         "base_locale" => "en",
         "locales" => ["en"],
-        "search" => {"prism" => "rails", "paths" => %w[app/ decidim-core/],
+        "search" => {"mode" => "rails", "paths" => %w[app/ decidim-core/],
                      "extensions" => %w[PrismExtensionExamples::CellScopes]}
       }.to_yaml,
       "decidim-core/app/cells/decidim/hero_cell.rb" => <<~RUBY,
@@ -102,7 +101,7 @@ RSpec.describe "Prism extensions for cells, ViewComponent and AttrJson" do
       "config/i18n-tasks.yml" => {
         "base_locale" => "en",
         "locales" => ["en"],
-        "search" => {"prism" => "rails", "extensions" => %w[PrismExtensionExamples::FrontendComponentScopes]}
+        "search" => {"mode" => "rails", "extensions" => %w[PrismExtensionExamples::FrontendComponentScopes]}
       }.to_yaml,
       "app/frontend/components/blog/card_component.rb" => <<~RUBY,
         module Blog
@@ -125,7 +124,7 @@ RSpec.describe "Prism extensions for cells, ViewComponent and AttrJson" do
       "config/i18n-tasks.yml" => {
         "base_locale" => "en",
         "locales" => ["en"],
-        "search" => {"prism" => "rails", "extensions" => %w[PrismExtensionExamples::AttrJsonExtension]}
+        "search" => {"mode" => "rails", "extensions" => %w[PrismExtensionExamples::AttrJsonExtension]}
       }.to_yaml,
       "app/models/attr_json_models/foo/bar.rb" => <<~RUBY,
         module AttrJsonModels

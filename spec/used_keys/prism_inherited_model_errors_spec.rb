@@ -12,7 +12,7 @@ RSpec.describe "Prism scanner: error messages added in a parent or abstract mode
       "config/i18n-tasks.yml" => {
         base_locale: "en",
         locales: %w[en],
-        search: {paths: %w[app/], prism: "rails"}
+        search: {paths: %w[app/], mode: "rails"}
       }.to_yaml,
       "app/models/application_record.rb" => <<~RUBY,
         class ApplicationRecord < ActiveRecord::Base

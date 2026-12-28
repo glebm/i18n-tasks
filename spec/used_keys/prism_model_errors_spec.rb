@@ -13,7 +13,7 @@ RSpec.describe "Prism scanner: model validation and error messages" do
       "config/i18n-tasks.yml" => {
         base_locale: "en",
         locales: %w[en],
-        search: {paths: %w[app/], prism: "rails"}
+        search: {paths: %w[app/], mode: "rails"}
       }.to_yaml,
       "app/models/location.rb" => <<~RUBY,
         class Location < ApplicationRecord

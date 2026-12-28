@@ -57,7 +57,7 @@ RSpec.describe "Reads and scans" do
   describe "unused, with a candidate key of a locale that is not configured that references a plural form" do
     in_test_app(
       "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en],
-                                  "search" => {"paths" => ["app/"], "prism" => "rails"}}.to_yaml,
+                                  "search" => {"paths" => ["app/"], "mode" => "rails"}}.to_yaml,
       # `en-GB` keys in `en.yml`, with no `en-GB.yml`
       "config/locales/en.yml" => {
         "en" => {"title" => "Title"},
@@ -86,7 +86,7 @@ RSpec.describe "Reads and scans" do
   describe "missing, with Prism in Rails mode" do
     in_test_app(
       "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en],
-                                  "search" => {"paths" => ["app/"], "prism" => "rails"}}.to_yaml,
+                                  "search" => {"paths" => ["app/"], "mode" => "rails"}}.to_yaml,
       "config/locales/en.yml" => {"en" => {"activerecord" => {"attributes" => {"location" => {"name" => "Name"}}}}}.to_yaml,
       "app/models/location.rb" => "class Location < ApplicationRecord\n  def label = human_attribute_name(:name)\nend\n",
       "app/models/datacenter.rb" => "class Datacenter < Location\nend\n",

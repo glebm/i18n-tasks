@@ -1,10 +1,13 @@
 # frozen_string_literal: true
 
 require "i18n/tasks/translators/base_translator"
+require "i18n/tasks/translators/unchanged_interpolations"
 require "active_support/core_ext/string/filters"
 
 module I18n::Tasks::Translators
   class WatsonxTranslator < BaseTranslator
+    include UnchangedInterpolations
+
     # max allowed texts per request
     BATCH_SIZE = 50
     DEFAULT_SYSTEM_PROMPT = <<~PROMPT.squish
@@ -86,7 +89,7 @@ module I18n::Tasks::Translators
       return [] if list.empty?
 
       result = JSON.parse(translate(list, from, to))
-      @progress_bar.progress += result.size
+      @progress_bar.progress += list.size
       result
     end
 

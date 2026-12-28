@@ -32,7 +32,8 @@ module I18n::Tasks
             pairs << [key, node.value]
           end
 
-          @progress_bar = ProgressBar.create(total: pairs.flatten.size, format: "%a <%B> %e %c/%C (%p%%)")
+          # The translators report the number of texts they were given, so count those, also inside arrays and hashes.
+          @progress_bar = ProgressBar.create(total: to_values(pairs, {to: root.key}).size, format: "%a <%B> %e %c/%C (%p%%)")
 
           translated = translate_pairs(pairs, to: root.key, from: from)
           leaves_by_key = nil # only built if a backend returns a key as another String
@@ -117,6 +118,17 @@ module I18n::Tasks
       # @return [Array<String>] values for translation extracted from list
       def to_values(list, opts)
         list.map { |l| dump_value(l[1], opts) }.flatten.compact
+      end
+
+      # For a backend that uses the keys as context: its {#to_values} can build on this.
+      # @param [Array<[String, Object]>] list of key-value pairs
+      # @return [Array<[String, String]>] the key, without the locale, and the text of each value that
+      #   {BaseTranslator#to_values} extracts, in the same order. The texts of an array or hash value share its key.
+      def texts_with_keys(list, opts)
+        list.flat_map do |key, value|
+          key_without_locale = key.delete_prefix("#{opts[:to]}.")
+          [dump_value(value, opts)].flatten.compact.map { |text| [key_without_locale, text] }
+        end
       end
 
       # @param [Array<[String, Object]>] list

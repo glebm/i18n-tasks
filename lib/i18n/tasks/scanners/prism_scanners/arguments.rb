@@ -104,6 +104,13 @@ module I18n::Tasks::Scanners::PrismScanners
       DYNAMIC.equal?(value)
     end
 
+    # @return [Object, nil] a value from {.read} for extensions, with nil for what cannot be read statically
+    def static(value)
+      return nil if dynamic?(value)
+
+      value.is_a?(Array) ? value.map { |element| static(element) } : value
+    end
+
     def value(node, strict: true) # rubocop:disable Metrics/CyclomaticComplexity
       case node
       when Prism::StringNode then node.content

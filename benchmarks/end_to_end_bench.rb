@@ -78,7 +78,7 @@ backend_suite = Benchmark.ips do |x|
     Dir.chdir(dir) do
       task = I18n::Tasks::BaseTask.new(
         config_file: File.join(dir, "config", "i18n-tasks.yml"),
-        search: {scanners: [["::I18n::Tasks::Scanners::RubyScanner", {only: %w[*.rb], prism: nil}],
+        search: {scanners: [["::I18n::Tasks::Scanners::RubyScanner", {only: %w[*.rb], mode: nil}],
           ["::I18n::Tasks::Scanners::ErbAstScanner", {only: %w[*.erb]}]]}
       )
       task.used_tree
@@ -89,7 +89,7 @@ backend_suite = Benchmark.ips do |x|
     Dir.chdir(dir) do
       task = I18n::Tasks::BaseTask.new(
         config_file: File.join(dir, "config", "i18n-tasks.yml"),
-        search: {scanners: [["::I18n::Tasks::Scanners::RubyScanner", {only: %w[*.rb], prism: "rails"}],
+        search: {scanners: [["::I18n::Tasks::Scanners::RubyScanner", {only: %w[*.rb], mode: "rails"}],
           ["::I18n::Tasks::Scanners::ErbAstScanner", {only: %w[*.erb]}]]}
       )
       task.used_tree
