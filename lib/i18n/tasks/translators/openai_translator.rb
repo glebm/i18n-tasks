@@ -95,8 +95,9 @@ module I18n::Tasks::Translators
       @model ||= @i18n_tasks.translation_config[:openai_model].presence || DEFAULT_MODEL
     end
 
-    def temperature
-      @temperature ||= @i18n_tasks.translation_config[:openai_temperature].presence || 0.0
+    # Only what is configured, or 0 when reasoning is turned off: models that always reason reject a temperature.
+    def temperature(effort)
+      @i18n_tasks.translation_config[:openai_temperature].presence || (0.0 if effort == "none")
     end
 
     def reasoning_effort
@@ -148,7 +149,8 @@ module I18n::Tasks::Translators
             "openai_temperature is not supported when openai_reasoning_effort is #{effort}"
         end
       else
-        parameters[:temperature] = temperature
+        temperature = temperature(effort)
+        parameters[:temperature] = temperature if temperature
       end
 
       response = translator.chat(parameters: parameters)
