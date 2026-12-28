@@ -29,7 +29,7 @@ end
 RSpec.describe "A custom data adapter" do
   around do |ex|
     TestCodebase.setup(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de],
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de], "search" => {"mode" => "rails"},
                                   "data" => {"adapter" => "RecordingDataAdapter"}}.to_yaml,
       "config/locales/en.yml" => {"en" => {"a" => "A", "b" => "B"}}.to_yaml,
       "config/locales/de.yml" => {"de" => {"a" => "DE A", "extra" => "DE X"}}.to_yaml,

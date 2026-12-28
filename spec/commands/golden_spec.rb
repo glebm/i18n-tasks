@@ -12,7 +12,7 @@ require "spec_helper"
 # - tree-mv: `-a en fr` matches the locale root itself and moves `en` under `en.fr`. Not recorded; the cases use
 #   `en.b en.z` and `-a b z`.
 #
-# Other specs register scanners, AST matchers and commands globally, which changes the output of `config` and the
+# Other specs register scanners and commands globally, which changes the output of `config` and the
 # list of commands. The suite runs in defined order, so these run first; in random order they can fail.
 RSpec.describe "Command output" do
   include CaptureStd

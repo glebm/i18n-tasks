@@ -192,6 +192,8 @@ $ bundle exec i18n-tasks unused
 $ bundle exec i18n-tasks remove-unused
 ```
 
+`remove-unused` needs [`search.mode`](#ruby-and-erb-files) in your config, which the [config template][config] sets.
+
 These tasks can infer [dynamic keys](#dynamic-keys) such as `t("category.\#{category.name}")` if you set
 `search.strict` to false, or pass `--no-strict` on the command line.
 

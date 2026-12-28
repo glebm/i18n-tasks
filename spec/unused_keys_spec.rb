@@ -506,7 +506,7 @@ RSpec.describe "Unused keys" do
       plural = {"one" => "%{count} cat", "other" => "%{count} cats"}
       {
         "config/i18n-tasks.yml" => {
-          "base_locale" => "en", "locales" => %w[en sv], "search" => {"paths" => ["app/"]}.merge(search)
+          "base_locale" => "en", "locales" => %w[en sv], "search" => {"paths" => ["app/"], "mode" => "rails"}.merge(search)
         }.to_yaml,
         "config/locales/en.yml" => {"en" => {
           "section" => {"title" => "Title", "body" => "Body"},
@@ -543,7 +543,7 @@ RSpec.describe "Unused keys" do
       }
     end
 
-    [{}, {"mode" => "rails"}, {"strict" => false}].each do |search_options|
+    [{}, {"mode" => "ruby"}, {"strict" => false}].each do |search_options|
       context "with search options #{search_options}" do
         let(:search) { search_options }
 
@@ -587,7 +587,7 @@ RSpec.describe "Unused keys" do
       locale = {"preferences" => {"other" => "Other", "title" => "Title"}, "cats" => {"one" => "Cat", "other" => "Cats"}}
       {
         "config/i18n-tasks.yml" => {
-          "base_locale" => "en", "locales" => %w[en ga], "search" => {"paths" => ["app/"]},
+          "base_locale" => "en", "locales" => %w[en ga], "search" => {"paths" => ["app/"], "mode" => "rails"},
           "ignore_unused" => ["cats.one"]
         }.to_yaml,
         "config/locales/en.yml" => {"en" => locale}.to_yaml,

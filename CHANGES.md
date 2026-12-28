@@ -7,9 +7,9 @@
 
 ### Upgrading
 
-- If you do not set `search.mode` yet, stay on 1.4 until you have followed [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20), and do not run `remove-unused` before that: keys your app uses can become unused. Without Rails, set `mode: "ruby"`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If you do not set `search.mode` yet, stay on 1.4 until you have followed [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20): keys your app uses can become unused. `remove-unused` stops with an error until `mode` is set, so that it cannot delete them. Without Rails, set `mode: "ruby"`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - Commands that scan the source stop with an error if the config still has `search.prism`, `ast_matchers`, `receiver_messages`, `scanner`, `include`, `ignore_lines` or `exclude_method_name_paths`, or `relative_roots` at the top level, or calls `I18n::Tasks.add_ast_matcher`. The error says what to use instead. [#926](https://github.com/glebm/i18n-tasks/pull/926)
-  - They also stop if `search.relative_roots` lists a folder of your own, such as `app/cells`, and `search.mode` is not set: relative keys in its Ruby and ERB files need an extension now. Set `mode` once you have followed the steps.
+  - They also stop if `search.relative_roots` lists a folder of your own, such as `app/cells`, or `search.relative_exclude_method_name_paths` is set, and `search.mode` is not: Prism does not read these settings, and relative keys in such folders need an extension now. Set `mode` once you have followed the steps.
 - If `spec/i18n_spec.rb` or `test/i18n_test.rb` calls `missing_keys`, `unused_keys` or `inconsistent_interpolations`, it fails with an error that names the replacement. Copy the template again. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If you set `openai_model` to anything but `gpt-6-luna`, without `openai_reasoning_effort`, set `openai_temperature: 0` to keep the requests as they were. Without it, the API's own default applies, which is 1 at OpenAI, and translations may vary more between runs. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If you translate with DeepL, use `deepl-rb` 4.x, and map the target locales `en` and `pt` to a variant such as `en-US` in `deepl_locale_aliases`. Both now stop with an error. [#926](https://github.com/glebm/i18n-tasks/pull/926)
@@ -18,6 +18,7 @@
 
 ### Changed
 
+- `remove-unused` stops with an error if `search.mode` is not set. The config template sets it. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - `search.mode` defaults to `"rails"`. The scanner based on whitequark/parser is gone, with `check-prism`, `add_ast_matcher`, `RubyAstScanner`, `PrismScanner` and `i18n-tasks-skip-prism` comments. `search.relative_roots` applies only to files that are not Ruby or ERB. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - `PrismExtensions`, the extension format of 1.3, is gone: use `Extensions`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - `translate-missing --backend=openai` sends a temperature only if `openai_temperature` is set or the reasoning effort is `none`, so that models that always reason work with `openai_model` alone. See _Upgrading_. [#926](https://github.com/glebm/i18n-tasks/pull/926)

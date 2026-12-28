@@ -55,6 +55,14 @@ RSpec.describe "Settings removed in 2.0" do
     end
   end
 
+  context "with RubyAstScanner in scanners" do
+    let(:config) { {"search" => {"scanners" => [["::I18n::Tasks::Scanners::RubyAstScanner", {"only" => %w[*.rb]}]]}} }
+
+    it "fails, naming the scanner to use" do
+      expect { search_config }.to raise_error(I18n::Tasks::CommandError, /RubyAstScanner` in `search\.scanners`: use .*RubyScanner/)
+    end
+  end
+
   # An option of the pattern scanner, not the removed setting
   context "with ignore_lines set for a scanner" do
     let(:config) { {"search" => {"scanners" => [["::I18n::Tasks::Scanners::PatternWithScopeScanner", {"ignore_lines" => {}}]]}} }
@@ -109,6 +117,33 @@ RSpec.describe "Settings removed in 2.0" do
         it "does not fail" do
           expect { search_config }.not_to raise_error
         end
+      end
+    end
+
+    # Both without `mode`: Prism does not read either
+    {
+      "relative_roots set for the Ruby scanner" =>
+        [{"scanners" => [["::I18n::Tasks::Scanners::RubyScanner", {"relative_roots" => %w[app/cells]}]]}, /relative_roots` \(app\/cells\)/],
+      "mode set for another scanner only" =>
+        [{"relative_roots" => %w[app/cells], "scanners" => [["::I18n::Tasks::Scanners::RubyScanner", {"mode" => "rails"}],
+          ["::I18n::Tasks::Scanners::ErbAstScanner"]]}, /relative_roots` \(app\/cells\)/],
+      "relative_exclude_method_name_paths" =>
+        [{"relative_exclude_method_name_paths" => %w[app/presenters]}, /relative_exclude_method_name_paths` \(app\/presenters\)/]
+    }.each do |name, (search, message)|
+      context "with #{name}" do
+        let(:config) { {"search" => search} }
+
+        it "fails" do
+          expect { search_config }.to raise_error(I18n::Tasks::CommandError, message)
+        end
+      end
+    end
+
+    context "with the pattern scanner only, which reads them" do
+      let(:config) { {"search" => {"relative_roots" => roots, "scanners" => [["::I18n::Tasks::Scanners::PatternWithScopeScanner"]]}} }
+
+      it "does not fail" do
+        expect { search_config }.not_to raise_error
       end
     end
 

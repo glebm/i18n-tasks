@@ -108,7 +108,9 @@ the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only two things ca
 | `search.prism` | `search.mode`, with the same value |
 | `search.ast_matchers`, `search.receiver_messages` | Nothing for the built-in matchers with `mode: "rails"`, otherwise a [Prism extension](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md) |
 | `I18n::Tasks.add_ast_matcher`, in the config or in Ruby code | As for `search.ast_matchers` |
-| `search.relative_roots` with folders of your own, such as `app/cells`, and no `search.mode` | Steps 1 to 5 above, then set `mode` |
+| `search.relative_roots` with folders of your own, such as `app/cells`, or `search.relative_exclude_method_name_paths`, and no `search.mode` | Steps 1 to 5 above, then set `mode` |
+| `RubyAstScanner` or `PrismScanner` in `search.scanners` | `::I18n::Tasks::Scanners::RubyScanner` |
+| `remove-unused` without `search.mode` | Steps 1 to 5 above, then set `mode`. `unused` still runs without it |
 | `search.scanner` | `search.scanners`, a list of `[ScannerClass, options]` |
 | `search.include` | `search.only` |
 | `search.ignore_lines` | The `ignore_lines` option of the pattern scanner, in `search.scanners` |
