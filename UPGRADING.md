@@ -107,6 +107,8 @@ the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only two things ca
 | --- | --- |
 | `search.prism` | `search.mode`, with the same value |
 | `search.ast_matchers`, `search.receiver_messages` | Nothing for the built-in matchers with `mode: "rails"`, otherwise a [Prism extension](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md) |
+| `I18n::Tasks.add_ast_matcher`, in the config or in Ruby code | As for `search.ast_matchers` |
+| `search.relative_roots` with folders of your own, such as `app/cells`, and no `search.mode` | Steps 1 to 5 above, then set `mode` |
 | `search.scanner` | `search.scanners`, a list of `[ScannerClass, options]` |
 | `search.include` | `search.only` |
 | `search.ignore_lines` | The `ignore_lines` option of the pattern scanner, in `search.scanners` |
@@ -122,7 +124,7 @@ It ignores these, so look for them yourself:
 | Removed | Use instead |
 | --- | --- |
 | No `search.mode` in a project without Rails | Set `mode: "ruby"`. The default is now `"rails"` |
-| `search.relative_roots` for Ruby and ERB files | Nothing with `mode: "rails"`, or an extension with `scopes`. Slim, Haml and other files still use it |
+| `search.relative_roots` and `search.relative_exclude_method_name_paths` for Ruby and ERB files, when `mode` is set | Nothing with `mode: "rails"`, or an extension with `scopes`. Slim, Haml and other files still use it |
 | `# i18n-tasks-skip-prism` comments | Remove them. The file is scanned |
 | `translation.api_key` for Google Translate | `google_translate_api_key` |
 | `deepl_version`, `DEEPL_VERSION` | Remove them |
@@ -133,6 +135,6 @@ In Ruby code, these are gone:
 | --- | --- |
 | `PrismScanner`, `RubyAstScanner` | `RubyScanner`, with `mode: "rails"` or `"ruby"` |
 | `PrismExtensions` | [`Extensions`](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md#porting-from-prismextensions) |
-| `I18n::Tasks.add_ast_matcher`, `AstMatchers` | `I18n::Tasks.add_extension`, with an extension |
+| `AstMatchers` | An extension, in `search.extensions` or added with `I18n::Tasks.add_extension` |
 | `RubyAstCallFinder`, `LocalRubyParser`, `RubyParserFactory`, `Occurrence.from_range` | Nothing. If your own code uses the `parser` or `ast` gem, add it to your `Gemfile` |
 | Other `BaseTask` methods that 1.4 warns about, such as `missing_diff_forest` or `data_forest` | The replacement in the [list of 1.4](https://github.com/glebm/i18n-tasks/blob/v1.4.0/DEPRECATIONS.md) |

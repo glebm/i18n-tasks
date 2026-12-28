@@ -90,4 +90,39 @@ RSpec.describe "Settings removed in 2.0" do
     gemspec = Dir.chdir(I18n::Tasks.gem_path) { Gem::Specification.load("i18n-tasks.gemspec") }
     expect(gemspec.files).to include("UPGRADING.md")
   end
+
+  describe "relative_roots with a folder that Prism has no rule for" do
+    let(:roots) { %w[app/views engine/app/helpers/ app/cells] }
+
+    context "without search.mode" do
+      let(:config) { {"search" => {"relative_roots" => roots}} }
+
+      it "fails, as keys used there could look unused" do
+        expect { search_config }.to raise_error(I18n::Tasks::CommandError, /`search\.relative_roots` \(app\/cells\).*set `mode: "rails"`/)
+      end
+    end
+
+    [{"mode" => "rails"}, {"scanners" => [["::I18n::Tasks::Scanners::RubyScanner", {"mode" => "ruby"}]]}].each do |mode|
+      context "with #{mode}" do
+        let(:config) { {"search" => {"relative_roots" => roots}.merge(mode)} }
+
+        it "does not fail" do
+          expect { search_config }.not_to raise_error
+        end
+      end
+    end
+
+    context "with the default folders only" do
+      let(:config) { {"search" => {"relative_roots" => %w[app/views engine/app/helpers/]}} }
+
+      it "does not fail" do
+        expect { search_config }.not_to raise_error
+      end
+    end
+  end
+
+  it "fails on add_ast_matcher in the config, saying what to do" do
+    File.write("config/i18n-tasks.yml", "# <% I18n::Tasks.add_ast_matcher('MyMatcher') %>\nbase_locale: en\n")
+    expect { I18n::Tasks::BaseTask.new }.to raise_error(I18n::Tasks::CommandError, /add_ast_matcher was removed.*Port MyMatcher/)
+  end
 end

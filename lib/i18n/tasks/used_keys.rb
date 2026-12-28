@@ -145,10 +145,25 @@ module I18n::Tasks
         "- `search.#{name}`: #{advice}" if configs.any? { |config| setting_present?(config[name]) }
       end
       removed << "- `relative_roots`: move it under `search`" if setting_present?(config[:relative_roots])
+      fail_on_unread_relative_roots!(conf, scanner_options) if removed.empty?
       return if removed.empty?
 
       fail CommandError, "i18n-tasks 2.0 removed these settings, which are in your i18n-tasks config:\n" \
                          "#{removed.join("\n")}\nSee #{Logging::UPGRADING_DOC}"
+    end
+
+    # Prism does not read `relative_roots`. Without `mode`, the project has not switched to Prism in 1.4, so say it here:
+    # keys used relative to one of its own folders, such as `app/cells`, would look unused.
+    def fail_on_unread_relative_roots!(conf, scanner_options)
+      return if [conf, *scanner_options].any? { |config| setting_present?(config[:mode]) }
+
+      # Engines have the default folders under their own, e.g. `engine/app/views`
+      custom = Array(conf[:relative_roots]).reject { |root| root.chomp("/").end_with?(*SEARCH_DEFAULTS[:relative_roots]) }
+      return if custom.empty?
+
+      fail CommandError, "i18n-tasks 2.0 does not use `search.relative_roots` (#{custom.join(", ")}) for Ruby and ERB files, " \
+                         "so keys used there could look unused. Follow #{Logging::UPGRADING_DOC}, then set `mode: \"rails\"` " \
+                         "or `mode: \"ruby\"` under `search`"
     end
 
     # `false` counts: `prism: false` asked for something too.

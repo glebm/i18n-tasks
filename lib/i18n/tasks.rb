@@ -46,6 +46,13 @@ module I18n
         extensions.uniq!
         self
       end
+
+      # Removed in 2.0. The config template of i18n-tasks before 1.1 called it, so configs copied from it still may.
+      def add_ast_matcher(matcher_class_name)
+        fail CommandError, "I18n::Tasks.add_ast_matcher was removed in i18n-tasks 2.0. Remove the call for " \
+                           "RailsModelMatcher and DefaultI18nSubjectMatcher, which `mode: \"rails\"` replaces. Port " \
+                           "#{matcher_class_name} to `search.extensions` if it is your own. See #{Logging::UPGRADING_DOC}"
+      end
     end
 
     @verbose = !ENV["VERBOSE"].nil?
