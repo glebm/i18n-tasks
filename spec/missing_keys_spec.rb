@@ -647,4 +647,46 @@ RSpec.describe "MissingKeys" do
       expect(missing.key_names(root: true)).to contain_exactly("en.two.title", "en.nowhere", "de.nowhere")
     end
   end
+
+  describe "a reference to a key below another reference, with Prism" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de],
+                                  "search" => {"paths" => ["app/"], "mode" => "rails"}}.to_yaml,
+      "config/locales/en.yml" => {
+        "en" => {"link" => :"alias.title", "alias" => :section, "section" => {"title" => "Title", "text" => "Text"}}
+      }.to_yaml,
+      "config/locales/de.yml" => {
+        "de" => {"link" => :"alias.title", "alias" => :section, "section" => {"title" => "Titel"}}
+      }.to_yaml,
+      "app/models/a.rb" => %(I18n.t("link")\nI18n.t("alias.text")\n)
+    )
+
+    it "reports the key that I18n reads" do
+      missing = I18n::Tasks::BaseTask.new.missing_locale_forest(types: %i[used]).to_siblings
+      expect(missing.key_names(root: true)).to contain_exactly("de.section.text")
+    end
+
+    it "keeps the references when adding the missing keys" do
+      silence_stderr { capture_stdout { TestCodebase.run_cli("add-missing") } }
+      expect(YAML.unsafe_load_file("config/locales/de.yml")["de"]).to eq(
+        "link" => :"alias.title", "alias" => :section, "section" => {"title" => "Titel", "text" => "Text"}
+      )
+    end
+
+    it "shows the key in the source and the target that I18n reads" do
+      %w[en de].each do |locale|
+        path = "config/locales/#{locale}.yml"
+        File.write(path, File.read(path).sub(/^  link:.*$/, "  link: :alias"))
+      end
+      File.write("app/models/a.rb", %(I18n.t("link.text")\n))
+      output = capture_stdout { silence_stderr { TestCodebase.run_cli("missing") } }
+      expect(output).to match(/ link\.text .*\n.* section /)
+    end
+
+    it "does not report the key if it is ignored" do
+      File.write("config/i18n-tasks.yml", File.read("config/i18n-tasks.yml") + "ignore_missing: [section.text]\n")
+      File.write("app/models/a.rb", %(I18n.t("alias.text")\n))
+      expect(I18n::Tasks::BaseTask.new.missing_locale_forest(types: %i[used]).to_siblings).to be_empty
+    end
+  end
 end

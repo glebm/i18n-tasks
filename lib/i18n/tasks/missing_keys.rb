@@ -10,6 +10,10 @@ module I18n::Tasks
       plural
     ].freeze
 
+    # How many references to follow for one key, as they may go in a circle (`a: :"a.b"`)
+    MAX_REFERENCES = 20
+    private_constant :MAX_REFERENCES
+
     def self.missing_keys_types
       @missing_keys_types ||= MISSING_TYPES
     end
@@ -219,7 +223,8 @@ module I18n::Tasks
             used_key_missing?(locale, scanned_path, path.to_s, locale_nodes, external_nodes)
           end
         end
-      end.tap { |tree| tree.leaves { |node| node.data[:type] = :missing_used } }
+      end.then { |tree| move_below_reference_targets(tree, locale_nodes) }
+        .tap { |tree| tree.leaves { |node| node.data[:type] = :missing_used } }
     end
 
     # @deprecated Use `Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to)))
@@ -288,10 +293,76 @@ module I18n::Tasks
     # @param path [KeyPath] the key, as {KeyPath.parse} splits it: the same segments as `key_value?` looks up
     # @param key [String] the key as written, for the ignore patterns
     def used_key_missing?(locale, path, key, locale_nodes, external_nodes)
-      !stored_value?(locale_nodes.dig(*path)) && !external_nodes&.dig(*path) &&
-        !ignore_key?(key, :missing, locale)
+      read_path = follow_references(path, locale_nodes)
+      !stored_value?(locale_nodes.dig(*read_path)) && !external_nodes&.dig(*read_path) &&
+        !ignore_key?(key, :missing, locale) &&
+        (read_path == path || !ignore_key?(read_path.to_s, :missing, locale))
     end
     private :used_key_missing?
+
+    # A key below a reference in the locale (`alias.title`, with `alias: :section`) is the key that I18n reads
+    # (`section.title`). Adding `alias.title` would replace the reference.
+    # @param path [KeyPath]
+    # @param nodes [Data::Tree::Siblings] the locale's keys
+    # @return [KeyPath] `path` if none of its ancestors is a reference, or if the references go in a circle
+    def follow_references(path, nodes)
+      followed = path
+      MAX_REFERENCES.times do
+        count = reference_ancestor_size(followed, nodes)
+        return followed unless count
+
+        target = KeyPath.parse(nodes.dig(*followed.segments.first(count)).value)
+        followed = followed.drop(count).segments.inject(target) { |parent, segment| parent.child(segment) }
+      end
+      path
+    end
+    private :follow_references
+
+    # @param tree [Data::Tree::Siblings] missing keys
+    # @return [Data::Tree::Siblings] `tree`, with the keys below a reference in the locale under the reference's target
+    def move_below_reference_targets(tree, locale_nodes)
+      moved = tree.key_paths.filter_map do |path, node|
+        target = follow_references(path, locale_nodes)
+        [node, path, target] unless target == path
+      end
+      return tree if moved.empty?
+
+      tree = tree.remove_nodes_and_emptied_ancestors(Set.new(moved.map(&:first)))
+      moved.each do |node, path, target|
+        copy = node.derive(key: target.last)
+        move_ref_info!(copy.data, path.to_s, target.to_s) if copy.data[:ref_info]
+        tree.merge!(key_tree_at(target, copy), warn: false)
+      end
+      tree
+    end
+    private :move_below_reference_targets
+
+    # The report shows a resolved key as the reference and its target (`link.text ⮕ section`): when the key moves from
+    # `mid.text` to `section.text`, so does the target.
+    def move_ref_info!(data, from_key, to_key)
+      ref_key, target = data[:ref_info]
+      rest = from_key.delete_prefix(target)
+      if to_key.end_with?(rest)
+        data[:ref_info] = [ref_key, to_key.delete_suffix(rest)]
+      else
+        # a reference below the target: there is no single target to show
+        data.delete(:ref_info)
+      end
+    end
+    private :move_ref_info!
+
+    # @return [Integer, nil] the number of segments of the ancestor of `path` that is a reference
+    def reference_ancestor_size(path, nodes)
+      path.segments.each_with_index do |segment, i|
+        node = nodes&.key_to_node&.[](segment)
+        return nil unless node
+        return ((i + 1 < path.size) ? i + 1 : nil) if node.reference?
+
+        nodes = node.children
+      end
+      nil
+    end
+    private :reference_ancestor_size
 
     # The candidate keys of a usage are the keys in the source. When one goes through a reference in the locale data
     # (`link: :target`), the usage is reported under two other keys: the reference key itself (`link`, also for
