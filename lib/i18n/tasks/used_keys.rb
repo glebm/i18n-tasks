@@ -33,6 +33,15 @@ module I18n::Tasks
       *.less *.yml *.json *.zip *.tar.gz *.swf *.flv *.mp3 *.wav *.flac *.webm *.mp4 *.ogg *.opus
       *.webp *.map *.xlsx].freeze
 
+    # Settings that i18n-tasks 2.0 removed, and what to do instead. They fail rather than being ignored: without them,
+    # keys that the app uses could look unused, and `remove-unused` would delete them.
+    REMOVED_SEARCH_SETTINGS = {
+      scanner: "use `search.scanners`, a list of [ScannerClass, options]",
+      include: "rename it to `search.only`",
+      ignore_lines: "set it as an option of the pattern scanner in `search.scanners`",
+      exclude_method_name_paths: "rename it to `search.relative_exclude_method_name_paths`"
+    }.freeze
+
     # Find all keys in the source and return a forest with the keys in absolute form and their occurrences.
     #
     # @param key_filter [String] only return keys matching this pattern.
@@ -84,18 +93,7 @@ module I18n::Tasks
     def search_config
       @search_config ||= begin
         conf = (config[:search] || {}).deep_symbolize_keys
-        if conf[:scanner]
-          warn_deprecated "search.scanner is now search.scanners, an array of [ScannerClass, options]"
-          conf[:scanners] = [[conf.delete(:scanner)]]
-        end
-        if conf[:ignore_lines]
-          warn_deprecated "search.ignore_lines is no longer a global setting: pass it directly to the pattern scanner."
-          conf.delete(:ignore_lines)
-        end
-        if conf[:include]
-          warn_deprecated "search.include is now search.only"
-          conf[:only] = conf.delete(:include)
-        end
+        fail_on_removed_search_settings!(conf)
         merge_scanner_configs(SEARCH_DEFAULTS, conf).freeze
       end
     end
@@ -130,6 +128,23 @@ module I18n::Tasks
     end
 
     private
+
+    # @param conf [Hash] the `search` config, without the defaults
+    def fail_on_removed_search_settings!(conf)
+      removed = REMOVED_SEARCH_SETTINGS.filter_map do |name, advice|
+        "- `search.#{name}`: #{advice}" if setting_present?(conf[name])
+      end
+      removed << "- `relative_roots`: move it under `search`" if setting_present?(config[:relative_roots])
+      return if removed.empty?
+
+      fail CommandError, "i18n-tasks 2.0 removed these settings, which are in your i18n-tasks config:\n" \
+                         "#{removed.join("\n")}\nSee #{Logging::UPGRADING_DOC}"
+    end
+
+    # `false` counts: `prism: false` asked for something too.
+    def setting_present?(value)
+      !value.nil? && !(value.respond_to?(:empty?) && value.empty?)
+    end
 
     def build_used_key_tree(key_filter: nil, strict: nil, include_raw_references: false)
       tree = used_key_tree_from_source(key_filter: key_filter, strict: strict)

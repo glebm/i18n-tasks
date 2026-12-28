@@ -25,23 +25,7 @@ module I18n::Tasks::Configuration # rubocop:disable Metrics/ModuleLength
     # rubocop:disable Security/Eval
     config = file && YAML.load(eval(Erubi::Engine.new(File.read(file, encoding: "UTF-8")).src))
     # rubocop:enable Security/Eval
-    if config.present?
-      config.with_indifferent_access.tap do |c|
-        if c[:relative_roots]
-          warn_deprecated "Please move relative_roots under search in config/i18n-tasks.yml."
-          c[:search][:relative_roots] = c.delete(:relative_roots)
-        end
-
-        if c.dig(:search, :exclude_method_name_paths)
-          warn_deprecated(
-            "Please rename exclude_method_name_paths to relative_exclude_method_name_paths in config/i18n-tasks.yml."
-          )
-          c[:search][:relative_exclude_method_name_paths] = c[:search].delete(:exclude_method_name_paths)
-        end
-      end
-    else
-      {}.with_indifferent_access
-    end
+    config.present? ? config.with_indifferent_access : {}.with_indifferent_access
   end
 
   def config=(conf)
