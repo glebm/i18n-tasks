@@ -128,7 +128,7 @@ module I18n::Tasks::Translators
         fail "Expected a list of translated strings"
       end
 
-      @progress_bar.progress += result.size
+      @progress_bar.progress += list.size
       result.map(&:to_s) # the model may answer the text "2024" with a number
     end
 

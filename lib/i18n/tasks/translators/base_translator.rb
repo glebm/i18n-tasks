@@ -32,7 +32,8 @@ module I18n::Tasks
             pairs << [key, node.value]
           end
 
-          @progress_bar = ProgressBar.create(total: pairs.flatten.size, format: "%a <%B> %e %c/%C (%p%%)")
+          # The translators report the number of texts they were given, so count those, also inside arrays and hashes.
+          @progress_bar = ProgressBar.create(total: to_values(pairs, {to: root.key}).size, format: "%a <%B> %e %c/%C (%p%%)")
 
           translated = translate_pairs(pairs, to: root.key, from: from)
           leaves_by_key = nil # only built if a backend returns a key as another String

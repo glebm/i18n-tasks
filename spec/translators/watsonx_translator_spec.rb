@@ -22,4 +22,15 @@ RSpec.describe "watsonx Translation" do
     expect(input).to include('["Hello, %{user}!"]')
     expect(result.to_hash).to eq("es" => {"common" => {"hello" => "¡Hola, %{user}!"}})
   end
+
+  it "says so when the model answers with more texts than it was sent" do
+    task.config = {translation: {watsonx_api_key: "key", watsonx_project_id: "project"}}
+    client = instance_double(WatsonxClient)
+    allow(WatsonxClient).to receive(:new).and_return(client)
+    allow(client).to receive(:generate_text).and_return("results" => [{"generated_text" => %w[Hola Adiós].to_json}])
+    forest = I18n::Tasks::Data::Tree::Siblings.from_nested_hash("es" => {"hello" => "Hello"})
+
+    expect { task.translate_forest(forest, from: "en", backend: :watsonx) }
+      .to output(/Expected 1 translations, got 2/).to_stderr
+  end
 end

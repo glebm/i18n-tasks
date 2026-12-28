@@ -89,7 +89,7 @@ module I18n::Tasks::Translators
       return [] if list.empty?
 
       result = JSON.parse(translate(list, from, to))
-      @progress_bar.progress += result.size
+      @progress_bar.progress += list.size
       result
     end
 

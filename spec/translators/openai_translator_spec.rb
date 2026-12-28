@@ -304,6 +304,11 @@ RSpec.describe "OpenAI Translation" do
           .to output(/Expected a list of translated strings/).to_stderr
         expect(result).to be_blank
       end
+
+      it "says so when the model answers with more texts than it was sent" do
+        expect { translate({"open" => "Open"}, %w[Abrir Abierto]) }
+          .to output(/Expected 1 translations, got 2/).to_stderr
+      end
     end
 
     context "when translating to ukrainian" do
