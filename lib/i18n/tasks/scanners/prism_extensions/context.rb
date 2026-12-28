@@ -31,7 +31,7 @@ module I18n::Tasks::Scanners
         !path.nil? && !path.end_with?(".rb")
       end
 
-      # @return [Boolean] whether the scanner runs with `prism: "rails"`.
+      # @return [Boolean] whether the scanner runs with `mode: "rails"`.
       def rails?
         @node.rails
       end

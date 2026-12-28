@@ -13,20 +13,20 @@ implements:
 - or both, e.g. for cells: `match` for a cell helper and `scopes` for the cell's relative keys.
 
 The Prism scanner does not read `search.ast_matchers` or `search.receiver_messages`, which are for the
-whitequark/parser scanner.
+whitequark/parser scanner. Both are deprecated, and i18n-tasks 2.0 removes them with that scanner.
 
 The agent skill in [SKILL.md](../SKILL.md) uses this reference for
 writing, registering and checking an extension.
 
 ## Built-in extensions and parser matchers
 
-| Class                       | `prism: "rails"`                                                  | `prism: "ruby"`                                  |
+| Class                       | `mode: "rails"`                                                  | `mode: "ruby"`                                  |
 |-----------------------------|-------------------------------------------------------------------|--------------------------------------------------|
 | `PrismExtensions::TranslationMethod` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
 | `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. An extension can replace it for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Ignored: model translations need the Rails mode |
 | `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Ignored: relative keys in mailers need the Rails mode |
 
-The Prism scanner does not read `ast_matchers`, and ignores it without a warning. Port a parser matcher to a subclass
+The Prism scanner does not read `ast_matchers`, and warns that it is deprecated. Port a parser matcher to a subclass
 of `TranslationMethod` (for `MessageReceiversMatcher` subclasses) or `Extension`.
 
 Differences from the parser scanner, kept as they are:
@@ -49,7 +49,7 @@ end
 
 ```yaml
 search:
-  prism: "rails"
+  mode: "rails"
   extensions:
     - OptionalTMethod
 ```
@@ -63,7 +63,7 @@ search:
 - A call with a configured name but another receiver, e.g. `Service.translate(...)`, is not a translation call, and
   translation calls in its arguments are found.
 
-`search.receiver_messages` stays as it is for the parser scanner. The Prism scanner does not read it: subclass
+`search.receiver_messages` is deprecated with the parser scanner. The Prism scanner does not read it: subclass
 `TranslationMethod` instead.
 
 ## match
@@ -90,7 +90,7 @@ end
 
 ```yaml
 search:
-  prism: "rails"
+  mode: "rails"
   extensions:
     - PageTitleExtension
 ```
@@ -197,7 +197,7 @@ end
 
 ```yaml
 search:
-  prism: "rails"
+  mode: "rails"
   extensions:
     - CellScopes
 ```
@@ -205,11 +205,11 @@ search:
 - The same `Extension` base class, implementing `scopes` instead of, or as well as, `match`.
 - Helpers: `template_path(file_path, root)` (the folders and the file name without extensions or the `_` of a
   partial, under `root`) and `class_path(context, suffix:)` (the class path without a suffix such as `"_cell"`).
-- The extensions in `search.extensions` that implement `scopes` are asked first, in the order listed. With `prism: "rails"`, the built-in
+- The extensions in `search.extensions` that implement `scopes` are asked first, in the order listed. With `mode: "rails"`, the built-in
   ones follow, in `PrismExtensions::RailsExtensions`: `Views` (files under the last `app/views/`, outside classes),
   `ViewComponent` (classes under `app/components/` and their templates, including sidecar templates), `Controller`
   (`*Controller` classes: the action, then the controller, as Rails looks them up) and `Mailer` (`*Mailer`
-  classes). With `prism: "ruby"`, only the configured ones are used.
+  classes). With `mode: "ruby"`, only the configured ones are used.
 - For ViewComponent in another folder, subclass `RailsExtensions::ViewComponent` and override `root`:
 
   ```ruby

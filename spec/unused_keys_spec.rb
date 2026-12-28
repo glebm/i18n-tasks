@@ -87,7 +87,7 @@ RSpec.describe "Unused keys" do
       "config/i18n-tasks.yml" => {
         base_locale: "en",
         locales: %w[en],
-        search: {paths: %w[app/], prism: "rails"}
+        search: {paths: %w[app/], mode: "rails"}
       }.to_yaml,
       "app/models/foo/bar.rb" => <<~RUBY,
         module Foo
@@ -151,7 +151,7 @@ RSpec.describe "Unused keys" do
     end
 
     context "with the Prism scanner" do
-      let(:search_config) { {prism: "rails"} }
+      let(:search_config) { {mode: "rails"} }
 
       it "finds the namespaced model's keys" do
         expect(task.used_tree.key_names).to include(
@@ -192,7 +192,7 @@ RSpec.describe "Unused keys" do
       "config/i18n-tasks.yml" => {
         base_locale: "en",
         locales: %w[en],
-        search: {paths: %w[app/], prism: "rails"}
+        search: {paths: %w[app/], mode: "rails"}
       }.to_yaml,
       "app/models/location.rb" => <<~RUBY,
         class Location < ApplicationRecord
@@ -234,7 +234,7 @@ RSpec.describe "Unused keys" do
           base_locale: "en",
           locales: %w[en es],
           data: {read: ["config/locales/*.yml"]},
-          search: {paths: %w[app/], prism: "rails"}
+          search: {paths: %w[app/], mode: "rails"}
         }.to_yaml,
         "app/models/location.rb" => "class Location < ApplicationRecord\nend\n",
         "app/models/datacenter.rb" => "class Datacenter < Location\nend\n",
@@ -270,7 +270,7 @@ RSpec.describe "Unused keys" do
         "config/i18n-tasks.yml" => {
           base_locale: "en",
           locales: %w[en],
-          search: {paths: %w[app/], prism: "rails"}
+          search: {paths: %w[app/], mode: "rails"}
         }.to_yaml,
         "app/models/location.rb" => "class Location < ApplicationRecord\nend\n",
         "app/models/datacenter.rb" => "class Datacenter < Location\nend\n",
@@ -306,7 +306,7 @@ RSpec.describe "Unused keys" do
         "config/i18n-tasks.yml" => {
           base_locale: "en",
           locales: %w[en],
-          search: {paths: %w[app/], prism: "rails"}
+          search: {paths: %w[app/], mode: "rails"}
         }.to_yaml,
         "app/controllers/events_controller.rb" => <<~RUBY,
           class EventsController < ApplicationController
@@ -341,7 +341,7 @@ RSpec.describe "Unused keys" do
           base_locale: "en",
           locales: %w[en],
           data: {external: ["config/locales/external/%{locale}.yml"]},
-          search: {paths: %w[app/], prism: "rails"}
+          search: {paths: %w[app/], mode: "rails"}
         }.to_yaml,
         "app/models/location.rb" => "class Location < ApplicationRecord\nend\n",
         "app/models/datacenter.rb" => "class Datacenter < Location\nend\n",
@@ -378,7 +378,7 @@ RSpec.describe "Unused keys" do
         "config/i18n-tasks.yml" => {
           base_locale: "en",
           locales: %w[en],
-          search: {paths: %w[app/], prism: "rails"}
+          search: {paths: %w[app/], mode: "rails"}
         }.to_yaml,
         "app/models/location.rb" => "class Location < ApplicationRecord\nend\n",
         "app/models/datacenter.rb" => "class Datacenter < Location\nend\n",
@@ -547,7 +547,7 @@ RSpec.describe "Unused keys" do
       }
     end
 
-    [{}, {"prism" => "rails"}, {"strict" => false}].each do |search_options|
+    [{}, {"mode" => "rails"}, {"strict" => false}].each do |search_options|
       context "with search options #{search_options}" do
         let(:search) { search_options }
 
@@ -619,7 +619,7 @@ RSpec.describe "Unused keys" do
 
   describe "a dynamic key and a dynamic key under it" do
     keys = ["category.\#{key}", "category.\#{key}.title"]
-    [keys, keys.reverse].product([{}, {"prism" => "ruby"}]).each do |ordered_keys, search_options|
+    [keys, keys.reverse].product([{}, {"mode" => "ruby"}]).each do |ordered_keys, search_options|
       context "when the source uses #{ordered_keys.join(" before ")} with #{search_options}" do
         in_test_app(
           "config/i18n-tasks.yml" => {

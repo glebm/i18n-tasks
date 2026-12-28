@@ -18,6 +18,7 @@ data:
 
 # Find translate calls
 search:
+  mode: "ruby"
   paths:
     - lib/
   exclude:

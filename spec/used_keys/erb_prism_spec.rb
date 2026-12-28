@@ -10,7 +10,7 @@ RSpec.describe "UsedKeysErbPrism" do
   let!(:prism_visitor) { "rails" }
 
   around do |ex|
-    task.config[:search] = {paths: paths, prism: prism_visitor}
+    task.config[:search] = {paths: paths, mode: prism_visitor}
     TestCodebase.in_test_app_dir(directory: "spec/fixtures/used_keys") { ex.run }
   end
 
