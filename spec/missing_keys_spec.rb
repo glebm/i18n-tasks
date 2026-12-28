@@ -604,4 +604,31 @@ RSpec.describe "MissingKeys" do
       end
     end
   end
+
+  # The Prism scanner gives each usage the keys it may use, as they are in the source
+  describe "a reference key that only the base locale has, with Prism" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de fr],
+                                  "search" => {"paths" => ["app/"], "mode" => "rails"}}.to_yaml,
+      "config/locales/en.yml" => {
+        "en" => {"link" => :target, "target" => "Target", "section_link" => :section, "section" => {"title" => "Title"}}
+      }.to_yaml,
+      "config/locales/de.yml" => {"de" => {"target" => "Ziel", "section" => {"title" => "Titel"}}}.to_yaml,
+      "config/locales/fr.yml" => {"fr" => {}}.to_yaml,
+      "app/models/a.rb" => %(I18n.t("link")\nI18n.t("section_link.title")\n)
+    )
+
+    it "does not report the translated target as missing" do
+      missing = I18n::Tasks::BaseTask.new.missing_locale_forest(types: %i[used]).to_siblings
+      expect(missing.key_names(root: true)).to contain_exactly(
+        "de.link", "de.section_link", "fr.link", "fr.section_link", "fr.target", "fr.section.title"
+      )
+    end
+
+    it "keeps the reference and the translated target when adding the missing keys" do
+      silence_stderr { capture_stdout { TestCodebase.run_cli("add-missing") } }
+      expect(YAML.unsafe_load_file("config/locales/en.yml")["en"]).to include("section_link" => :section)
+      expect(YAML.unsafe_load_file("config/locales/de.yml")["de"]).to include("target" => "Ziel", "section" => {"title" => "Titel"})
+    end
+  end
 end
