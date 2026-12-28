@@ -97,17 +97,22 @@ first that returns a match claims the call. The call's arguments are still scann
 
 ## 4. Register it
 
-Put the class in the project, e.g. `lib/i18n_tasks/page_title_extension.rb`, and load it from the config, which is
+Put the class in the project, e.g. `config/i18n_tasks/page_title_extension.rb`, and load it from the config, which is
 ERB:
 
 ```yaml
 # config/i18n-tasks.yml
-<% require "./lib/i18n_tasks/page_title_extension" %>
+<% require "./config/i18n_tasks/page_title_extension" %>
 search:
   mode: "rails"
   extensions:
     - PageTitleExtension
 ```
+
+Do not put it in `lib/` or `app/`. Rails eager loads `app/`, and `lib/` with `config.autoload_lib` (the default in new
+apps), in production, where i18n-tasks is usually not installed: the app would crash at boot. If the project already
+has extensions in `lib/i18n_tasks/`, move them and update the `require`, or add `i18n_tasks` to
+`config.autoload_lib(ignore: ...)` in `config/application.rb`.
 
 The Prism scanner does not read `ast_matchers` or `receiver_messages`, and only warns that they are deprecated. Port parser matchers (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and `receiver_messages` to the
 classes above, list those in `extensions`, and remove the old entries once `search.mode` is set. Remove `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` then too: the Rails mode
