@@ -387,7 +387,16 @@ module I18n::Tasks::Scanners
         fail ArgumentError, "search.extensions: #{class_name} must implement #match, #scopes or both. " \
                             "See #{PRISM_EXTENSIONS_DOC}"
       end
+      warn_node_format(class_name) if klass < PrismExtensions::NodeFormat
       klass
+    end
+
+    def warn_node_format(class_name)
+      return unless first_deprecation_warning?("search.extensions: #{class_name}")
+
+      warn_deprecated "search.extensions: #{class_name} is a subclass of a PrismExtensions class, which i18n-tasks 2.0 " \
+                      "will remove. Use the class of the same name in I18n::Tasks::Scanners::Extensions. Its #match " \
+                      "gets a call instead of a Prism node: #{PRISM_EXTENSIONS_DOC}#porting-from-prismextensions"
     end
 
     def skip_prism_comment?(comments)

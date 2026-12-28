@@ -1979,11 +1979,11 @@ RSpec.describe "PrismScanner" do
     end
 
     it "marks keys of other extensions as unknown" do
-      extension = Class.new(I18n::Tasks::Scanners::PrismExtensions::Extension) do
+      extension = Class.new(I18n::Tasks::Scanners::Extensions::Extension) do
         def messages = %i[cell_title]
 
-        def match(node, _context)
-          translation(literal_string(arguments(node).first.first))
+        def match(call, _context)
+          translation(literal_string(call.arguments.first))
         end
       end
       stub_const("CellTitleExtension", extension)

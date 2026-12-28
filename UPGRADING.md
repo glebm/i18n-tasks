@@ -30,12 +30,15 @@ Nothing has to change for 1.4. It warns about what 2.0 removes, so do these step
 
    If you have `prism:`, rename it to `mode:` and keep its value.
 
-3. **Remove settings that `mode` replaces:**
+3. **Remove or port what 2.0 drops:**
 
    - `ast_matchers` with `RailsModelMatcher` or `DefaultI18nSubjectMatcher`: remove them. `mode: "rails"` does both.
    - Your own `ast_matchers`, or `receiver_messages`: port them to a
      [Prism extension](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md)
      with `match`.
+   - Prism extensions written for 1.3, whose superclass is in `PrismExtensions`:
+     [port them](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md#porting-from-prismextensions).
+     Often only the superclass changes. The keys they find stay the same.
    - `relative_roots`: keep it if you have Slim, Haml or other templates. Ruby and ERB files no longer use it.
    - `# i18n-tasks-skip-prism` comments: remove them. 2.0 ignores them.
 

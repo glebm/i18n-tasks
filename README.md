@@ -490,7 +490,7 @@ The Prism scanner is extended with classes listed in `search.extensions`. Each o
 
 ```ruby
 # lib/i18n_tasks/it_method.rb
-class ItMethod < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
+class ItMethod < I18n::Tasks::Scanners::Extensions::TranslationMethod
   def messages = %i[it]          # method names
   def receivers = [nil, "It"]    # constant names, or nil for no receiver: it(".key") and It.it("key")
 end
@@ -505,11 +505,13 @@ search:
     - ItMethod
 ```
 
-For other calls, subclass `I18n::Tasks::Scanners::PrismExtensions::Extension` and implement `match(node, context)`, which gets the call and where it is: the file, class and method. Extensions from the config run before the Rails rules, so one can take over `human_attribute_name` for some models.
+For other calls, subclass `I18n::Tasks::Scanners::Extensions::Extension` and implement `match(call, context)`, which gets the call (its name, receiver and arguments) and where it is: the file, class and method. Extensions from the config run before the Rails rules, so one can take over `human_attribute_name` for some models.
 
 The Prism scanner does not read `ast_matchers` or `receiver_messages`, which are for the whitequark/parser scanner. The Rails mode handles what the built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` do on its own.
 
 The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by extensions that implement `scopes`: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. For cells, or components in another folder, implement `scopes(context)` in an `Extension` subclass. One class can implement both `match` and `scopes`.
+
+_Deprecated_: subclasses of `I18n::Tasks::Scanners::PrismExtensions`, the format of 1.3, still work. Their `match` gets a Prism node instead of a call. i18n-tasks 2.0 will remove them: see [how to port one](skills/i18n-tasks-prism-extension/references/prism-extensions.md#porting-from-prismextensions).
 
 See [the Prism extensions reference](skills/i18n-tasks-prism-extension/references/prism-extensions.md). The agent skill [i18n-tasks-prism-extension](skills/i18n-tasks-prism-extension/SKILL.md) writes, ports and checks extensions. To install it in Claude Code from this repository's plugin marketplace:
 
