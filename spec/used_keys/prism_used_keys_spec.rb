@@ -84,5 +84,19 @@ RSpec.describe "Keys used in Ruby and ERB files" do
         %w[oauth.show.title github.hooks.show.title notifier.hi.to notifier.hi.subject admin_notifier.hi.title]
       )
     end
+
+    # Rails looks up `o_auth` if the app sets the acronym for the autoloader only
+    it "follow the class's name if the locale has that key" do
+      File.write("config/locales/en.yml", {"en" => {"o_auth" => {"show" => {"title" => "T"}}}}.to_yaml)
+      expect(I18n::Tasks::BaseTask.new.unused_locale_forest.to_siblings.key_names(root: true)).to be_empty
+    end
+  end
+
+  describe "human on other receivers than model_name" do
+    let(:files) { {"app/models/user.rb" => "'x'.human\n[1].human\n(a || b).human\ndef f(model_name) = model_name.human\nt('k')\n"} }
+
+    it "does not stop the scan" do
+      expect(used_keys).to eq(%w[k])
+    end
   end
 end

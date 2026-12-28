@@ -356,7 +356,9 @@ module I18n::Tasks::Scanners::PrismScanners
         yield
         return true
       when :human
-        return false if node.receiver.nil? || node.receiver.name != :model_name
+        # Any other receiver, e.g. a String, may have no name
+        return false unless node.receiver.is_a?(Prism::CallNode) && node.receiver.name == :model_name
+
         rails_handle_model_name(node)
         yield
         return true
