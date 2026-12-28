@@ -1,4 +1,11 @@
-## Unreleased
+## v1.4.0
+
+### Highlights
+
+- `remove-unused` no longer deletes plural groups that your app reads by one form, such as `t("cats.one")`. [#894](https://github.com/glebm/i18n-tasks/pull/894)
+- `translate-missing` with OpenAI uses `gpt-6-luna` by default, as `gpt-4o-mini` shuts down on January 14, 2027, and tells the model where each text is used. See _Upgrading_.
+- `translate-missing` works with `deepl-rb` 4.x, and with any other service or tool through a class of your own.
+- i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. This release warns if your project has to change, and [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md) has the steps.
 
 ### Upgrading
 
@@ -11,7 +18,7 @@
 - i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. If you see a deprecation warning about it, follow [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md) to set `search.mode`. Do not run `remove-unused` before you have compared the reports as it says: keys your app uses can become unused. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 - If you set `search.prism`, rename it to `search.mode`. i18n-tasks 2.0 will remove `prism`. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 - If you wrote a Prism extension for 1.3 (`search.extensions`), it keeps working, but prints a deprecation warning. Change `PrismExtensions` to `Extensions` in its superclass, and if it has a `match` method, [port that](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md#porting-from-prismextensions). i18n-tasks 2.0 will remove `PrismExtensions`. [#918](https://github.com/glebm/i18n-tasks/pull/918)
-- If you followed the 1.3 README and put a Prism extension in `lib/i18n_tasks/`, move it to `config/i18n_tasks/` and update the `require` in the config, or add `i18n_tasks` to `config.autoload_lib(ignore: ...)`. Rails apps that use `autoload_lib` load everything in `lib/` in production, where they crash at boot if i18n-tasks is not installed.
+- If you followed the 1.3 README and put a Prism extension in `lib/i18n_tasks/`, move it to `config/i18n_tasks/` and update the `require` in the config, or add `i18n_tasks` to `config.autoload_lib(ignore: ...)`. Rails apps that use `autoload_lib` load everything in `lib/` in production, where they crash at boot if i18n-tasks is not installed. [#919](https://github.com/glebm/i18n-tasks/pull/919)
 
 ### Added
 
@@ -24,6 +31,7 @@
 - `translate-missing --backend=openai` uses `gpt-6-luna` by default instead of `gpt-4o-mini`, which OpenAI shuts down on January 14, 2027. See _Upgrading_. [#912](https://github.com/glebm/i18n-tasks/pull/912)
   - `openai_reasoning_effort` defaults to `none` for `gpt-6-luna`, which otherwise rejects the temperature. Nothing changes for other models.
 - `missing` no longer reports explicit `0` and `1` plural forms (`cats.0`), and `prune` no longer removes them, if the other locale has the plural group. [#901](https://github.com/glebm/i18n-tasks/pull/901)
+  - `missing` may now report other forms of such a group, such as `few` and `many` in Russian: a missing `0` or `1` used to hide them.
 - `BaseTask#plural_nodes` is deprecated: use `each_plural_group`. [#899](https://github.com/glebm/i18n-tasks/pull/899)
 - `translate-missing --backend=openai` sends each text's key along, such as `orders.status.open`, so that the model knows where a short text like "Open" is used. [#915](https://github.com/glebm/i18n-tasks/pull/915)
 - `translate-missing` with `openai` or `watsonx` sends interpolations as they are, such as `%{count} items` instead of `X__0 items`. Run `i18n-tasks check-consistent-interpolations` afterwards to find any that the model changed; it does not check the texts of array values. [#915](https://github.com/glebm/i18n-tasks/pull/915)
@@ -32,9 +40,9 @@
 
 ### Fixed
 
-- `unused` and `remove-unused` no longer report or remove keys that are in use, such as plural groups read by one form (`t("cats.one")`) or the rest of a section also read as a whole. [#894](https://github.com/glebm/i18n-tasks/pull/894)
+- `unused` and `remove-unused` no longer report or remove some keys that are in use: plural groups read by one form (`t("cats.one")`) or the rest of a section also read as a whole. [#894](https://github.com/glebm/i18n-tasks/pull/894)
 - `ignore_missing` can ignore a single plural form, such as `pl: ["*.other"]`: `missing` still reports the other missing forms. One locale's ignores no longer hide missing plural forms in other locales. See _Upgrading_. [#600](https://github.com/glebm/i18n-tasks/issues/600) [#705](https://github.com/glebm/i18n-tasks/issues/705)
-- `add-missing -v` and `tree-set-value` keep `%{key}`, `%{human_key}` and the other placeholder names in the values they insert, instead of replacing them too: `TRME %{value}` on `Press %{key}` gives `TRME Press %{key}`.
+- `add-missing -v` and `tree-set-value` keep `%{key}`, `%{human_key}` and the other placeholder names in the values they insert, instead of replacing them too: `TRME %{value}` on `Press %{key}` gives `TRME Press %{key}`. [#903](https://github.com/glebm/i18n-tasks/pull/903)
 - Prism: relative keys in a controller method that an action or a `before_action` only calls through other methods are found, so `unused` and `remove-unused` no longer report or remove them. `missing` may report such keys that have no translation. [#907](https://github.com/glebm/i18n-tasks/pull/907) [#908](https://github.com/glebm/i18n-tasks/pull/908)
   - Every method in `before_action :load_event, :authorize` is followed, not only the first.
 - `translate-missing --backend=openai` sends the same system prompt with every batch of 50 texts, instead of adding the JSON instruction once more each time. [#914](https://github.com/glebm/i18n-tasks/pull/914)

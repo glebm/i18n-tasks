@@ -4,7 +4,11 @@ Steps for people and coding agents. [CHANGES.md](https://github.com/glebm/i18n-t
 
 ## From 1.3 to 1.4
 
-Nothing has to change for 1.4. It warns about what 2.0 removes, so do these steps before you upgrade to 2.0.
+Most projects can upgrade to 1.4 without changes. Read
+["Upgrading" in the 1.4.0 release notes](https://github.com/glebm/i18n-tasks/blob/main/CHANGES.md#v140) first if you
+translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing`, or have a Prism extension in `lib/`.
+
+1.4 also warns about what 2.0 removes. Do these steps before you upgrade to 2.0.
 
 > **Do not run `remove-unused` until step 5 is done.** After you change the scanner, `unused` can list keys that your app
 > uses, and `remove-unused` would delete them.
@@ -76,7 +80,16 @@ Nothing has to change for 1.4. It warns about what 2.0 removes, so do these step
    `unused_locale_forest`, `inconsistent_interpolations` to `inconsistent_interpolations_locale_forest`, and
    `leaves.count` to `key_count`.
 
-7. **Run your specs and `bundle exec i18n-tasks health`.** You are done when neither prints `[DEPRECATED]`.
+7. **Check your translation backend**, if you use `translate-missing`. Only that command prints these warnings:
+
+   - `deepl-rb` 3.x: upgrade the gem to 4.x, and remove `deepl_version` and `DEEPL_VERSION`.
+   - DeepL with a target locale `en` or `pt`: map it to a variant, such as `en-US` or `pt-BR`, in `deepl_locale_aliases`.
+   - `translation.api_key` for Google Translate: rename it to `google_translate_api_key`.
+   - `backend: yandex`: switch to another backend.
+
+8. **Run your specs and `bundle exec i18n-tasks health`.** You are done when neither prints `[DEPRECATED]`. If you have
+   custom tasks or other code that calls i18n-tasks, run it too, and look its warnings up in
+   [DEPRECATIONS.md](https://github.com/glebm/i18n-tasks/blob/main/DEPRECATIONS.md).
 
 ## From 1.4 to 2.0
 
