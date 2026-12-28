@@ -55,6 +55,7 @@
   - `deepl_glossary_ids` lookup matches DeepL's lowercase glossary language codes, including locale aliases.
   - With `deepl-rb` 4.x, `DEEPL_SERVER_URL` is used when `deepl_host` is blank, requests time out after 60 seconds per attempt as on 3.x, and `deepl_options: {glossary_id: ...}` is mapped to the `glossary` option.
 - `translate-missing` translates lists whose items have several texts, such as a FAQ with a `question` and an `answer` per item, instead of failing with "You can't set the item's current value to be greater than the total". The progress bar now counts texts, so it reaches 100%. [#923](https://github.com/glebm/i18n-tasks/pull/923)
+- Prism: i18n-tasks requires `prism` 1.3 or later. With an older version, the Prism scanner failed with "undefined method 'comments'". If your `Gemfile.lock` has an older one, `bundle update i18n-tasks` updates it too. [#924](https://github.com/glebm/i18n-tasks/pull/924)
 - `check-prism` uses the `rails` mode in Rails apps that don't list the `rails` gem. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 
 ### Performance

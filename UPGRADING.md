@@ -80,7 +80,7 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
    `unused_locale_forest`, `inconsistent_interpolations` to `inconsistent_interpolations_locale_forest`, and
    `leaves.count` to `key_count`.
 
-7. **Check your translation backend**, if you use `translate-missing`. Only that command prints these warnings:
+7. **Check your translation backend**, if you use `translate-missing` or `tree-translate`. Only they print these warnings:
 
    - `deepl-rb` 3.x: upgrade the gem to 4.x, and remove `deepl_version` and `DEEPL_VERSION`.
    - DeepL with a target locale `en` or `pt`: map it to a variant, such as `en-US` or `pt-BR`, in `deepl_locale_aliases`.
