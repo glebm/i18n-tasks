@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "call"
+
 module I18n::Tasks::Scanners
   module Extensions
     # Where in the code a call is: the file, the class and the method around it.
@@ -68,11 +70,15 @@ module I18n::Tasks::Scanners
       # The model a constant names, resolved like the scanner resolves `User.human_attribute_name`: within the
       # modules around the call. Only available in #match.
       #
-      # @param node [Prism::Node, nil] e.g. the receiver of the call.
+      # @param expression [Expression, nil] e.g. the receiver of the call.
       # @return [String, nil] the model's key, e.g. "admin/user" for `Admin::User`; the current class's for nil,
       #   `self` and `self.class`; nil for anything else.
-      def model_key(node)
-        @visitor&.model_key(node)
+      # @raise [ArgumentError] for a {Call}, which is not a model.
+      def model_key(expression)
+        fail ArgumentError, "model_key takes a receiver or an argument of the call, not the call" if expression.is_a?(Call)
+
+        # Extensions in the format of 1.3 pass a Prism::Node.
+        @visitor&.model_key(expression.is_a?(Expression) ? expression.prism_node : expression)
       end
 
       # @param model_key [String] e.g. "admin/user"

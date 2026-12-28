@@ -25,11 +25,14 @@ module I18n::Tasks::Scanners::Extensions
       [nil, "I18n"]
     end
 
-    def match(node, _context = nil)
-      return unless receiver?(node.receiver)
+    def match(call, _context = nil)
+      receiver = call.receiver
+      return unless receiver?(receiver)
+
+      node = call.prism_node
 
       # With `search.strict: false`, dynamic keys are kept with the source of their dynamic parts.
-      # Read without #arguments and #translation, which copy the arguments, as this runs for every translation call.
+      # Read without Call#arguments and #translation, which copy the arguments, as this runs for every translation call.
       # A value that cannot be read stays Arguments::DYNAMIC, which the scope check rejects like nil.
       args, keywords = I18n::Tasks::Scanners::PrismScanners::Arguments.read(node, strict: strict?)
       key = args.first
@@ -37,7 +40,7 @@ module I18n::Tasks::Scanners::Extensions
 
       Match.new(
         # Only calls without a receiver have relative keys: `I18n.t(".key")` is the key "key".
-        key: node.receiver ? key.delete_prefix(".") : key,
+        key: receiver ? key.delete_prefix(".") : key,
         raw_key: key,
         options: keywords,
         candidate_keys: NO_CANDIDATE_KEYS,
@@ -53,10 +56,10 @@ module I18n::Tasks::Scanners::Extensions
 
     private
 
-    def receiver?(node)
-      return receiver_names.include?(nil) if node.nil?
+    def receiver?(receiver)
+      return receiver_names.include?(nil) if receiver.nil?
 
-      name = constant_name(node)
+      name = receiver.constant_name
       !name.nil? && receiver_names.include?(name.delete_prefix("::"))
     end
 
