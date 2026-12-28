@@ -262,9 +262,9 @@ module I18n::Tasks
     private
 
     # @return [PluralUsage, nil] the plural groups that the source never uses with `count:`, or nil when none can be
-    #   skipped: without Prism, with `search.plural_usage: false`, or when the base locale has all plural forms.
+    #   skipped: with `search.plural_usage: false`, or when the base locale has all plural forms.
     def plural_usage(base)
-      return unless search_config.fetch(:plural_usage, true) && prism_scanner_active?
+      return unless search_config.fetch(:plural_usage, true)
 
       candidates = incomplete_plural_groups(base)
       return if candidates.empty?
@@ -295,11 +295,6 @@ module I18n::Tasks
         groups << path.to_s unless Set.new(node.children.map { |c| c.key.to_sym }).superset?(required_keys)
       end
       groups
-    end
-
-    def prism_scanner_active?
-      configs = search_config[:scanners].map { |(_class_name, args)| args }
-      [search_config, *configs].any? { |conf| conf && Scanners::RubyScanner.mode(conf) }
     end
   end
 end

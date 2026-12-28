@@ -96,8 +96,7 @@ RSpec.describe "Command output" do
     "tree-mv-all-locales" => ["tree-mv", "-a", "b", "z", tree],
     "tree-subtract" => ["tree-subtract", "--nostdin", tree, other_tree],
     "tree-set-value" => ["tree-set-value", "-v", "X", "-p", "b.*", tree],
-    "tree-convert" => ["tree-convert", "-f", "yaml", "-t", "keys", tree],
-    "check-prism" => %w[check-prism --prism_mode rails]
+    "tree-convert" => ["tree-convert", "-f", "yaml", "-t", "keys", tree]
   }
 
   cases.each do |name, argv|

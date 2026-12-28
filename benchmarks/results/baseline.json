@@ -1,10 +1,5 @@
 {
   "scanning/small": {
-    "RubyScanner/parser (small)": {
-      "ips": 85.14,
-      "ips_sd": 1,
-      "microseconds": 11745.33
-    },
     "RubyScanner/prism  (small)": {
       "ips": 520.55,
       "ips_sd": 5,
@@ -22,11 +17,6 @@
     }
   },
   "scanning/medium": {
-    "RubyScanner/parser (medium)": {
-      "ips": 9.34,
-      "ips_sd": 0,
-      "microseconds": 107064.63
-    },
     "RubyScanner/prism  (medium)": {
       "ips": 53.15,
       "ips_sd": 2,
@@ -233,18 +223,6 @@
       "ips": 0.18,
       "ips_sd": 0,
       "microseconds": 5463508.26
-    }
-  },
-  "end_to_end/backend_comparison": {
-    "used_tree — parser AST (medium)": {
-      "ips": 2.4,
-      "ips_sd": 0,
-      "microseconds": 415864.89
-    },
-    "used_tree — prism (medium)": {
-      "ips": 3.1,
-      "ips_sd": 0,
-      "microseconds": 322536.32
     }
   }
 }

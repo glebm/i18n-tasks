@@ -7,17 +7,9 @@ RSpec.describe "UsedKeysRuby" do
   let(:extra_search_config) { {} }
   let(:paths) { %w[a.rb] }
   let(:strict) { true }
-  let(:ast_matchers) do
-    %w[
-      I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher
-      I18n::Tasks::Scanners::AstMatchers::DefaultI18nSubjectMatcher
-    ]
-  end
 
   around do |ex|
-    I18n::Tasks::Configuration::DEFAULTS[:search][:ast_matchers].clear
-    ast_matchers.each { |matcher| I18n::Tasks.add_ast_matcher(matcher) }
-    task.config[:search] = {paths: paths, strict: strict}.merge(
+    task.config[:search] = {paths: paths, strict: strict, mode: "rails"}.merge(
       extra_search_config
     )
     TestCodebase.in_test_app_dir(directory: "spec/fixtures/used_keys") do
@@ -29,149 +21,205 @@ RSpec.describe "UsedKeysRuby" do
     used_keys = task.used_tree
     expect(used_keys.size).to eq(1)
     leaves = leaves_to_hash(used_keys.leaves.to_a)
-    expect(leaves.size).to(eq(6))
+    expect(leaves.size).to eq(8)
     expect(leaves.keys.sort).to(
       match_array(
         %w[
           a
+          activerecord.attributes.a.name
           activerecord.attributes.absolute.attribute
           activerecord.attributes.archive.name
           activerecord.attributes.product/status.active
-          activerecord.models.user
+          activerecord.models.a.other
+          activerecord.models.user.other
           service.what
         ]
       )
     )
-
-    expect_node_key_data(
-      leaves["a"],
-      "a",
-      occurrences:
-        make_occurrences(
-          [
-            {
-              path: "a.rb",
-              pos: 23,
-              line_num: 3,
-              line_pos: 4,
-              line: "    t('a')",
-              raw_key: "a"
-            },
-            {
-              path: "a.rb",
-              pos: 52,
-              line_num: 7,
-              line_pos: 4,
-              line: "    I18n.t('a')",
-              raw_key: "a"
-            }
-          ]
-        )
-    )
-
-    expect_node_key_data(
-      leaves["activerecord.attributes.absolute.attribute"],
-      "activerecord.attributes.absolute.attribute",
-      occurrences:
-        make_occurrences(
-          [
-            {
-              path: "a.rb",
-              pos: 159,
-              line_num: 13,
-              line_pos: 4,
-              line: "    I18n.t('activerecord.attributes.absolute.attribute')",
-              raw_key: "activerecord.attributes.absolute.attribute"
-            },
-            {
-              path: "a.rb",
-              pos: 216,
-              line_num: 14,
-              line_pos: 4,
-              line:
-                "    translate('activerecord.attributes.absolute.attribute')",
-              raw_key: "activerecord.attributes.absolute.attribute"
-            }
-          ]
-        )
-    )
-
-    expect_node_key_data(
-      leaves["activerecord.attributes.archive.name"],
-      "activerecord.attributes.archive.name",
-      occurrences:
-        make_occurrences(
-          [
-            {
-              path: "a.rb",
-              pos: 276,
-              line_num: 15,
-              line_pos: 4,
-              line: "    Archive.human_attribute_name(:name)",
-              raw_key: "activerecord.attributes.archive.name"
-            }
-          ]
-        )
-    )
-
-    expect_node_key_data(
-      leaves["activerecord.models.user"],
-      "activerecord.models.user",
-      occurrences:
-        make_occurrences(
-          [
-            {
-              path: "a.rb",
-              pos: 316,
-              line_num: 16,
-              line_pos: 4,
-              line: "    User.model_name.human(count: 2)",
-              raw_key: "activerecord.models.user"
-            }
-          ]
-        )
-    )
-
-    expect_node_key_data(
-      leaves["service.what"],
-      "service.what",
-      occurrences:
-        make_occurrences(
-          [
-            {
-              path: "a.rb",
-              pos: 130,
-              line_num: 12,
-              line_pos: 4,
-              line: "    Service.translate(:what)",
-              raw_key: "service.what"
-            }
-          ]
-        )
-    )
-
-    expect_node_key_data(
-      leaves["activerecord.attributes.product/status.active"],
-      "activerecord.attributes.product/status.active",
-      occurrences:
-        make_occurrences(
-          [
-            {
-              path: "a.rb",
-              pos: 408,
-              line_num: 18,
-              line_pos: 4,
-              line: "    Product.human_attribute_name(\"status.active\")",
-              raw_key: "activerecord.attributes.product/status.active"
-            }
-          ]
-        )
-    )
   end
 
-  it "does not produce a key for human_attribute_name with interpolated string argument" do
-    leaves = leaves_to_hash(task.used_tree.leaves.to_a)
-    expect(leaves.keys.count { |k| k.include?("product/status") }).to eq(1)
+  describe "key verification" do
+    let(:leaves) do
+      used_keys = task.used_tree
+      leaves_to_hash(used_keys.leaves.to_a)
+    end
+
+    it "verifies key 'a'" do
+      expect_node_key_data(
+        leaves["a"],
+        "a",
+        occurrences:
+          make_occurrences(
+            [
+              {
+                path: "a.rb",
+                pos: 23,
+                line_num: 3,
+                line_pos: 4,
+                line: "    t('a')",
+                raw_key: "a",
+                candidate_keys: ["a"],
+                plural: false
+              },
+              {
+                path: "a.rb",
+                pos: 52,
+                line_num: 7,
+                line_pos: 4,
+                line: "    I18n.t('a')",
+                raw_key: "a",
+                candidate_keys: ["a"],
+                plural: false
+              }
+            ]
+          )
+      )
+    end
+
+    it "verifies key 'activerecord.attributes.absolute.attribute'" do
+      expect_node_key_data(
+        leaves["activerecord.attributes.absolute.attribute"],
+        "activerecord.attributes.absolute.attribute",
+        occurrences:
+          make_occurrences(
+            [
+              {
+                path: "a.rb",
+                pos: 159,
+                line_num: 13,
+                line_pos: 4,
+                line: "    I18n.t('activerecord.attributes.absolute.attribute')",
+                raw_key: "activerecord.attributes.absolute.attribute",
+                candidate_keys: [
+                  "activerecord.attributes.absolute.attribute"
+                ],
+                plural: false
+              },
+              {
+                path: "a.rb",
+                pos: 216,
+                line_num: 14,
+                line_pos: 4,
+                line:
+                  "    translate('activerecord.attributes.absolute.attribute')",
+                raw_key: "activerecord.attributes.absolute.attribute",
+                candidate_keys: [
+                  "activerecord.attributes.absolute.attribute"
+                ],
+                plural: false
+              }
+            ]
+          )
+      )
+    end
+
+    it "verifies key 'activerecord.attributes.archive.name'" do
+      expect_node_key_data(
+        leaves["activerecord.attributes.archive.name"],
+        "activerecord.attributes.archive.name",
+        occurrences:
+          make_occurrences(
+            [
+              {
+                path: "a.rb",
+                pos: 276,
+                line_num: 15,
+                line_pos: 4,
+                line: "    Archive.human_attribute_name(:name)",
+                raw_key: "activerecord.attributes.archive.name",
+                candidate_keys: [
+                  "activerecord.attributes.archive.name",
+                  "attributes.name"
+                ],
+                plural: true
+              }
+            ]
+          )
+      )
+    end
+
+    it "verifies key 'activerecord.models.user.other'" do
+      expect_node_key_data(
+        leaves["activerecord.models.user.other"],
+        "activerecord.models.user.other",
+        occurrences:
+          make_occurrences(
+            [
+              {
+                path: "a.rb",
+                pos: 316,
+                line_num: 16,
+                line_pos: 4,
+                line: "    User.model_name.human(count: 2)",
+                raw_key: "activerecord.models.user.other",
+                candidate_keys: [
+                  "activerecord.models.user.other",
+                  "activerecord.models.user"
+                ],
+                plural: true
+              }
+            ]
+          )
+      )
+    end
+
+    it "verifies key 'activerecord.attributes.product/status.active'" do
+      expect_node_key_data(
+        leaves["activerecord.attributes.product/status.active"],
+        "activerecord.attributes.product/status.active",
+        occurrences:
+          make_occurrences(
+            [
+              {
+                path: "a.rb",
+                pos: 408,
+                line_num: 18,
+                line_pos: 4,
+                line: "    Product.human_attribute_name(\"status.active\")",
+                raw_key: "activerecord.attributes.product/status.active",
+                candidate_keys: [
+                  "activerecord.attributes.product/status.active",
+                  "activerecord.attributes.status.active",
+                  "attributes.status.active",
+                  "attributes.active"
+                ],
+                plural: true
+              }
+            ]
+          )
+      )
+    end
+
+    it "does not crash or produce a key for human_attribute_name with interpolated string argument" do
+      expect { leaves }.not_to raise_error
+      expect(leaves.keys.count { |k| k.include?("product/status") }).to eq(1)
+    end
+
+    it "does not produce a key for t with unresolvable method call scope" do
+      expect(leaves.keys).not_to include("shorthand_scope_key")
+      expect(leaves.keys).not_to include("chained_scope_key")
+    end
+
+    it "verifies key 'service.what'" do
+      expect_node_key_data(
+        leaves["service.what"],
+        "service.what",
+        occurrences:
+          make_occurrences(
+            [
+              {
+                path: "a.rb",
+                pos: 130,
+                line_num: 12,
+                line_pos: 4,
+                line: "    Service.translate(:what)",
+                raw_key: "service.what",
+                candidate_keys: ["service.what"]
+              }
+            ]
+          )
+      )
+    end
   end
 
   describe "strict = false" do
@@ -180,8 +228,23 @@ RSpec.describe "UsedKeysRuby" do
     it "#used_keys" do
       used_keys = task.used_tree
       expect(used_keys.size).to eq(1)
-      leaves = used_keys.leaves.to_a
-      expect(leaves.size).to(eq(7))
+      leaves = leaves_to_hash(used_keys.leaves.to_a)
+      expect(leaves.size).to(eq(9))
+
+      expect(leaves.keys.sort).to(
+        match_array(
+          %w[
+            a
+            activerecord.attributes.a.name
+            activerecord.attributes.absolute.attribute
+            activerecord.attributes.archive.name
+            activerecord.attributes.product/status.active
+            activerecord.models.a.other
+            activerecord.models.user.other
+            service.what
+          ] + ["ignore.\#{SCOPE_CONSTANT}.ignore_array"]
+        )
+      )
     end
 
     it "does not produce a key for human_attribute_name with interpolated string argument" do
@@ -190,30 +253,13 @@ RSpec.describe "UsedKeysRuby" do
     end
   end
 
-  describe "without rails_model matcher" do
-    let(:ast_matchers) { [] }
-
-    it "#used_keys" do
-      used_keys = task.used_tree
-      expect(used_keys.size).to eq(1)
-      leaves = used_keys.leaves.to_a
-      expect(leaves.size).to(eq(3))
-    end
-  end
-
-  describe "relative_roots" do
+  describe "relative keys" do
     let(:paths) do
       %w[
         app/components/event_component.rb
         app/controllers/events_controller.rb
         app/mailers/user_mailer.rb
       ]
-    end
-    let(:extra_search_config) do
-      {
-        relative_roots: %w[app/components app/controllers app/mailers],
-        relative_exclude_method_name_paths: %w[app/components]
-      }
     end
 
     it "#used_keys" do
@@ -226,7 +272,7 @@ RSpec.describe "UsedKeysRuby" do
             absolute_key
             event_component.key
             events.create.relative_key
-            events.method_a.from_before_action
+            events.create.from_before_action
             user_mailer.welcome_notification.subject
             very_absolute_key
           ]
@@ -245,7 +291,11 @@ RSpec.describe "UsedKeysRuby" do
                 line_num: 3,
                 line_pos: 4,
                 line: '    t(".key")',
-                raw_key: ".key"
+                raw_key: ".key",
+                candidate_keys: [
+                  "event_component.key"
+                ],
+                plural: false
               }
             ]
           )
@@ -263,7 +313,9 @@ RSpec.describe "UsedKeysRuby" do
                 line_num: 4,
                 line_pos: 4,
                 line: '    t("absolute_key")',
-                raw_key: "absolute_key"
+                raw_key: "absolute_key",
+                candidate_keys: ["absolute_key"],
+                plural: false
               },
               {
                 path: "app/controllers/events_controller.rb",
@@ -271,7 +323,8 @@ RSpec.describe "UsedKeysRuby" do
                 line_num: 6,
                 line_pos: 4,
                 line: '    t("absolute_key")',
-                raw_key: "absolute_key"
+                raw_key: "absolute_key",
+                candidate_keys: ["absolute_key"]
               }
             ]
           )
@@ -289,7 +342,8 @@ RSpec.describe "UsedKeysRuby" do
                 line_num: 5,
                 line_pos: 4,
                 line: '    t(".relative_key")',
-                raw_key: ".relative_key"
+                raw_key: ".relative_key",
+                candidate_keys: %w[events.create.relative_key events.relative_key]
               }
             ]
           )
@@ -307,7 +361,8 @@ RSpec.describe "UsedKeysRuby" do
                 line_num: 7,
                 line_pos: 4,
                 line: '    I18n.t("very_absolute_key")',
-                raw_key: "very_absolute_key"
+                raw_key: "very_absolute_key",
+                candidate_keys: ["very_absolute_key"]
               }
             ]
           )
@@ -325,11 +380,29 @@ RSpec.describe "UsedKeysRuby" do
                 line_num: 4,
                 line_pos: 20,
                 line: "      mail subject: default_i18n_subject",
-                raw_key: "user_mailer.welcome_notification.subject"
+                raw_key: ".subject",
+                candidate_keys: [
+                  "user_mailer.welcome_notification.subject"
+                ],
+                plural: false
               }
             ]
           )
       )
+    end
+  end
+
+  describe "ViewComponent" do
+    let(:paths) { %w[app/components/example_component.rb app/components/namespaced/example_component.rb] }
+
+    it "#used_keys - ruby" do
+      used_keys = task.used_tree
+      leaves = leaves_to_hash(used_keys.leaves.to_a)
+
+      expect(leaves.keys).to match_array(%w[
+        example_component.title
+        namespaced.example_component.title
+      ])
     end
   end
 

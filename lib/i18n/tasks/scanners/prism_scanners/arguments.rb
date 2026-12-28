@@ -14,7 +14,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # @param strict [Boolean] if false, interpolated strings and symbols are read with the source of their dynamic
     #   parts kept, e.g. `"a.#{x}"`, and an element of an array that cannot be read statically is read as its
-    #   source, e.g. `\#{action_name}`, as the legacy scanner does with `search.strict: false`.
+    #   source, e.g. `\#{action_name}`, as with `search.strict: false`.
     # @return [Array(Array, Hash)] the positional arguments and the keyword arguments, with String keys
     def read(call_node, strict: true)
       arguments = call_node.arguments&.arguments || []

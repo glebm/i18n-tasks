@@ -10,11 +10,7 @@ module I18n
       #   of a locale that is not configured (e.g. `en-GB` keys in `en.yml`): those are under that locale.
       def unused_locale_forest(locales: nil, strict: nil)
         locales = Array(locales).presence || self.locales
-        strict = strict?(strict)
-        return unused_forest(locales, strict: strict) if strict
-
-        # `used_in_expr?` scans the source again, non-strictly
-        parse_cache.retain { unused_forest(locales, strict: strict) }
+        unused_forest(locales, strict: strict?(strict))
       end
 
       # @param [String] locale

@@ -142,16 +142,12 @@ RSpec.describe "Unused keys" do
       }
     end
 
-    context "with RailsModelMatcher" do
-      let(:search_config) { {ast_matchers: %w[I18n::Tasks::Scanners::AstMatchers::RailsModelMatcher]} }
+    context "with mode: rails" do
+      let(:search_config) { {mode: "rails"} }
 
       it "does not report the namespaced model's localizations as unused" do
         expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to be_empty
       end
-    end
-
-    context "with the Prism scanner" do
-      let(:search_config) { {mode: "rails"} }
 
       it "finds the namespaced model's keys" do
         expect(task.used_tree.key_names).to include(

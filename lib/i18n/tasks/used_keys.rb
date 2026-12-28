@@ -24,8 +24,8 @@ module I18n::Tasks
         ["::I18n::Tasks::Scanners::ErbAstScanner", {only: %w[*.erb]}],
         ["::I18n::Tasks::Scanners::PatternWithScopeScanner", {exclude: %w[*.erb *.rb]}]
       ],
+      mode: "rails",
       extensions: [],
-      ast_matchers: [],
       strict: true
     }.freeze
 
@@ -40,6 +40,14 @@ module I18n::Tasks
       include: "rename it to `search.only`",
       ignore_lines: "set it as an option of the pattern scanner in `search.scanners`",
       exclude_method_name_paths: "rename it to `search.relative_exclude_method_name_paths`"
+    }.freeze
+
+    # Removed with the whitequark/parser scanner. They could also be set for one of `search.scanners`.
+    REMOVED_PARSER_SETTINGS = {
+      prism: "rename it to `search.mode`, with the value \"rails\" or \"ruby\"",
+      ast_matchers: "remove it if it lists only RailsModelMatcher and DefaultI18nSubjectMatcher, which `mode: \"rails\"` " \
+                    "replaces. Port your own matchers to `search.extensions`",
+      receiver_messages: "use an extension in `search.extensions`"
     }.freeze
 
     # Find all keys in the source and return a forest with the keys in absolute form and their occurrences.
@@ -93,8 +101,7 @@ module I18n::Tasks
     def search_config
       @search_config ||= begin
         conf = (config[:search] || {}).deep_symbolize_keys
-        fail_on_removed_search_settings!(conf)
-        merge_scanner_configs(SEARCH_DEFAULTS, conf).freeze
+        merge_scanner_configs(SEARCH_DEFAULTS, conf).freeze.tap { |merged| fail_on_removed_search_settings!(conf, merged[:scanners]) }
       end
     end
 
@@ -130,9 +137,12 @@ module I18n::Tasks
     private
 
     # @param conf [Hash] the `search` config, without the defaults
-    def fail_on_removed_search_settings!(conf)
-      removed = REMOVED_SEARCH_SETTINGS.filter_map do |name, advice|
-        "- `search.#{name}`: #{advice}" if setting_present?(conf[name])
+    # @param scanners [Array<[String, Hash]>] with the scanners added by {Tasks.add_scanner}
+    def fail_on_removed_search_settings!(conf, scanners)
+      scanner_options = scanners.filter_map { |(_class_name, options)| options }
+      removed = REMOVED_SEARCH_SETTINGS.merge(REMOVED_PARSER_SETTINGS).filter_map do |name, advice|
+        configs = REMOVED_PARSER_SETTINGS.key?(name) ? [conf, *scanner_options] : [conf]
+        "- `search.#{name}`: #{advice}" if configs.any? { |config| setting_present?(config[name]) }
       end
       removed << "- `relative_roots`: move it under `search`" if setting_present?(config[:relative_roots])
       return if removed.empty?

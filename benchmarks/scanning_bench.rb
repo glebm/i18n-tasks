@@ -2,8 +2,7 @@
 
 # Benchmarks for the source-code scanning hot path.
 #
-# Measures per-scanner throughput (IPS) for Ruby (parser AST and Prism backends)
-# and ERB scanning across fixture scales.
+# Measures per-scanner throughput (IPS) for Ruby and ERB scanning across fixture scales.
 #
 # Usage:
 #   bundle exec ruby benchmarks/scanning_bench.rb
@@ -57,9 +56,6 @@ all_suites = []
   shared_reader = I18n::Tasks::Scanners::Files::CachingFileReader.new
   build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
     only_pattern: ["*.rb"], shared_provider: shared_provider,
-    shared_reader: shared_reader, mode: nil).keys
-  build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
-    only_pattern: ["*.rb"], shared_provider: shared_provider,
     shared_reader: shared_reader, mode: "rails").keys
   build_scanner(I18n::Tasks::Scanners::ErbAstScanner, app_dir,
     only_pattern: ["*.erb"], shared_provider: shared_provider,
@@ -70,12 +66,6 @@ all_suites = []
 
   suite = Benchmark.ips do |x|
     x.config(warmup: 3, time: 10)
-
-    x.report("RubyScanner/parser (#{scale})") do
-      build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
-        only_pattern: ["*.rb"], shared_provider: shared_provider,
-        shared_reader: shared_reader, mode: nil).keys
-    end
 
     x.report("RubyScanner/prism  (#{scale})") do
       build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
@@ -109,14 +99,7 @@ if MEMORY_PROFILE
   # Warm caches so memory report reflects only parse allocations
   build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
     only_pattern: ["*.rb"], shared_provider: shared_provider,
-    shared_reader: shared_reader, mode: nil).keys
-
-  BenchHelper.header("Memory profile — RubyScanner/parser (medium)")
-  MemoryProfiler.report do
-    build_scanner(I18n::Tasks::Scanners::RubyScanner, app_dir,
-      only_pattern: ["*.rb"], shared_provider: shared_provider,
-      shared_reader: shared_reader, mode: nil).keys
-  end.pretty_print(scale_bytes: true, detailed_report: false)
+    shared_reader: shared_reader, mode: "rails").keys
 
   BenchHelper.header("Memory profile — RubyScanner/prism (medium)")
   MemoryProfiler.report do

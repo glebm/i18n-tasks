@@ -577,26 +577,17 @@ RSpec.describe "MissingKeys" do
       end
     end
 
-    context "with a scanner listed by its class name only" do
+    context "without search.mode, with a scanner listed by its class name only" do
       let(:search) { {"paths" => ["app/"], "scanners" => ["::I18n::Tasks::Scanners::RubyScanner"]} }
       let(:app_files) { model(%(t("items"))) }
 
-      it "reports every plural group, as without Prism" do
-        expect(missing_plural_groups).to include("items")
+      it "skips groups used only without count:" do
+        expect(missing_plural_groups).not_to include("items")
       end
     end
 
     context "with search.plural_usage: false" do
       let(:search) { {"paths" => ["app/"], "mode" => "rails", "plural_usage" => false} }
-      let(:app_files) { model(%(t("items"))) }
-
-      it "reports every plural group" do
-        expect(missing_plural_groups).to include("items")
-      end
-    end
-
-    context "without Prism" do
-      let(:search) { {"paths" => ["app/"]} }
       let(:app_files) { model(%(t("items"))) }
 
       it "reports every plural group" do

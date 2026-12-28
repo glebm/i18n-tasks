@@ -23,6 +23,9 @@ RSpec.describe "Settings removed in 2.0" do
     "search.ignore_lines" => [{"search" => {"ignore_lines" => %w[#]}}, /option of the pattern scanner/],
     "search.exclude_method_name_paths" => [{"search" => {"exclude_method_name_paths" => %w[app/x]}},
       /rename it to `search\.relative_exclude_method_name_paths`/],
+    "search.prism" => [{"search" => {"prism" => "ruby"}}, /rename it to `search\.mode`/],
+    "search.ast_matchers" => [{"search" => {"ast_matchers" => %w[MyMatcher]}}, /Port your own matchers to `search\.extensions`/],
+    "search.receiver_messages" => [{"search" => {"receiver_messages" => [[nil, "it"]]}}, /use an extension/],
     "relative_roots" => [{"relative_roots" => %w[app/cells]}, /move it under `search`/]
   }.each do |name, (removed, advice)|
     context "with #{name}" do
@@ -33,6 +36,31 @@ RSpec.describe "Settings removed in 2.0" do
           expect(error.message).to match(/^- `#{Regexp.escape(name)}`: /).and match(advice).and include("UPGRADING.md")
         }
       end
+    end
+  end
+
+  context "with prism: false" do
+    let(:config) { {"search" => {"prism" => false}} }
+
+    it "fails, as the scanner it asked for is gone" do
+      expect { search_config }.to raise_error(I18n::Tasks::CommandError, /`search\.prism`/)
+    end
+  end
+
+  context "with prism set for a scanner" do
+    let(:config) { {"search" => {"scanners" => [["::I18n::Tasks::Scanners::RubyScanner", {"prism" => "ruby"}]]}} }
+
+    it "fails" do
+      expect { search_config }.to raise_error(I18n::Tasks::CommandError, /`search\.prism`/)
+    end
+  end
+
+  # An option of the pattern scanner, not the removed setting
+  context "with ignore_lines set for a scanner" do
+    let(:config) { {"search" => {"scanners" => [["::I18n::Tasks::Scanners::PatternWithScopeScanner", {"ignore_lines" => {}}]]}} }
+
+    it "does not fail" do
+      expect { search_config }.not_to raise_error
     end
   end
 
@@ -51,10 +79,15 @@ RSpec.describe "Settings removed in 2.0" do
   end
 
   context "when they are left empty" do
-    let(:config) { {"relative_roots" => [], "search" => {"include" => nil, "scanner" => ""}} }
+    let(:config) { {"relative_roots" => [], "search" => {"include" => nil, "scanner" => "", "prism" => nil, "ast_matchers" => []}} }
 
     it "ignores them" do
       expect { search_config }.not_to raise_error
     end
+  end
+
+  it "the gem includes UPGRADING.md, which the errors link to" do
+    gemspec = Dir.chdir(I18n::Tasks.gem_path) { Gem::Specification.load("i18n-tasks.gemspec") }
+    expect(gemspec.files).to include("UPGRADING.md")
   end
 end
