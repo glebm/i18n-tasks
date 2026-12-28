@@ -18,16 +18,18 @@ module I18n::Tasks
   # cannot read: a relative key in a helper, a dynamic `scope:`, or, in HAML or Slim, anything but a literal key.
   class PluralUsage
     # @param candidates [Set<String>] the plural groups that lack forms in the base locale
-    # @param used [Data::Tree::Siblings] the used key tree (strict, references resolved)
+    # @param used [Data::Tree::Siblings] the used key tree (strict, with the keys in the source)
+    # @param lookups [Array<KeyLookup>] of each locale, to find the groups that are used through references
     # @param hints [Array<Scanners::Results::KeyOccurrences>] see {Scanners::Results::Occurrence#hint}
     # @param replace_key_exp [#call] replaces the interpolations of a dynamic key, e.g. UsedKeys#replace_key_exp
     # @param log [#call, nil] called with a message for each group that a dynamic key keeps in the report
-    def initialize(candidates:, used:, hints:, replace_key_exp:, log: nil)
+    def initialize(candidates:, used:, lookups:, hints:, replace_key_exp:, log: nil)
       @candidates = candidates
       @replace_key_exp = replace_key_exp
       @log = log
       @uses = Hash.new { |hash, key| hash[key] = [] }
       @dynamic = []
+      @lookups = lookups.select(&:references?)
       index_used(used)
       index_hints(hints)
       @dynamic_re = Regexp.union(@dynamic.map(&:first)) unless @dynamic.empty?
@@ -65,8 +67,18 @@ module I18n::Tasks
         occurrences.each do |occurrence|
           add_use(key, occurrence)
           occurrence.candidate_keys&.each { |candidate| add_use(candidate, occurrence) unless candidate == key }
+          index_references(node, occurrence)
         end
       end
+    end
+
+    def index_references(node, occurrence)
+      return if @lookups.empty?
+
+      path = KeyPath.parse(node.full_key)
+      candidates = KeyLookup.candidates(occurrence, path)
+      targets = @lookups.flat_map { |lookup| lookup.resolve(candidates).steps.drop(1) }
+      targets.uniq.each { |target| add_use(target.to_s, occurrence) }
     end
 
     def index_hints(hints)

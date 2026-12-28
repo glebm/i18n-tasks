@@ -35,7 +35,7 @@ module I18n
       def unused_tree(locale: base_locale, strict: nil, used_key_names: nil)
         strict = strict?(strict)
         forest = if used_key_names.nil?
-          unused_locale_forest_for(locale, strict: strict, used_keys: used_key_tree(strict: true))
+          unused_locale_forest_for(locale, strict: strict, used_keys: used_key_tree(references: false))
         else
           used_paths = UsedPaths.new
           used_key_names.each { |key| used_paths << KeyPath.parse(key) }
@@ -47,27 +47,26 @@ module I18n
       private
 
       def unused_forest(locales, strict:)
-        used_keys = used_key_tree(strict: true)
+        used_keys = used_key_tree(references: false)
+        calls = used_calls(used_keys)
         locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
-          forest.merge! unused_locale_forest_for(locale, strict: strict, used_keys: used_keys)
+          forest.merge! unused_locale_forest_for(locale, strict: strict, used_keys: used_keys, calls: calls)
         end
       end
 
       # @return [Data::LocaleForest] the unused keys of each root in the locale's data: the locale itself, and any
       #   locale that is not configured. Reads the stored trees without copying them: only the selected keys are.
-      # @param used_keys [Data::Tree::Siblings, nil] the key tree from {#used_key_tree}.
+      # @param used_keys [Data::Tree::Siblings, nil] the key tree from {#used_key_tree}, with the keys in the source.
       # @param used_paths [UsedPaths, nil] the used keys, given instead of `used_keys`.
-      def unused_locale_forest_for(locale, strict:, used_keys: nil, used_paths: nil)
+      # @param calls [UsedCalls, nil] the calls in the source, for `used_keys`.
+      def unused_locale_forest_for(locale, strict:, used_keys: nil, used_paths: nil,
+        calls: used_keys && used_calls(used_keys))
         locale_str = locale.to_s
         configured_locales = locales.map(&:to_s)
         roots = data[locale].reject { |root| root.key != locale_str && configured_locales.include?(root.key) }
 
         roots.each_with_object(Data::LocaleForest.new) do |root, forest|
-          extra_used_paths = used_paths || resolve_candidate_key_paths(
-            used_keys,
-            root.key,
-            root: (root.key == locale_str) ? nil : root
-          )
+          extra_used_paths = used_paths || calls.read_paths(key_lookup(root.key, stored: root.children))
           keys = (root.children || empty_forest).select_key_paths do |path, node|
             # `used_in_expr?` matches the dynamic keys of the source with the dotted key, unlike `key_used?`:
             # `t("a.#{x}")` counts a `"a.b"` key as used. That errs on the side of keeping keys.
@@ -94,62 +93,8 @@ module I18n
         [group, *(PluralKeys::CLDR_CATEGORY_KEYS + PluralKeys::EXPLICIT_0_1).map { |form| group.child(form) }]
       end
 
-      # @return [UsedPaths, nil] the candidate keys of the source that resolve in the locale, and the keys they
-      #   reference. nil if there are none.
-      # @param used_keys [Data::Tree::Siblings] the key tree from {#used_key_tree}
-      def resolve_candidate_key_paths(used_keys, locale, root: nil)
-        extra = nil
-        used_keys.nodes do |node|
-          next unless node.data?
-
-          (node.data[:occurrences] || []).each do |occ|
-            candidates = occ.respond_to?(:candidate_keys) ? occ.candidate_keys : nil
-            next if candidates.nil? || candidates.size <= 1
-
-            each_spelling(candidates) do |keys|
-              resolved = keys.find { |key| candidate_key_value?(key, locale, root) || external_key?(key, locale) }
-              next unless resolved && candidate_key_value?(resolved, locale, root)
-
-              extra ||= UsedPaths.new
-              add_resolved_key_and_references!(extra, resolved, locale, root)
-            end
-          end
-        end
-        extra
-      end
-
-      # The keys of a class with an acronym come in two spellings, `oauth.show.title` and `o_auth.show.title`, and only
-      # the app knows which one Rails uses (see {Scanners::Extensions::RailsExtensions::ClassPaths}): the first key that
-      # exists in each counts as used.
-      # @yieldparam keys [Array<String>] the candidates in one spelling, all of them for other calls
-      def each_spelling(candidates, &)
-        first = candidates.first.delete("_")
-        candidates.slice_before { |candidate| candidate.delete("_") == first }.each(&)
-      end
-
-      # @param key [String] a key from the source or a reference, split on its dots as I18n does
-      def add_resolved_key_and_references!(used_paths, key, locale, root)
-        visited = Set.new
-        current = key
-        while current.present? && visited.add?(current)
-          used_paths << KeyPath.parse(current)
-          current_node = candidate_node(current, locale, root)
-          break unless current_node&.reference?
-
-          current = current_node.value.to_s
-        end
-      end
-
-      def candidate_key_value?(key, locale, root)
-        return key_value?(key, locale) if root.nil?
-
-        !candidate_node(key, locale, root)&.value_or_children_hash.nil?
-      end
-
-      def candidate_node(key, locale, root)
-        return node(key, locale) if root.nil?
-
-        root.children&.[](key)
+      def used_calls(used_keys)
+        UsedCalls.new(used_keys, locales.map { |locale| key_lookup(locale) })
       end
 
       # A key is considered used if it is directly used, or if one of its ancestors is used
@@ -170,6 +115,80 @@ module I18n
           nodes = node.children
         end
         extra_used_paths&.cover?(path) || false
+      end
+
+      # The calls in the source, to find the keys that they read in each locale.
+      class UsedCalls
+        # @param used_keys [Data::Tree::Siblings] the key tree from {UsedKeys#used_key_tree}, with the keys in the source
+        # @param lookups [Array<KeyLookup>] of all the locales
+        def initialize(used_keys, lookups)
+          @lookups = lookups.select(&:references?)
+          # The same for each locale, so looked up once: there may be a hundred locales with references
+          @steps_in_any_locale = Hash.new do |hash, candidates|
+            hash[candidates] = @lookups.flat_map { |lookup| lookup.resolve(candidates).steps }.uniq
+          end
+          @references_in_any_locale = Hash.new do |hash, section|
+            hash[section] = @lookups.flat_map { |lookup| lookup.references_under(section) }.uniq
+          end
+          @calls = Set.new
+          add_calls(used_keys, KeyPath::EMPTY)
+        end
+
+        # The keys in the source are used as they are. These are the others: the candidate keys that the calls read in
+        # the locale, and the targets of references.
+        # @param lookup [KeyLookup] of the locale
+        # @return [UsedPaths]
+        def read_paths(lookup)
+          used_paths = UsedPaths.new
+          sections = Set.new
+          @calls.each do |candidates|
+            next if candidates.size == 1 && @lookups.empty? && !lookup.references?
+
+            add_read_paths(used_paths, candidates, lookup, sections)
+          end
+          used_paths
+        end
+
+        private
+
+        def add_calls(nodes, parent_path)
+          nodes.each do |node|
+            path = parent_path.child(node.key)
+            occurrences = node.data[:occurrences] if node.data?
+            occurrences&.each { |occurrence| each_spelling(KeyLookup.candidates(occurrence, path)) { |keys| @calls << keys } }
+            add_calls(node.children, path) if node.children
+          end
+        end
+
+        # The keys of a class with an acronym come in two spellings, `oauth.show.title` and `o_auth.show.title`, and only
+        # the app knows which one Rails uses (see {Scanners::Extensions::RailsExtensions::ClassPaths}): the first key that
+        # exists in each counts as used.
+        # @yieldparam keys [Array<KeyPath>] the candidates in one spelling, all of them for other calls
+        def each_spelling(candidates, &)
+          first = candidates.first.to_s.delete("_")
+          candidates.slice_before { |candidate| candidate.to_s.delete("_") == first }.each(&)
+        end
+
+        # @param sections [Set<KeyPath>] the sections read so far, as their references may lead back to them
+        def add_read_paths(used_paths, candidates, lookup, sections)
+          result = lookup.resolve(candidates)
+          result.steps.each { |step| used_paths << step }
+          if result.found
+            section = result.steps.last
+            add_section_references(used_paths, section, lookup, sections) if section && sections.add?(section)
+          else
+            # Another locale has a reference that this one lacks: once it is added, this locale's text for the target is used
+            candidates = [result.target] if result.target
+            @steps_in_any_locale[candidates].each { |step| used_paths << step }
+          end
+        end
+
+        # A call that reads a section uses the targets of the references in it
+        def add_section_references(used_paths, section, lookup, sections)
+          (lookup.references_under(section) | @references_in_any_locale[section]).each do |reference|
+            add_read_paths(used_paths, [reference], lookup, sections)
+          end
+        end
       end
 
       # A set of used key paths, as nested hashes, so that looking up a key and its ancestors allocates nothing.

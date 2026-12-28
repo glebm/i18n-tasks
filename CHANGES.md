@@ -37,6 +37,13 @@
 - `add-missing -v` and `tree-set-value` keep `%{key}`, `%{human_key}` and the other placeholder names in the values they insert, instead of replacing them too: `TRME %{value}` on `Press %{key}` gives `TRME Press %{key}`.
 - Prism: relative keys in a controller method that an action or a `before_action` only calls through other methods are found, so `unused` and `remove-unused` no longer report or remove them. `missing` may report such keys that have no translation. [#907](https://github.com/glebm/i18n-tasks/pull/907) [#908](https://github.com/glebm/i18n-tasks/pull/908)
   - Every method in `before_action :load_event, :authorize` is followed, not only the first.
+- `missing` and `unused` follow reference keys (`alias: :section`) in each locale, as I18n does. Before, the references of all locales were merged. [#PRNUM](https://github.com/glebm/i18n-tasks/pull/PRNUM)
+  - Prism: `add-missing` no longer overwrites a reference and the translation it points to when the code uses a key below it, e.g. `t("alias.title")`, or when a locale lacks the reference.
+  - `add-missing` and `translate-missing` no longer replace a reference with a section that another locale has in its place.
+  - `unused` and `remove-unused` keep the last key in a chain of references, and each locale's own target when the locales have different ones.
+  - `missing`, `unused` and `find` no longer crash when the code uses a section that contains a reference.
+  - Prism: `missing` reports references that lead to a missing key. Circular references give a warning.
+- Prism: `missing` reports a key without a translation when another call that uses the same key finds a text under a fallback key. [#PRNUM](https://github.com/glebm/i18n-tasks/pull/PRNUM)
 - Prism: `missing` no longer lists one missing translation twice when code can read it from several keys, e.g. `User.human_attribute_name(:nick)` with only `attributes.nick` in the base locale. The other locales miss only `attributes.nick`, not also `activerecord.attributes.user.nick`. `add-missing` no longer adds the second key, whose placeholder hid a later translation of the first. [#910](https://github.com/glebm/i18n-tasks/pull/910)
 - `translate-missing --backend=openai` sends the same system prompt with every batch of 50 texts, instead of adding the JSON instruction once more each time. [#914](https://github.com/glebm/i18n-tasks/pull/914)
 - `translate-missing` with Google Translate works with the deprecated `translation.api_key` setting, instead of skipping every key with an `undefined local variable or method` error. Rename the setting to `translation.google_translate_api_key`. [#905](https://github.com/glebm/i18n-tasks/pull/905)
@@ -47,7 +54,7 @@
   - With `strict: false`, dynamic relative keys in a controller that Rails finds without the action: `users.a.title` for `t(".#{x}.title")` in `UsersController#show`.
   - Relative keys in mailers with another name than `*Mailer`, such as `class Notifier < ApplicationMailer`, or any class in `app/mailers`.
 - Prism: `human` called on something other than `model_name`, such as `"x".human`, no longer stops the scan with an `undefined method 'name'` error. [#927](https://github.com/glebm/i18n-tasks/pull/927)
-- Commands that look for used keys, such as `unused` and `missing`, warn about "Conflicting references" when a reference key (`link: :target`) points to different keys in different locales. The warning existed but was never printed. Only the last locale's target counts as used, so check it before you run `remove-unused`. [#906](https://github.com/glebm/i18n-tasks/pull/906)
+- `find` warns about "Conflicting references" when a reference key (`link: :target`) points to different keys in different locales. The warning existed but was never printed. `find` lists only the last locale's target. [#906](https://github.com/glebm/i18n-tasks/pull/906)
   - The "Self-referencing key" warning names the right locale when one file holds several.
 - `translate-missing --backend=deepl` works with `deepl-rb` 4.x: the DeepL translator uses `DeepL::Client` when the gem provides `list_glossaries`, and keeps the module API for 3.x. [#818](https://github.com/glebm/i18n-tasks/issues/818)
   - Using the `deepl-rb` 3.x module API warns once that it is deprecated and will be removed in the next major release.
