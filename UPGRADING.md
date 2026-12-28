@@ -68,6 +68,14 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
    Write keys in `ignore_unused` without the locale: `posts.index.title`, not `en.posts.index.title`. Then repeat step 4,
    until the only `>` lines left for `unused` are keys that can be removed.
 
+   **If your locale files have reference keys** (`alias: :section`), do this before you run `add-missing`, which can
+   replace existing translations when Prism is on. A fix is planned for 2.0.
+
+   - If your code reads keys below a reference, such as `t("alias.title")`, add `alias.*` to `ignore_missing`. Otherwise
+     `missing` lists `alias` and `section.title` although they exist, and `add-missing` replaces both.
+   - If another locale has a reference that the base locale lacks, add it to the base locale. Otherwise `add-missing`
+     replaces the base locale's text of the reference's target.
+
 6. **Update a copied spec.** If `spec/i18n_spec.rb` or `test/i18n_test.rb` calls `i18n.missing_keys`, copy it again:
 
    ```sh
