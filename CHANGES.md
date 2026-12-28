@@ -10,12 +10,13 @@
   - If you send requests to Azure or another OpenAI-compatible host without setting `openai_model`, set it to the model you use there. On Azure the deployment picks the model, but the default now also sends `reasoning_effort: none`, which older models reject.
 - i18n-tasks 2.0 will scan Ruby and ERB files with Prism only. If you see a deprecation warning about it, follow [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md) to set `search.mode`. Do not run `remove-unused` before you have compared the reports as it says: keys your app uses can become unused. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 - If you set `search.prism`, rename it to `search.mode`. i18n-tasks 2.0 will remove `prism`. [#898](https://github.com/glebm/i18n-tasks/pull/898)
+- If you wrote a Prism extension for 1.3 (`search.extensions`), it keeps working, but prints a deprecation warning. Change `PrismExtensions` to `Extensions` in its superclass, and if it has a `match` method, [port that](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md#porting-from-prismextensions). i18n-tasks 2.0 will remove `PrismExtensions`. [#918](https://github.com/glebm/i18n-tasks/pull/918)
 
 ### Added
 
 - `translation.backend` can name a class of your own, so that `translate-missing` works with any service or tool. See [Your own backend](https://github.com/glebm/i18n-tasks/blob/main/README.md#your-own-backend). [#917](https://github.com/glebm/i18n-tasks/pull/917)
 - `search.mode: "rails"` or `"ruby"` scans Ruby and ERB files with Prism. It replaces `search.prism`, which still works, but is deprecated. [#898](https://github.com/glebm/i18n-tasks/pull/898)
-- Prism: extensions can subclass `I18n::Tasks::Scanners::Extensions::Extension` or `TranslationMethod`. Their `match` gets a call with a `name`, `receiver`, `arguments` and `keywords`, instead of a Prism node that a new version of Prism could change. The classes in `PrismExtensions` still work. [#918](https://github.com/glebm/i18n-tasks/pull/918)
+- Prism: extensions can subclass `I18n::Tasks::Scanners::Extensions::Extension` or `TranslationMethod`. Their `match` gets a call with a `name`, `receiver`, `arguments` and `keywords`, instead of a Prism node that a new version of Prism could change. The classes in `PrismExtensions` still work, but are deprecated: see _Upgrading_. [#918](https://github.com/glebm/i18n-tasks/pull/918)
 
 ### Changed
 

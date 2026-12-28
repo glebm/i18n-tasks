@@ -196,6 +196,14 @@ RSpec.describe "Extensions in the format of 1.3" do
     expect(quietly { keys("shared", "NewAny", "OldAny") }).to eq(%w[new])
   end
 
+  it "warn once per class, and the new ones do not" do
+    first = capture_stderr { 2.times { keys(source, "OldTitle", "OldIt", "NewTitle", "NewComponent") } }
+    warnings = first.lines.grep(/DEPRECATED/)
+    expect(warnings.size).to eq(2)
+    expect(warnings).to match([/PrismExtensionsCompatibilitySpec::OldTitle /, /PrismExtensionsCompatibilitySpec::OldIt /])
+    expect(warnings).to all(include("I18n::Tasks::Scanners::Extensions"))
+  end
+
   it "keep the names of 1.3" do
     old = I18n::Tasks::Scanners::PrismExtensions
     expect([old::Match, old::Context, old::RailsExtensions::ALL.size, old::RailsExtensions::VIEWS_ROOT,

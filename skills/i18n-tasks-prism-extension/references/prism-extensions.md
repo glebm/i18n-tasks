@@ -1,10 +1,13 @@
 # Extending the Prism scanner
 
+This describes i18n-tasks 1.4 and later. For 1.3, which has no `Extensions` module, see
+[the reference of 1.3.0](https://github.com/glebm/i18n-tasks/blob/v1.3.0/skills/i18n-tasks-prism-extension/references/prism-extensions.md).
+
 The Prism scanner is extended with classes listed in `search.extensions` (or added from code with
-`I18n::Tasks.add_extension`). Each one subclasses `I18n::Tasks::Scanners::PrismExtensions::Extension` and
+`I18n::Tasks.add_extension`). Each one subclasses `I18n::Tasks::Scanners::Extensions::Extension` and
 implements:
 
-- `match`: it gets a `Prism::CallNode` and a context (the file, class and method
+- `match`: it gets a call (its name, receiver and arguments) and a context (the file, class and method
   around the call) and returns the keys the call uses. Translation calls (`t`, `I18n.t`, …) are found by a built-in
   extension, `TranslationMethod`, and a project's own translation methods are subclasses of it;
 - `scopes`: it says what a relative key (`t(".title")`) is relative to in a file,
@@ -22,7 +25,7 @@ writing, registering and checking an extension.
 
 | Class                       | `mode: "rails"`                                                  | `mode: "ruby"`                                  |
 |-----------------------------|-------------------------------------------------------------------|--------------------------------------------------|
-| `PrismExtensions::TranslationMethod` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
+| `Extensions::TranslationMethod` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
 | `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. An extension can replace it for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Ignored: model translations need the Rails mode |
 | `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in `*Mailer` classes | Ignored: relative keys in mailers need the Rails mode |
 
@@ -36,12 +39,12 @@ Differences from the parser scanner, kept as they are:
 
 ## Translation calls
 
-`PrismExtensions::TranslationMethod` finds `t`, `t!`, `translate` and `translate!` without a receiver, or on `I18n` or
+`Extensions::TranslationMethod` finds `t`, `t!`, `translate` and `translate!` without a receiver, or on `I18n` or
 `::I18n`. For a project's own translation methods, subclass it and set `messages` and `receivers`:
 
 ```ruby
 # `I18nUtils.optional_t(key)`, e.g. ported from a parser-scanner MessageReceiversMatcher subclass:
-class OptionalTMethod < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
+class OptionalTMethod < I18n::Tasks::Scanners::Extensions::TranslationMethod
   def messages = %i[optional_t]
   def receivers = ["I18nUtils"]
 end
@@ -69,21 +72,20 @@ search:
 ## match
 
 ```ruby
-class PageTitleExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
+class PageTitleExtension < I18n::Tasks::Scanners::Extensions::Extension
   # The method names to look at; nil (the default) for every call.
   def messages
     %i[page_title]
   end
 
-  # @param node [Prism::CallNode]
-  # @param context [I18n::Tasks::Scanners::PrismExtensions::Context]
+  # @param call [I18n::Tasks::Scanners::Extensions::Call]
+  # @param context [I18n::Tasks::Scanners::Extensions::Context]
   # @return [nil, Match, Array<Match>]
-  def match(node, context)
-    return unless node.receiver.nil?
+  def match(call, context)
+    return unless call.receiver.nil?
 
-    args, keywords = arguments(node)          # literals as Ruby values, keyword names as Strings
-    key = literal_string(args.first)          # String/Symbol/Integer literal or nil
-    translation(key, options: keywords.slice("scope")) if key
+    key = literal_string(call.arguments.first)   # String/Symbol/Integer literal or nil
+    translation(key, options: call.keywords.slice("scope")) if key
   end
 end
 ```
@@ -98,19 +100,17 @@ search:
 - `Extension.new(scanner:)`, as for parser matchers; `scanner.config` gives the search config (e.g. `strict`).
 - `messages` returns method names as Symbols or Strings, or `nil` for every call. It is read once, when the scanner
   is set up; anything else raises an `ArgumentError` naming the extension.
-- `match(node, context)` receives a `Prism::CallNode` and a `Context`, and returns `nil` (or `false`), one `Match`,
+- `match(call, context)` receives a [`Call`](#the-call) and a `Context`, and returns `nil` (or `false`), one `Match`,
   or an Array of them. Anything else raises an `ArgumentError` naming the extension, so a mistake fails the scan
   instead of losing keys silently.
-- The `Context` (`PrismExtensions::Context`) tells where the call is: `file_path`, `template?` (not a `.rb` file),
+- The `Context` (`Extensions::Context`) tells where the call is: `file_path`, `template?` (not a `.rb` file),
   `rails?`, `class_name` (e.g. `"Admin::UsersController"`, with the modules around it), `class_path`
   (`["admin", "users_controller"]`), `superclass_name` (as written), `method_name` and `private_method?`. For model
-  rules it resolves models as the Rails rules do: `model_key(node)` (`"admin/user"` for `User` inside
+  rules it resolves models as the Rails rules do: `model_key(call.receiver)` (`"admin/user"` for `User` inside
   `module Admin`, or the current class for `nil` and `self`), `model_ancestors(model_key)` (superclasses in the
   scanned files, for STI) and `model_includes(model_key)` (the modules the model and its superclasses `include`).
   The scanner reuses one context for every call, so read what you need and do not keep it.
-- Helpers: `arguments(node)` (the same argument reading as `t` calls: literals as values, values that cannot be
-  read statically as nil, in their place), `literal_string(value)`, `constant_name(node)` (`"Foo::Bar"`, `"::I18n"`,
-  or nil), and `translation(key, options: {}, candidate_keys: [])`, which builds a `Match`.
+- Helpers: `literal_string(value)`, and `translation(key, options: {}, candidate_keys: [])`, which builds a `Match`.
 - `translation` takes a String or Symbol key, and raises for anything else, and for candidate keys of a relative
   key (which the visitor could not resolve).
 - The visitor turns each `Match` into the same `TranslationCall` a `t` call produces at that node, so:
@@ -120,6 +120,37 @@ search:
   - the `"scope"` option is applied, and the key is dropped if the scope cannot be read;
   - `candidate_keys` are reported like those of `human_attribute_name`.
 - `match` also runs on the code in `i18n-tasks-use` magic comments.
+
+### The call
+
+| Method | Returns |
+| --- | --- |
+| `call.name` | The method name, e.g. `:page_title` |
+| `call.receiver` | What the method is called on, or nil for a call without a receiver |
+| `call.arguments` | The positional arguments, read like those of `t` calls: literals as Ruby values (Symbols as Strings), and anything else as nil, in its place |
+| `call.keywords` | The keyword arguments, with String names and values read like `arguments`. Names that cannot be read, e.g. from `**options`, are left out |
+| `call.argument(0)`, `call.argument(:model)` | One positional or keyword argument as an `Expression`, for what `arguments` and `keywords` do not tell, or nil if the call does not have it |
+
+`call.arguments(strict: false)` and `call.keywords(strict: false)` read an interpolated String or Symbol as its source,
+e.g. `"a.#{x}"`.
+
+`call.unknown_arguments?` tells whether the call may pass more than these show: `*args`, `**options`, `...` or a keyword
+with a computed name.
+
+`receiver` and `argument` return an `Expression`:
+
+| Method | Returns |
+| --- | --- |
+| `constant_name` | The name of a constant as written, e.g. `"Foo::Bar"` or `"::I18n"`, or nil for anything else |
+| `value` | The literal as Ruby has it: a Symbol stays a Symbol, so `title(:saved)` can be told from `title("Saved!")`, and `true`, `false`, Floats and Hashes are read too. nil for anything else |
+| `self?` | Whether it is `self` |
+| `call` | The `Call`, if it is a method call, e.g. `User.model_name` as the receiver in `User.model_name.human`. Otherwise nil |
+
+`context.model_key` takes an `Expression`: `context.model_key(call.argument(0))` is the model in
+`enum_label(User, :role)`. It takes nil for the current class, so check first that the call has the argument.
+
+If your extension needs something that a call does not give, open an issue. `prism_node` is private: it can change or go
+away in any release.
 
 ### Order
 
@@ -148,15 +179,14 @@ the class or a superclass: other modules are not followed, so an AttrJson model 
 Rails rule:
 
 ```ruby
-class AttrJsonExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
+class AttrJsonExtension < I18n::Tasks::Scanners::Extensions::Extension
   def messages = %i[human_attribute_name]
 
-  def match(node, context)
-    model = context.model_key(node.receiver)
+  def match(call, context)
+    model = context.model_key(call.receiver)
     return unless model && context.model_includes(model).include?("AttrJson::Model")
 
-    args, = arguments(node)
-    attribute = literal_string(args.first)
+    attribute = literal_string(call.arguments.first)
     return unless attribute
 
     keys = [model, *context.model_ancestors(model)].map { |key| "activemodel.attributes.#{key}.#{attribute}" }
@@ -178,7 +208,7 @@ apply, to let the next extension decide. An empty list means the key is not used
 ```ruby
 # Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to
 # "decidim.hero.title", as Cell::Translation does.
-class CellScopes < I18n::Tasks::Scanners::PrismExtensions::Extension
+class CellScopes < I18n::Tasks::Scanners::Extensions::Extension
   ROOT = %r{\A(?:.*/)?app/cells/}
 
   def scopes(context)
@@ -206,14 +236,14 @@ search:
 - Helpers: `template_path(file_path, root)` (the folders and the file name without extensions or the `_` of a
   partial, under `root`) and `class_path(context, suffix:)` (the class path without a suffix such as `"_cell"`).
 - The extensions in `search.extensions` that implement `scopes` are asked first, in the order listed. With `mode: "rails"`, the built-in
-  ones follow, in `PrismExtensions::RailsExtensions`: `Views` (files under the last `app/views/`, outside classes),
+  ones follow, in `Extensions::RailsExtensions`: `Views` (files under the last `app/views/`, outside classes),
   `ViewComponent` (classes under `app/components/` and their templates, including sidecar templates), `Controller`
   (`*Controller` classes: the action, then the controller, as Rails looks them up) and `Mailer` (`*Mailer`
   classes). With `mode: "ruby"`, only the configured ones are used.
 - For ViewComponent in another folder, subclass `RailsExtensions::ViewComponent` and override `root`:
 
   ```ruby
-  class FrontendComponentScopes < I18n::Tasks::Scanners::PrismExtensions::RailsExtensions::ViewComponent
+  class FrontendComponentScopes < I18n::Tasks::Scanners::Extensions::RailsExtensions::ViewComponent
     def root = %r{\A(?:.*/)?app/frontend/components/}
   end
   ```
@@ -227,21 +257,20 @@ search:
 
 ## match and scopes in one class
 
-`PrismExtensions::Extension` has the helpers of both methods. To handle calls and relative keys in one class,
+`Extensions::Extension` has the helpers of both methods. To handle calls and relative keys in one class,
 implement `match` (with `messages`) and `scopes`. The scanner makes one instance per class and asks it for calls if
 the class implements `match`, and for relative keys if it implements `scopes`. A class in `extensions` that is not an `Extension`, or implements neither,
 raises an `ArgumentError`.
 
 ```ruby
 # Cells: `cell_title(".title")` in a cell, and the relative keys of cells.
-class CellExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
+class CellExtension < I18n::Tasks::Scanners::Extensions::Extension
   ROOT = %r{\A(?:.*/)?app/cells/}
 
   def messages = %i[cell_title]
 
-  def match(node, _context)
-    args, = arguments(node)
-    key = literal_string(args.first)
+  def match(call, _context)
+    key = literal_string(call.arguments.first)
     translation(key) if key
   end
 
@@ -258,3 +287,33 @@ class CellExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
   end
 end
 ```
+
+## Porting from PrismExtensions
+
+i18n-tasks 1.3 had these classes in `I18n::Tasks::Scanners::PrismExtensions`, and `match` got a `Prism::CallNode`. Such
+extensions still work in 1.4, next to new ones, and print a deprecation warning. i18n-tasks 2.0 will remove them.
+
+1. Change `PrismExtensions` to `Extensions` in the superclass. An extension without its own `match`, i.e. one with only
+   `scopes`, or a `TranslationMethod` with only `messages` and `receivers`, is done.
+2. In `match`, rename `node` to `call`, and replace what reads the node:
+
+   | `PrismExtensions` | `Extensions` |
+   | --- | --- |
+   | `args, keywords = arguments(node)` | `call.arguments` and `call.keywords` |
+   | `arguments(node, strict: false)` | `call.arguments(strict: false)` and `call.keywords(strict: false)` |
+   | `constant_name(node.receiver)` | `call.receiver&.constant_name` |
+   | `node.name`, `node.receiver.nil?` | `call.name`, `call.receiver.nil?` |
+   | `node.receiver.is_a?(Prism::SelfNode)` | `call.receiver&.self?` |
+   | `node.receiver.name`, when the receiver is a call | `call.receiver&.call&.name` |
+   | `context.model_key(node.receiver)` | `context.model_key(call.receiver)` |
+   | `node.arguments.arguments[0]` | `call.argument(0)`. It is nil when the call has only keywords |
+   | `context.model_key(node.arguments.arguments[0])` | `call.argument(0) && context.model_key(call.argument(0))`, as `model_key(nil)` is the current class |
+   | `node.arguments.arguments.size` | `call.arguments.size`, which does not count the keywords. The node counts them as one argument |
+   | `argument.is_a?(Prism::SymbolNode)`, `Prism::TrueNode` or `Prism::HashNode` | `call.argument(0)&.value` is a Symbol, `true` or a Hash |
+   | `Prism::AssocSplatNode` or `Prism::SplatNode` among the arguments | `call.unknown_arguments?` |
+
+   Replace every `is_a?(Prism::…)` check: a call and an `Expression` are not Prism nodes, so it would be false without an
+   error, and the extension would stop finding keys.
+3. Compare `bundle exec i18n-tasks unused` and `missing` before and after. They must not change.
+
+An extension that must also run on 1.3 stays on `PrismExtensions` until the project no longer needs 1.3.

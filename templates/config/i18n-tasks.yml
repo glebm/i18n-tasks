@@ -94,10 +94,10 @@ search:
   ## If `strict` is `false`, guess usages such as t("categories.#{category}.title"). The default is `true`.
   # strict: true
 
-  ## Extends the Prism scanner. Each class subclasses `I18n::Tasks::Scanners::PrismExtensions::Extension` and
+  ## Extends the Prism scanner. Each class subclasses `I18n::Tasks::Scanners::Extensions::Extension` and
   ## implements `match`, `scopes` or both:
   ## - `match` finds the keys used by your own methods. For translation methods, subclass
-  ##   `I18n::Tasks::Scanners::PrismExtensions::TranslationMethod`.
+  ##   `I18n::Tasks::Scanners::Extensions::TranslationMethod`.
   ## - `scopes` resolves relative keys (t(".title")) instead of `relative_roots`. The Rails mode has extensions for
   ##   views, ViewComponent, controllers and mailers; add your own for others, e.g. cells.
   ## See https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md
