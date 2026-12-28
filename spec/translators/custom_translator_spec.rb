@@ -61,6 +61,35 @@ RSpec.describe "Custom translation backend" do
     end
   end
 
+  context "with arrays of hashes" do
+    let(:base_values) do
+      {"faq" => [{"question" => "Q1", "answer" => "A1"}, {"question" => "Q2", "answer" => "A2"}]}
+    end
+
+    it "translates each text, and fills the progress bar exactly" do
+      bar = nil
+      allow(ProgressBar).to receive(:create).and_wrap_original { |create, **options| bar = create.call(**options) }
+
+      run_cmd "translate-missing"
+
+      expect(translated["faq"]).to eq(
+        [{"question" => "T Q1", "answer" => "T A1"}, {"question" => "T Q2", "answer" => "T A2"}]
+      )
+      expect(bar).to have_attributes(progress: 4, total: 4)
+    end
+  end
+
+  context "with only values that are not translated" do
+    let(:base_values) { {"n" => 1, "blank" => ""} }
+
+    it "copies them without calling the class" do
+      run_cmd "translate-missing"
+
+      expect(calls).to be_empty
+      expect(translated).to eq("n" => 1, "blank" => "")
+    end
+  end
+
   context "with settings of its own" do
     let(:translation_config) { {"backend" => "MyTranslator", "my_model" => "large"} }
 

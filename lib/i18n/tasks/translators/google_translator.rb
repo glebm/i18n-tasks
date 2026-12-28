@@ -39,7 +39,7 @@ module I18n::Tasks::Translators
         html:
       )
 
-      @progress_bar.progress += result.size
+      @progress_bar.progress += list.size
 
       result
     end
