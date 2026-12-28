@@ -52,8 +52,9 @@ RSpec.describe "search.mode" do
   end
 
   it "runs without the parser gem" do
-    lib = File.join(I18n::Tasks.gem_path, "lib")
+    # The load path of this process: after `Bundler.with_original_env` in threads, ENV may no longer load the bundle.
+    load_path = $LOAD_PATH.flat_map { |path| ["-I", path.to_s] }
     script = 'require "i18n/tasks/cli"; I18n::Tasks::BaseTask.new.used_key_tree; print $LOADED_FEATURES.grep(%r{/lib/(parser|ast)\.rb}).size'
-    expect(IO.popen([RbConfig.ruby, "-I", lib, "-e", script], &:read)).to eq "0"
+    expect(IO.popen([RbConfig.ruby, *load_path, "-e", script], &:read)).to eq "0"
   end
 end
