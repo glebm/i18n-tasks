@@ -131,6 +131,17 @@ RSpec.describe "References in missing and unused" do
     end
   end
 
+  context "with circular references in the base locale only" do
+    let(:en) { {"a" => :b, "b" => :a} }
+    let(:de) { {"x" => "X"} }
+    let(:calls) { %w[a] }
+
+    it "lists the call once" do
+      forest = silence_stderr { task.missing_locale_forest(types: %i[used]).to_siblings }
+      expect(forest.leaves.map { |node| [node.full_key(root: true), node.data[:occurrences].size] }).to eq [["de.a", 1], ["de.b", 1]]
+    end
+  end
+
   context "with a key that is used directly and as the first of several candidates" do
     let(:en) { {"attributes" => {"nick" => "Nickname"}} }
     let(:de) { {"attributes" => {"nick" => "Spitzname"}} }

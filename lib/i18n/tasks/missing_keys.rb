@@ -335,7 +335,8 @@ module I18n::Tasks
     # @return [Array<KeyPath>] the keys that the locale needs for a call without a translation
     def missing_keys_to_add(path, candidates, result, lookup, base_lookup)
       unless lookup.equal?(base_lookup)
-        steps = base_lookup.resolve(result.target ? [result.target] : candidates).steps
+        # References that go in a circle are read more than once
+        steps = base_lookup.resolve(result.target ? [result.target] : candidates).steps.uniq
         # `link` and `target`, when the base locale has `link: :target` and this locale has neither
         return steps.reject { |key| lookup.key?(key) || lookup.below_reference?(key) } if steps.any? && !lookup.key?(steps.first)
       end
