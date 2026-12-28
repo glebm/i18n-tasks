@@ -106,14 +106,25 @@ module I18n
             candidates = occ.respond_to?(:candidate_keys) ? occ.candidate_keys : nil
             next if candidates.nil? || candidates.size <= 1
 
-            resolved = candidates.find { |candidate| candidate_key_value?(candidate, locale, root) || external_key?(candidate, locale) }
-            next unless resolved && candidate_key_value?(resolved, locale, root)
+            each_spelling(candidates) do |keys|
+              resolved = keys.find { |key| candidate_key_value?(key, locale, root) || external_key?(key, locale) }
+              next unless resolved && candidate_key_value?(resolved, locale, root)
 
-            extra ||= UsedPaths.new
-            add_resolved_key_and_references!(extra, resolved, locale, root)
+              extra ||= UsedPaths.new
+              add_resolved_key_and_references!(extra, resolved, locale, root)
+            end
           end
         end
         extra
+      end
+
+      # The keys of a class with an acronym come in two spellings, `oauth.show.title` and `o_auth.show.title`, and only
+      # the app knows which one Rails uses (see {Scanners::Extensions::RailsExtensions::ClassPaths}): the first key that
+      # exists in each counts as used.
+      # @yieldparam keys [Array<String>] the candidates in one spelling, all of them for other calls
+      def each_spelling(candidates, &)
+        first = candidates.first.delete("_")
+        candidates.slice_before { |candidate| candidate.delete("_") == first }.each(&)
       end
 
       # @param key [String] a key from the source or a reference, split on its dots as I18n does

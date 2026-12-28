@@ -203,7 +203,9 @@ module I18n::Tasks
         # disallow patterns with no keys
         ignore_pattern_re = /\A[.#{replacement}]*\z/
         # Not from the key tree, where a key above another used key is no leaf: `a.#{x}` next to `a.#{x}.title`
-        patterns = used_key_occurrences(false).map(&:key).select do |k|
+        # With the candidate keys: `t(".#{x}")` in a controller may be `users.show.#{x}` or `users.#{x}`
+        used = used_key_occurrences(false).flat_map { |k| [k.key, *k.occurrences.flat_map { |occ| occ.candidate_keys || [] }] }
+        patterns = used.uniq.select do |k|
           k.end_with?(".") || k =~ /\#{/
         end.map do |k|
           pattern = "#{replace_key_exp(k, replacement)}#{replacement if k.end_with?(".")}"
