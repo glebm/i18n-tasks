@@ -77,8 +77,7 @@ module I18n::Tasks::Scanners
       def model_key(expression)
         fail ArgumentError, "model_key takes a receiver or an argument of the call, not the call" if expression.is_a?(Call)
 
-        # Extensions in the format of 1.3 pass a Prism::Node.
-        @visitor&.model_key(expression.is_a?(Expression) ? expression.prism_node : expression)
+        @visitor&.model_key(expression&.prism_node)
       end
 
       # @param model_key [String] e.g. "admin/user"

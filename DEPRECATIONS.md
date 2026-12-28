@@ -13,7 +13,6 @@ Everything that prints a `[DEPRECATED]` warning, and what to use instead. Remove
 | A DeepL target language without a variant, e.g. `en` or `pt` | a specific variant, e.g. `en-US` or `pt-BR`, or `translation.deepl_locale_aliases` | `lib/i18n/tasks/translators/deepl_translator.rb` | v1.0.13 | next major |
 | `deepl-rb` 3.x (its module API) | upgrade to `deepl-rb` 4.x | `lib/i18n/tasks/translators/deepl_translator.rb` | v1.4.0 | next major |
 | `translation.deepl_version` | remove it; it has no effect with `deepl-rb` 4.x | `lib/i18n/tasks/translators/deepl_translator.rb` | v1.4.0 | next major |
-| Subclasses of `I18n::Tasks::Scanners::PrismExtensions::Extension`, `TranslationMethod` and `RailsExtensions` in `search.extensions` | the class of the same name in `I18n::Tasks::Scanners::Extensions`. `match` gets a call instead of a Prism node: see [how to port one](skills/i18n-tasks-prism-extension/references/prism-extensions.md#porting-from-prismextensions) | `lib/i18n/tasks/scanners/ruby_scanner.rb` | v1.4.0 | 2.0 |
 | `RubyAstScanner` | `RubyScanner` | `lib/i18n/tasks/scanners/ruby_scanner.rb` | v1.1.0 | next major |
 | `PrismScanner` | `RubyScanner` with `mode: "rails"` or `mode: "ruby"` | `lib/i18n/tasks/scanners/ruby_scanner.rb` | v1.1.0 | next major |
 | `BaseTask#missing_diff_forest` | `missing_diff_locale_forest(locales, base).to_siblings` | `lib/i18n/tasks/missing_keys.rb` | v1.3.0 | next major |

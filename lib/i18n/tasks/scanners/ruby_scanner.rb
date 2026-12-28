@@ -11,8 +11,6 @@ require "i18n/tasks/scanners/ast_matchers/rails_model_matcher"
 require "i18n/tasks/scanners/extensions/extension_set"
 require "i18n/tasks/scanners/extensions/translation_method"
 require "i18n/tasks/scanners/extensions/rails_extensions"
-require "i18n/tasks/scanners/prism_extensions/translation_method"
-require "i18n/tasks/scanners/prism_extensions/rails_extensions"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "i18n/tasks/scanners/prism_scanners/visitor"
 require "prism"
@@ -387,16 +385,7 @@ module I18n::Tasks::Scanners
         fail ArgumentError, "search.extensions: #{class_name} must implement #match, #scopes or both. " \
                             "See #{PRISM_EXTENSIONS_DOC}"
       end
-      warn_node_format(class_name) if klass < PrismExtensions::NodeFormat
       klass
-    end
-
-    def warn_node_format(class_name)
-      return unless first_deprecation_warning?("search.extensions: #{class_name}")
-
-      warn_deprecated "search.extensions: #{class_name} is a subclass of a PrismExtensions class, which i18n-tasks 2.0 " \
-                      "will remove. Use the class of the same name in I18n::Tasks::Scanners::Extensions. Its #match " \
-                      "gets a call instead of a Prism node: #{PRISM_EXTENSIONS_DOC}#porting-from-prismextensions"
     end
 
     def skip_prism_comment?(comments)
