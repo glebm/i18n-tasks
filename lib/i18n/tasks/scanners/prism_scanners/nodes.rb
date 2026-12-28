@@ -327,7 +327,9 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def mailer?
-      @rails && @node.name.to_s.end_with?("Mailer")
+      @rails && I18n::Tasks::Scanners::Extensions::RailsExtensions::Mailer.mailer?(
+        class_name: @node.name.to_s, superclass_name:, file_path:
+      )
     end
 
     def path_name

@@ -45,9 +45,12 @@ module I18n::Tasks::Scanners
       end
 
       # @return [Array<String>] {#class_name} underscored, e.g. ["decidim", "content_blocks", "hero_cell"].
-      #   Empty outside a class.
+      #   Empty outside a class. As the acronyms of the app's inflections are unknown here, a file named after the
+      #   class says how: `OAuthController` in oauth_controller.rb is ["oauth_controller"].
       def class_path
-        class_node&.constant_path_parts || []
+        parts = class_node&.constant_path_parts || []
+        file_parts = file_path.to_s.delete_suffix(".rb").split("/").last(parts.size)
+        (file_parts.join("/").delete("_") == parts.join("/").delete("_")) ? file_parts : parts
       end
 
       # @return [String, nil] the superclass of the innermost class as written, e.g. "ApplicationController".

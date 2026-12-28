@@ -26,7 +26,7 @@ i18n-tasks 1.x also had a scanner based on whitequark/parser, with its own `sear
 | In `ast_matchers` or `receiver_messages` | `mode: "rails"` | `mode: "ruby"` |
 |---|---|---|
 | `AstMatchers::RailsModelMatcher` | Nothing: the Rails rules handle `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. An extension can replace them for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Not supported: model translations need the Rails mode |
-| `AstMatchers::DefaultI18nSubjectMatcher` | Nothing: the Rails rules handle `default_i18n_subject` (and `mail` without `subject:`) in classes named `*Mailer`. The matcher also read modules included in mailers | Not supported: relative keys in mailers need the Rails mode |
+| `AstMatchers::DefaultI18nSubjectMatcher` | Nothing: the Rails rules handle `default_i18n_subject` (and `mail` without `subject:`) in mailers: classes named `*Mailer`, with such a superclass, or in `app/mailers/`. The matcher also read modules included in mailers | Not supported: relative keys in mailers need the Rails mode |
 | A `MessageReceiversMatcher` subclass, or `receiver_messages` | A subclass of `TranslationMethod` | Same |
 | Another matcher of your own | A subclass of `Extension` with `match` | Same |
 
@@ -229,7 +229,7 @@ search:
   ones follow, in `Extensions::RailsExtensions`: `Views` (files under the last `app/views/`, outside classes),
   `ViewComponent` (classes under `app/components/` and their templates, including sidecar templates), `Controller`
   (`*Controller` classes: the action, then the controller, as Rails looks them up) and `Mailer` (`*Mailer`
-  classes). With `mode: "ruby"`, only the configured ones are used.
+  classes, classes with such a superclass, and those in `app/mailers/`). With `mode: "ruby"`, only the configured ones are used.
 - For ViewComponent in another folder, subclass `RailsExtensions::ViewComponent` and override `root`:
 
   ```ruby
@@ -242,7 +242,8 @@ search:
   actions that call those methods get their keys. In components they are, as ViewComponent resolves them in any
   method. An extension of your own decides for itself.
 - `context.class_path` follows `context.class_name`, so compact names count in full: `module Decidim::Conferences;
-  class SpeakerCell` gives `["decidim", "conferences", "speaker_cell"]`.
+  class SpeakerCell` gives `["decidim", "conferences", "speaker_cell"]`. Acronyms follow the file's name: `OAuthController`
+  in `oauth_controller.rb` gives `["oauth_controller"]`.
 - A result that is not `nil` or a list of key part lists raises an `ArgumentError`.
 
 ## match and scopes in one class

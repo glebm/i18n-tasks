@@ -3,6 +3,7 @@
 require "prism/visitor"
 require_relative "nodes"
 require_relative "arguments"
+require_relative "magic_comment"
 require_relative "model_hierarchy"
 require_relative "../extensions/extension_set"
 require_relative "../extensions/translation_method"
@@ -17,8 +18,6 @@ require_relative "../extensions/translation_method"
 
 module I18n::Tasks::Scanners::PrismScanners
   class Visitor < Prism::Visitor # rubocop:disable Metrics/ClassLength
-    MAGIC_COMMENT_PREFIX = /\A.\s*i18n-tasks-use\s+/
-
     attr_reader(:calls, :current_module, :current_class, :current_method, :root, :processed_magic_comment_ids)
 
     VISIBILITY_CALLS = %i[private protected public].freeze
@@ -318,21 +317,15 @@ module I18n::Tasks::Scanners::PrismScanners
       return if node.comments.empty?
 
       node.comments.each do |comment|
-        content =
-          comment.respond_to?(:slice) ? comment.slice : comment.location.slice
-        match = content.match(MAGIC_COMMENT_PREFIX)
-
-        next if match.nil?
+        next unless MagicComment.match?(comment)
 
         @processed_magic_comment_ids << comment.object_id
 
-        string =
-          content.gsub(MAGIC_COMMENT_PREFIX, "").delete("#").strip
-        parse_result = Prism.parse(string)
-        next if parse_result.respond_to?(:errors) && parse_result.errors.any?
+        program = MagicComment.parse(comment)
+        next if program.nil?
 
         visitor = Visitor.new(rails: @rails, extensions: @extensions)
-        parse_result.value.accept(visitor)
+        program.accept(visitor)
 
         # Process and remap the found translation calls to be for the found comment
         visitor.process.each do |comment_node|
@@ -359,10 +352,15 @@ module I18n::Tasks::Scanners::PrismScanners
       case node.name
       when :human_attribute_name
         rails_handle_human_attribute_name(node)
+        # The arguments may hold translation calls, e.g. `default: t("unknown")`
+        yield
         return true
       when :human
-        return false if node.receiver.nil? || node.receiver.name != :model_name
+        # Any other receiver, e.g. a String, may have no name
+        return false unless node.receiver.is_a?(Prism::CallNode) && node.receiver.name == :model_name
+
         rails_handle_model_name(node)
+        yield
         return true
       end
 
@@ -385,7 +383,7 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    def rails_handle_mailer_call_node(node, &)
+    def rails_handle_mailer_call_node(node)
       case node.name
       when :mail
         _array_args, keywords = process_arguments(node)
@@ -405,6 +403,8 @@ module I18n::Tasks::Scanners::PrismScanners
               plural: false
             )
           )
+          # e.g. `mail(from: t("mailers.from"))`
+          yield
           true
         end
       when :default_i18n_subject
@@ -419,6 +419,7 @@ module I18n::Tasks::Scanners::PrismScanners
             plural: Arguments.plural(node, positional: 0)
           )
         )
+        yield
         true
       else
         false

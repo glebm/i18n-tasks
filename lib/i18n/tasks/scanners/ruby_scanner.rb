@@ -4,6 +4,7 @@ require "i18n/tasks/scanners/file_scanner"
 require "i18n/tasks/scanners/extensions/extension_set"
 require "i18n/tasks/scanners/extensions/translation_method"
 require "i18n/tasks/scanners/extensions/rails_extensions"
+require "i18n/tasks/scanners/prism_scanners/magic_comment"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "i18n/tasks/scanners/prism_scanners/visitor"
 require "prism"
@@ -11,7 +12,6 @@ require "prism"
 module I18n::Tasks::Scanners
   # Scan for I18n.translate calls using Prism.
   class RubyScanner < FileScanner
-    MAGIC_COMMENT_PREFIX = /\A.\s*i18n-tasks-use\s+/
     # Only the magic comments need comments attached to nodes, and they all contain this.
     MAGIC_COMMENT_MARKER = "i18n-tasks-use"
 
@@ -83,15 +83,11 @@ module I18n::Tasks::Scanners
       comments.each do |comment|
         next if visitor.processed_magic_comment_ids.include?(comment.object_id)
 
-        content = comment.respond_to?(:slice) ? comment.slice : comment.location.slice
-        next unless MAGIC_COMMENT_PREFIX.match?(content)
-
-        payload = content.sub(MAGIC_COMMENT_PREFIX, "").delete("#").strip
-        parsed_comment = Prism.parse(payload)
-        next if parsed_comment.respond_to?(:errors) && parsed_comment.errors.any?
+        program = PrismScanners::MagicComment.parse(comment)
+        next if program.nil?
 
         comment_visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(rails:, extensions: prism_extension_set)
-        parsed_comment.value.accept(comment_visitor)
+        program.accept(comment_visitor)
 
         comment_visitor.process.each do |translation_call|
           translation_calls << translation_call.with_node(comment).with_plural(nil)
