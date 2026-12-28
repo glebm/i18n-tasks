@@ -139,14 +139,12 @@ module I18n::Tasks
       used.select_key_paths do |path, node|
         occurrences = node.data[:occurrences] || []
         scanned_path = nil
-        reference = used_reference(path, node)
 
         # An occurrence may carry candidate keys (for relative lookups). If any candidate key exists in the locale,
         # the usage is considered present. An occurrence is missing iff all its candidates are missing.
         occurrences.all? do |occ|
           if occ.respond_to?(:candidate_keys) && occ.candidate_keys.present?
             occ.candidate_keys.all? do |candidate|
-              candidate = reference.call(candidate) if reference
               used_key_missing?(locale, KeyPath.parse(candidate), candidate, locale_nodes, external_nodes)
             end
           else
@@ -211,22 +209,6 @@ module I18n::Tasks
         !ignore_key?(key, :missing, locale)
     end
     private :used_key_missing?
-
-    # The candidate keys of a usage are the keys in the source. When one goes through a reference in the locale data
-    # (`link: :target`), the usage is reported under two other keys: the reference key itself (`link`, also for
-    # `t("link.title")`), and what it resolves to (`target`, or `target.title`).
-    # @return [Proc, nil] gives the key to look up for a candidate key, nil if `node` is not from a reference
-    def used_reference(path, node)
-      case node.data[:ref_type]
-      when :reference_usage_key
-        ref_key = path.to_s
-        ->(key) { key.start_with?("#{ref_key}.") ? ref_key : key }
-      when :reference_usage_resolved
-        ref_key, target = node.data[:ref_info]
-        ->(key) { (key == ref_key || key.start_with?("#{ref_key}.")) ? "#{target}#{key.delete_prefix(ref_key)}" : key }
-      end
-    end
-    private :used_reference
 
     # No longer used by i18n-tasks: reports group keys with {Reports::Base#missing_rows} instead.
     # @param [::I18n::Tasks::Data::Tree::Siblings] forest

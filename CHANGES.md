@@ -25,10 +25,6 @@
 - The `yandex` backend is gone. Yandex turned off its free API in 2020. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - The `BaseTask` methods that 1.3 and 1.4 deprecated are gone. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 
-### Fixed
-
-- Prism: `missing` no longer reports the target of a reference key (`link: :target`) that is translated, and `add-missing` no longer overwrites its translation. [#926](https://github.com/glebm/i18n-tasks/pull/926)
-
 ## v1.4.0
 
 ### Highlights
