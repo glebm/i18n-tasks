@@ -26,7 +26,7 @@ en:
           strict: >-
             Avoid inferring dynamic key usages such as t("cats.#{cat}.name"). Takes precedence over
             the config setting if set.
-          translation_backend: Translation backend [google, deepl, openai, watsonx, yandex (deprecated)]
+          translation_backend: Translation backend [google, deepl, openai, watsonx]
           value: >-
             Value. Interpolates: %%{value}, %%{human_key}, %%{key}, %%{default}, %%{value_or_human_key},
             %%{value_or_default_or_human_key}
@@ -103,8 +103,9 @@ en:
           Setup DeepL Pro API key via DEEPL_AUTH_KEY environment variable or translation.deepl_api_key
           in config/i18n-tasks.yml. Get the key at https://www.deepl.com/pro.
         no_results: DeepL returned no results.
-        specific_target_missing: You must supply a specific variant for the given target language
-          e.g. en-us instead of en.
+        specific_target_missing: >-
+          DeepL needs a specific variant to translate to %{target}. Set one in translation.deepl_locale_aliases
+          in config/i18n-tasks.yml, e.g. en: en-US or pt: pt-BR.
     google_translate:
       errors:
         no_api_key: >-
@@ -158,9 +159,3 @@ en:
           Set watsonx Project ID via WATSONX_PROJECT_ID environment variable or translation.watsonx_api_key
           in config/i18n-tasks.yml. Get the key at https://www.ibm.com/products/watsonx-ai.
         no_results: watsonx returned no results.
-    yandex_translate:
-      errors:
-        no_api_key: >-
-          Set Yandex API key via YANDEX_API_KEY environment variable or translation.yandex_api_key
-          in config/i18n-tasks.yml. Get the key at https://tech.yandex.com/translate.
-        no_results: Yandex returned no results.

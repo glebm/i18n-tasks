@@ -21,8 +21,8 @@ RSpec.describe "Command output" do
 
   # The commands read these, e.g. `config` prints the translation keys, and CI sets GOOGLE_TRANSLATE_API_KEY. A key
   # in a failure message would end up in the CI log and the uploaded test results.
-  env = %w[CONFIRM I18N_TASKS_COLOR DEEPL_AUTH_KEY DEEPL_HOST DEEPL_VERSION DEEPL_SERVER_URL GOOGLE_TRANSLATE_API_KEY OPENAI_API_KEY OPENAI_MODEL
-    WATSONX_API_KEY WATSONX_MODEL WATSONX_PROJECT_ID YANDEX_API_KEY]
+  env = %w[CONFIRM I18N_TASKS_COLOR DEEPL_AUTH_KEY DEEPL_HOST DEEPL_SERVER_URL GOOGLE_TRANSLATE_API_KEY OPENAI_API_KEY OPENAI_MODEL
+    WATSONX_API_KEY WATSONX_MODEL WATSONX_PROJECT_ID]
   # Never let a key from the environment reach a failure message or a golden file, cleared or not
   secret_values = ENV.select { |name, _| name.match?(/KEY|TOKEN|SECRET|PASSWORD/) }.values.reject { |v| v.size < 8 }
     .sort_by { |v| -v.size }

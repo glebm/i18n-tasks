@@ -4,8 +4,8 @@
 # prints the translation keys: a failure message holding one would end up in the CI log and the uploaded test results.
 module Secrets
   # The environment variables the commands read keys from.
-  TRANSLATION_ENV = %w[DEEPL_AUTH_KEY DEEPL_HOST DEEPL_VERSION DEEPL_SERVER_URL GOOGLE_TRANSLATE_API_KEY OPENAI_API_KEY OPENAI_MODEL
-    WATSONX_API_KEY WATSONX_MODEL WATSONX_PROJECT_ID YANDEX_API_KEY].freeze
+  TRANSLATION_ENV = %w[DEEPL_AUTH_KEY DEEPL_HOST DEEPL_SERVER_URL GOOGLE_TRANSLATE_API_KEY OPENAI_API_KEY OPENAI_MODEL
+    WATSONX_API_KEY WATSONX_MODEL WATSONX_PROJECT_ID].freeze
 
   # The values of the environment variables named like a key, token, secret or password, as the specs started.
   # Longest first, so that a value holding another is masked whole.

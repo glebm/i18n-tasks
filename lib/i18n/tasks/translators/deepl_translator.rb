@@ -16,7 +16,16 @@ module I18n::Tasks::Translators
         raise ::I18n::Tasks::CommandError, "Add gem 'deepl-rb' to your Gemfile to use this command"
       end
       super
-      configure_api_key!
+      unless client_api?
+        fail ::I18n::Tasks::CommandError, "i18n-tasks 2.0 needs `deepl-rb` 4.0 or later. Upgrade it in your Gemfile."
+      end
+      fail ::I18n::Tasks::CommandError, I18n.t("i18n_tasks.deepl_translate.errors.no_api_key") if deepl_api_key.blank?
+    end
+
+    # Checks the target locales first, so that nothing is sent to DeepL when one of them needs a variant.
+    def translate_forest(forest, from)
+      forest.each { |root| to_deepl_target_locale(root.key) }
+      super
     end
 
     protected
@@ -27,21 +36,12 @@ module I18n::Tasks::Translators
       source_locale = to_deepl_source_locale(from)
       target_locale = to_deepl_target_locale(to)
       options = options_with_glossary(options, source_locale, target_locale)
-      res = if client_api?
-        deepl_client.translate_text(
-          list,
-          source_locale,
-          target_locale,
-          **client_translate_options(options)
-        )
-      else
-        DeepL.translate(
-          list,
-          source_locale,
-          target_locale,
-          options
-        )
-      end
+      res = deepl_client.translate_text(
+        list,
+        source_locale,
+        target_locale,
+        **client_translate_options(options)
+      )
       results = if res.is_a?(DeepL::Resources::Text)
         [res.text]
       else
@@ -98,50 +98,28 @@ module I18n::Tasks::Translators
       locale.to_s.split("-", 2).first.upcase
     end
 
-    # Convert 'es-ES' to 'ES' but warn about locales requiring a specific variant
+    # Convert 'es-ES' to 'ES' but fail for locales requiring a specific variant
     def to_deepl_target_locale(locale)
       locale_aliases = @i18n_tasks.translation_config[:deepl_locale_aliases]
       locale = locale_aliases[locale.to_s.downcase] || locale if locale_aliases.is_a?(Hash)
 
       loc, sub = locale.to_s.split("-")
       if SPECIFIC_TARGETS.include?(loc)
-        # Must see how the deepl api evolves, so this could be an error in the future
-        warn_deprecated I18n.t("i18n_tasks.deepl_translate.errors.specific_target_missing") unless sub
+        unless sub
+          fail ::I18n::Tasks::CommandError,
+            I18n.t("i18n_tasks.deepl_translate.errors.specific_target_missing", target: loc)
+        end
         locale.to_s.upcase
       else
         loc.upcase
       end
     end
 
-    def configure_api_key!
-      api_key = @i18n_tasks.translation_config[:deepl_api_key]
-      host = @i18n_tasks.translation_config[:deepl_host]
-      version = @i18n_tasks.translation_config[:deepl_version]
-      fail ::I18n::Tasks::CommandError, I18n.t("i18n_tasks.deepl_translate.errors.no_api_key") if api_key.blank?
-
-      @deepl_api_key = api_key
-      @deepl_host = host
-      if client_api?
-        if version.present? && MUTEX.synchronize { DEPRECATED_METHODS_WARNED.add?("deepl_version") }
-          warn_deprecated "`deepl_version` is deprecated and has no effect with `deepl-rb` 4.x. " \
-                          "Remove `deepl_version` from your config."
-        end
-        return
-      end
-
-      if MUTEX.synchronize { DEPRECATED_METHODS_WARNED.add?("deepl-rb 3.x") }
-        warn_deprecated "`deepl-rb` 3.x is deprecated and will be removed in the next major release. " \
-                        "Upgrade to `deepl-rb` 4.x."
-      end
-      DeepL.configure do |config|
-        config.auth_key = api_key
-        config.host = host unless host.blank?
-        config.version = version unless version.blank?
-      end
+    def deepl_api_key
+      @i18n_tasks.translation_config[:deepl_api_key]
     end
 
-    # deepl-rb 4.x only exposes DeepL::Client, while 3.10 has DeepL::Client without list_glossaries
-    # and still needs the module API to keep glossary support.
+    # deepl-rb 3.10 has DeepL::Client too, but without list_glossaries.
     def client_api?
       defined?(DeepL::Client) && DeepL::Client.method_defined?(:list_glossaries)
     end
@@ -149,9 +127,9 @@ module I18n::Tasks::Translators
     def deepl_client
       @deepl_client ||= begin
         options = {timeout: 60}
-        server_url = @deepl_host.presence || ENV["DEEPL_SERVER_URL"].presence
+        server_url = @i18n_tasks.translation_config[:deepl_host].presence || ENV["DEEPL_SERVER_URL"].presence
         options[:server_url] = server_url if server_url
-        DeepL::Client.new(@deepl_api_key, **options)
+        DeepL::Client.new(deepl_api_key, **options)
       end
     end
 
@@ -170,16 +148,11 @@ module I18n::Tasks::Translators
       gid = find_glossary(source_locale, target_locale)&.id || configured&.first
       return options unless gid
 
-      glossary_option = client_api? ? :glossary : :glossary_id
-      {glossary_option => gid}.merge(options)
+      {glossary: gid}.merge(options)
     end
 
     def all_ready_glossaries
-      @all_ready_glossaries ||= if client_api?
-        deepl_client.list_glossaries
-      else
-        DeepL.glossaries.list
-      end
+      @all_ready_glossaries ||= deepl_client.list_glossaries
     end
 
     def find_glossary(source_locale, target_locale)
