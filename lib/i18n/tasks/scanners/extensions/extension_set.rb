@@ -2,7 +2,7 @@
 
 require_relative "extension"
 
-module I18n::Tasks::Scanners::PrismExtensions
+module I18n::Tasks::Scanners::Extensions
   # The extensions of a scanner that implement #match, indexed by method name, with their results checked.
   class ExtensionSet
     # @param extensions [Array<Extension>] in the order they are asked.

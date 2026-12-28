@@ -2,7 +2,7 @@
 
 # These classes are used in the PrismScanners::Visitor class to store the translations found in the parsed code
 # Used in the PrismScanners::Visitor class.
-require_relative "../prism_extensions/context"
+require_relative "../extensions/context"
 
 module I18n::Tasks::Scanners::PrismScanners
   class Root
@@ -10,7 +10,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     NO_EXTENSIONS = [].freeze
 
-    # @param scopes_extensions [Array<PrismExtensions::Extension>] the extensions that resolve relative keys, set on
+    # @param scopes_extensions [Array<Extensions::Extension>] the extensions that resolve relative keys, set on
     #   the root only.
     def initialize(node: nil, parent: nil, file_path: nil, rails: false, scopes_extensions: nil)
       @scopes_extensions = scopes_extensions
@@ -58,7 +58,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @relative_scopes = find_relative_scopes
     end
 
-    # @return [Array<PrismExtensions::Extension>]
+    # @return [Array<Extensions::Extension>]
     def scopes_extensions
       @scopes_extensions || @parent&.scopes_extensions || NO_EXTENSIONS
     end
@@ -99,7 +99,7 @@ module I18n::Tasks::Scanners::PrismScanners
       scopes = scopes_extensions
       return nil if scopes.empty?
 
-      context = I18n::Tasks::Scanners::PrismExtensions::Context.new(node: self)
+      context = I18n::Tasks::Scanners::Extensions::Context.new(node: self)
       scopes.each do |extension|
         result = extension.scopes(context)
         return check_scopes(extension, result) unless result.nil?
