@@ -36,7 +36,7 @@ module I18n
       end
 
       # Add a Prism extension to i18n-tasks: a subclass of
-      # I18n::Tasks::Scanners::PrismExtensions::Extension, listed in `search.extensions`.
+      # I18n::Tasks::Scanners::Extensions::Extension, listed in `search.extensions`.
       #
       # @param extension_class_name
       # @return self

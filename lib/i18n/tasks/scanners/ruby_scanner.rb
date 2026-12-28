@@ -11,14 +11,13 @@ require "i18n/tasks/scanners/ast_matchers/rails_model_matcher"
 require "i18n/tasks/scanners/extensions/extension_set"
 require "i18n/tasks/scanners/extensions/translation_method"
 require "i18n/tasks/scanners/extensions/rails_extensions"
+require "i18n/tasks/scanners/prism_extensions/translation_method"
+require "i18n/tasks/scanners/prism_extensions/rails_extensions"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "i18n/tasks/scanners/prism_scanners/visitor"
 require "prism"
 
 module I18n::Tasks::Scanners
-  # The name of 1.3, which the extensions of projects use.
-  PrismExtensions = Extensions
-
   # Scan for I18n.translate calls using whitequark/parser primarily and Prism if configured.
   class RubyScanner < FileScanner
     MAGIC_COMMENT_SKIP_PRISM = "i18n-tasks-skip-prism"
@@ -381,7 +380,7 @@ module I18n::Tasks::Scanners
       klass = ActiveSupport::Inflector.constantize(class_name)
       unless klass <= Extensions::Extension
         fail ArgumentError, "search.extensions: #{class_name} must be a subclass of " \
-                            "I18n::Tasks::Scanners::PrismExtensions::Extension. AST matchers for the whitequark/parser " \
+                            "I18n::Tasks::Scanners::Extensions::Extension. AST matchers for the whitequark/parser " \
                             "scanner go in `search.ast_matchers`. See #{PRISM_EXTENSIONS_DOC}"
       end
       unless klass.implements_match? || klass.implements_scopes?

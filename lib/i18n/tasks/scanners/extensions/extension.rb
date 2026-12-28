@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-require "prism"
-require_relative "../prism_scanners/arguments"
+require_relative "call"
 require_relative "context"
 
 module I18n::Tasks::Scanners
@@ -38,8 +37,8 @@ module I18n::Tasks::Scanners
     #
     #     def messages = %i[cell_title]
     #
-    #     def match(node, _context)
-    #       key = literal_string(arguments(node).first.first)
+    #     def match(call, _context)
+    #       key = literal_string(call.arguments.first)
     #       translation(key) if key
     #     end
     #
@@ -90,11 +89,11 @@ module I18n::Tasks::Scanners
       # calls (`t`) and before the Rails rules (`human_attribute_name`, `model_name.human`, `before_action`, `mail`),
       # so they can replace a Rails rule.
       #
-      # @param node [Prism::CallNode]
+      # @param call [Call] the method call: its name, receiver and arguments.
       # @param context [Context] the file, class and method around the call, and model lookups. Do not keep it:
       #   the scanner reuses it for the next call.
       # @return [nil, false, Match, Array<Match>] nil or false when the extension does not handle the call.
-      def match(node, context)
+      def match(call, context)
         nil
       end
 
@@ -112,17 +111,6 @@ module I18n::Tasks::Scanners
 
       protected
 
-      # @return [[Array, Hash]] the positional and keyword arguments of the call, read like those of `t` calls:
-      #   literals as Ruby values (Symbols as Strings), keyword names as Strings, and values that cannot be read
-      #   statically (variables, method calls, interpolations) as nil, in their place.
-      #
-      #   With `strict: false`, an interpolated String or Symbol is read as its source, e.g. "a.#{x}", as `t` calls
-      #   are with `search.strict: false`.
-      def arguments(node, strict: true)
-        args, keywords = PrismScanners::Arguments.read(node, strict:)
-        [args.map { |value| static_value(value) }, keywords.transform_values { |value| static_value(value) }]
-      end
-
       # @return [Boolean] whether `search.strict` is not false. True without a scanner.
       def strict?
         scanner.nil? || scanner.config[:strict] != false
@@ -133,20 +121,6 @@ module I18n::Tasks::Scanners
         case value
         when String then value
         when Symbol, Integer then value.to_s
-        end
-      end
-
-      # @param node [Prism::Node, nil]
-      # @return [String, nil] the name of a static constant, e.g. "Foo::Bar" or "::I18n", or nil for anything else.
-      def constant_name(node)
-        case node
-        when Prism::ConstantReadNode
-          node.name.to_s
-        when Prism::ConstantPathNode
-          return "::#{node.name}" if node.parent.nil?
-
-          parent = constant_name(node.parent)
-          "#{parent}::#{node.name}" if parent
         end
       end
 
@@ -189,14 +163,6 @@ module I18n::Tasks::Scanners
         return path if suffix.nil? || path.empty?
 
         [*path[0...-1], path.last.delete_suffix(suffix)]
-      end
-
-      private
-
-      def static_value(value)
-        return nil if PrismScanners::Arguments.dynamic?(value)
-
-        value.is_a?(Array) ? value.map { |element| static_value(element) } : value
       end
     end
   end
