@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module I18n::Tasks::Scanners
-  module PrismExtensions
+  module Extensions
     # Where in the code a call is: the file, the class and the method around it.
     #
     # Extensions get one as the second argument of {Extension#match} and as the argument of {Extension#scopes}.

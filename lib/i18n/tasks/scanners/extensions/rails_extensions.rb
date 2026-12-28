@@ -2,7 +2,7 @@
 
 require_relative "extension"
 
-module I18n::Tasks::Scanners::PrismExtensions
+module I18n::Tasks::Scanners::Extensions
   # The extensions that `mode: "rails"` uses to resolve relative keys, after those in `search.extensions`. They
   # are written with the same API as your own; see {Extension#scopes}.
   module RailsExtensions

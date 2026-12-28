@@ -2,13 +2,13 @@
 
 require_relative "extension"
 
-module I18n::Tasks::Scanners::PrismExtensions
+module I18n::Tasks::Scanners::Extensions
   # Finds translation calls: `t`, `t!`, `translate` and `translate!`, without a receiver or on `I18n`.
   #
   # The Prism scanner always runs this extension first. Subclass it for your own translation methods, and list the
   # subclass in `search.extensions`:
   #
-  #   class ItMethod < I18n::Tasks::Scanners::PrismExtensions::TranslationMethod
+  #   class ItMethod < I18n::Tasks::Scanners::Extensions::TranslationMethod
   #     def messages = %i[it]
   #     def receivers = [nil, "It"]
   #   end

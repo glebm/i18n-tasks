@@ -8,14 +8,17 @@ require "i18n/tasks/scanners/ruby_parser_factory"
 require "i18n/tasks/scanners/ast_matchers/default_i18n_subject_matcher"
 require "i18n/tasks/scanners/ast_matchers/message_receivers_matcher"
 require "i18n/tasks/scanners/ast_matchers/rails_model_matcher"
-require "i18n/tasks/scanners/prism_extensions/extension_set"
-require "i18n/tasks/scanners/prism_extensions/translation_method"
-require "i18n/tasks/scanners/prism_extensions/rails_extensions"
+require "i18n/tasks/scanners/extensions/extension_set"
+require "i18n/tasks/scanners/extensions/translation_method"
+require "i18n/tasks/scanners/extensions/rails_extensions"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "i18n/tasks/scanners/prism_scanners/visitor"
 require "prism"
 
 module I18n::Tasks::Scanners
+  # The name of 1.3, which the extensions of projects use.
+  PrismExtensions = Extensions
+
   # Scan for I18n.translate calls using whitequark/parser primarily and Prism if configured.
   class RubyScanner < FileScanner
     MAGIC_COMMENT_SKIP_PRISM = "i18n-tasks-skip-prism"
@@ -296,7 +299,7 @@ module I18n::Tasks::Scanners
         model_hierarchy: -> { prism_model_hierarchy(parsed) },
         extensions: prism_extension_set,
         scopes_extensions: prism_scopes_extensions,
-        context: (@prism_match_context ||= PrismExtensions::Context.new(node: nil))
+        context: (@prism_match_context ||= Extensions::Context.new(node: nil))
       )
       parsed.accept(visitor)
 
@@ -347,10 +350,10 @@ module I18n::Tasks::Scanners
 
     # The extensions of `search.extensions` that implement #scopes, then, with `mode: "rails"`, the built-in ones.
     #
-    # @return [Array<PrismExtensions::Extension>]
+    # @return [Array<Extensions::Extension>]
     def prism_scopes_extensions
       @prism_scopes_extensions ||= begin
-        built_in = prism_rails? ? PrismExtensions::RailsExtensions::ALL.map { |klass| klass.new(scanner: self) } : []
+        built_in = prism_rails? ? Extensions::RailsExtensions::ALL.map { |klass| klass.new(scanner: self) } : []
         (prism_extensions.select { |extension| extension.class.implements_scopes? } + built_in).freeze
       end
     end
@@ -358,25 +361,25 @@ module I18n::Tasks::Scanners
     # The translation calls (TranslationMethod), then the extensions of `search.extensions` that implement #match, read with this scanner's
     # `search.strict`.
     #
-    # @return [PrismExtensions::ExtensionSet]
+    # @return [Extensions::ExtensionSet]
     def prism_extension_set
-      @prism_extension_set ||= PrismExtensions::ExtensionSet.new([PrismExtensions::TranslationMethod.new(scanner: self),
+      @prism_extension_set ||= Extensions::ExtensionSet.new([Extensions::TranslationMethod.new(scanner: self),
         *prism_extensions.select { |extension| extension.class.implements_match? }])
     end
 
     # One instance of each class in `search.extensions`.
     #
-    # @return [Array<PrismExtensions::Extension>]
+    # @return [Array<Extensions::Extension>]
     def prism_extensions
       @prism_extensions ||= Array(config[:extensions]).map do |class_name|
         prism_extension_class(class_name.to_s).new(scanner: self)
       end
     end
 
-    # @return [Class<PrismExtensions::Extension>] the class of a `search.extensions` entry.
+    # @return [Class<Extensions::Extension>] the class of a `search.extensions` entry.
     def prism_extension_class(class_name)
       klass = ActiveSupport::Inflector.constantize(class_name)
-      unless klass <= PrismExtensions::Extension
+      unless klass <= Extensions::Extension
         fail ArgumentError, "search.extensions: #{class_name} must be a subclass of " \
                             "I18n::Tasks::Scanners::PrismExtensions::Extension. AST matchers for the whitequark/parser " \
                             "scanner go in `search.ast_matchers`. See #{PRISM_EXTENSIONS_DOC}"

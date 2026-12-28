@@ -6,7 +6,7 @@ require_relative "context"
 
 module I18n::Tasks::Scanners
   # Extensions of the Prism scanner. See skills/i18n-tasks-prism-extension/references/prism-extensions.md.
-  module PrismExtensions
+  module Extensions
     # A key used by a call that an extension's {Extension#match} found. Build it with {Extension#translation}.
     #
     # @!attribute key [String] the key. A key starting with "." is relative and resolved like the key of `t(".key")`
@@ -33,7 +33,7 @@ module I18n::Tasks::Scanners
     #
     #   # Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to
     #   # "decidim.hero.title", and `cell_title(".title")` is a translation call.
-    #   class CellExtension < I18n::Tasks::Scanners::PrismExtensions::Extension
+    #   class CellExtension < I18n::Tasks::Scanners::Extensions::Extension
     #     ROOT = %r{\A(?:.*/)?app/cells/}
     #
     #     def messages = %i[cell_title]
