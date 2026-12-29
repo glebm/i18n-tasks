@@ -15,6 +15,7 @@
 
 ### Added
 
+- `translation.deepl_use_most_recent_glossary: true` selects the newest ready DeepL glossary for each language pair. [#699](https://github.com/glebm/i18n-tasks/issues/699)
 - `translation.backend` can name a class of your own, so that `translate-missing` works with any service or tool. See [Your own backend](https://github.com/glebm/i18n-tasks/blob/main/README.md#your-own-backend). [#917](https://github.com/glebm/i18n-tasks/pull/917)
 - `search.mode: "rails"` or `"ruby"` scans Ruby and ERB files with Prism. It replaces `search.prism`, which still works, but is deprecated. [#898](https://github.com/glebm/i18n-tasks/pull/898)
 - Prism: extensions can subclass `I18n::Tasks::Scanners::Extensions::Extension` or `TranslationMethod`. Their `match` gets a call with a `name`, `receiver`, `arguments` and `keywords`, instead of a Prism node that a new version of Prism could change. The classes in `PrismExtensions` still work, but are deprecated: see _Upgrading_. [#918](https://github.com/glebm/i18n-tasks/pull/918)
