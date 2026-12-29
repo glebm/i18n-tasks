@@ -106,9 +106,8 @@ module I18n
             candidates = occ.respond_to?(:candidate_keys) ? occ.candidate_keys : nil
             next if candidates.nil? || candidates.size <= 1
 
-            chains = (occ.candidate_chains if occ.respond_to?(:candidate_chains)) || [candidates]
-            chains.each do |chain|
-              resolved = chain.find { |candidate| candidate_key_value?(candidate, locale, root) || external_key?(candidate, locale) }
+            each_lookup_chain(occ) do |keys|
+              resolved = keys.find { |key| candidate_key_value?(key, locale, root) || external_key?(key, locale) }
               next unless resolved && candidate_key_value?(resolved, locale, root)
 
               extra ||= UsedPaths.new
@@ -117,6 +116,23 @@ module I18n
           end
         end
         extra
+      end
+
+      # The first key that exists in each chain counts as used.
+      # @param occurrence [Scanners::Results::Occurrence] with candidate keys
+      # @yieldparam keys [Array<String>] the keys that one class looks up, in order
+      def each_lookup_chain(occurrence, &)
+        chains = occurrence.candidate_chains if occurrence.respond_to?(:candidate_chains)
+        chains ? chains.each(&) : each_spelling(occurrence.candidate_keys, &)
+      end
+
+      # The keys of a class with an acronym come in two spellings, `oauth.show.title` and `o_auth.show.title`, and only
+      # the app knows which one Rails uses (see {Scanners::Extensions::RailsExtensions::ClassPaths}): the first key that
+      # exists in each counts as used.
+      # @yieldparam keys [Array<String>] the candidates in one spelling, all of them for other calls
+      def each_spelling(candidates, &)
+        first = candidates.first.delete("_")
+        candidates.slice_before { |candidate| candidate.delete("_") == first }.each(&)
       end
 
       # @param key [String] a key from the source or a reference, split on its dots as I18n does
