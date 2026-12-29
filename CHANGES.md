@@ -2,7 +2,8 @@
 
 ### Upgrading
 
-- If you use `search.mode: "rails"`, `missing` may report error messages of your models that have no translation, which can fail your i18n spec. Translate them, or add them to `ignore_missing`, e.g. if the model's name has a custom acronym (`inflect.acronym`), which i18n-tasks does not know. See _Added_. [#826](https://github.com/glebm/i18n-tasks/pull/826)
+- If you use `search.mode: "rails"`, `missing` may report error messages of your models that have no translation, which can fail your i18n spec. Translate them, or add them to `ignore_missing`. See _Added_. [#826](https://github.com/glebm/i18n-tasks/pull/826)
+  - i18n-tasks does not know the custom acronyms of your app (`inflect.acronym "OAuth"`). If a model's name has one, such as `OAuthApp`, add its error messages to both `ignore_missing` and `ignore_unused`: `remove-unused` would delete texts that Rails uses, as it did before.
 
 ### Added
 
