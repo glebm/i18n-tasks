@@ -4,7 +4,11 @@ Steps for people and coding agents. [CHANGES.md](https://github.com/glebm/i18n-t
 
 ## From 1.3 to 1.4
 
-Nothing has to change for 1.4. It warns about what 2.0 removes, so do these steps before you upgrade to 2.0.
+Most projects can upgrade to 1.4 without changes. Read
+["Upgrading" in the 1.4.0 release notes](https://github.com/glebm/i18n-tasks/blob/main/CHANGES.md#v140) first if you
+translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing`, or have a Prism extension in `lib/`.
+
+1.4 also warns about what 2.0 removes. Do these steps before you upgrade to 2.0.
 
 > **Do not run `remove-unused` until step 5 is done.** After you change the scanner, `unused` can list keys that your app
 > uses, and `remove-unused` would delete them.
@@ -13,7 +17,7 @@ Nothing has to change for 1.4. It warns about what 2.0 removes, so do these step
 
    ```sh
    mkdir -p tmp
-   bundle exec i18n-tasks check-prism # leave this out if you already have `prism:`
+   bundle exec i18n-tasks check-prism # leave this out if you already have `prism: "rails"` or `"ruby"`
    bundle exec i18n-tasks unused -f keys > tmp/unused-before.txt
    bundle exec i18n-tasks missing -f keys > tmp/missing-before.txt
    ```
@@ -28,7 +32,8 @@ Nothing has to change for 1.4. It warns about what 2.0 removes, so do these step
      mode: "rails" # or "ruby" for a project without Rails
    ```
 
-   If you have `prism:`, rename it to `mode:` and keep its value.
+   If you have `prism: "rails"` or `"ruby"`, rename it to `mode:` and keep its value. Replace `prism: false` with one of
+   the two modes, and `prism: true` with `mode: "rails"`, which it meant.
 
 3. **Remove or port what 2.0 drops:**
 
@@ -64,6 +69,14 @@ Nothing has to change for 1.4. It warns about what 2.0 removes, so do these step
    Write keys in `ignore_unused` without the locale: `posts.index.title`, not `en.posts.index.title`. Then repeat step 4,
    until the only `>` lines left for `unused` are keys that can be removed.
 
+   **If your locale files have reference keys** (`alias: :section`), do this before you run `add-missing`, which can
+   replace existing translations when Prism is on. A fix is planned for 2.0.
+
+   - If your code reads keys below a reference, such as `t("alias.title")`, add `alias.*` to `ignore_missing`. Otherwise
+     `missing` lists `alias` and `section.title` although they exist, and `add-missing` replaces both.
+   - If another locale has a reference that the base locale lacks, add it to the base locale. Otherwise `add-missing`
+     replaces the base locale's text of the reference's target.
+
 6. **Update a copied spec.** If `spec/i18n_spec.rb` or `test/i18n_test.rb` calls `i18n.missing_keys`, copy it again:
 
    ```sh
@@ -76,7 +89,16 @@ Nothing has to change for 1.4. It warns about what 2.0 removes, so do these step
    `unused_locale_forest`, `inconsistent_interpolations` to `inconsistent_interpolations_locale_forest`, and
    `leaves.count` to `key_count`.
 
-7. **Run your specs and `bundle exec i18n-tasks health`.** You are done when neither prints `[DEPRECATED]`.
+7. **Check your translation backend**, if you use `translate-missing` or `tree-translate`. Only they print these warnings:
+
+   - `deepl-rb` 3.x: upgrade the gem to 4.x, and remove `deepl_version` and `DEEPL_VERSION`.
+   - DeepL with a target locale `en` or `pt`: map it to a variant, such as `en-US` or `pt-BR`, in `deepl_locale_aliases`.
+   - `translation.api_key` for Google Translate: rename it to `google_translate_api_key`.
+   - `backend: yandex`: switch to another backend.
+
+8. **Run your specs and `bundle exec i18n-tasks health`.** You are done when neither prints `[DEPRECATED]`. If you have
+   custom tasks or other code that calls i18n-tasks, run it too, and look its warnings up in
+   [DEPRECATIONS.md](https://github.com/glebm/i18n-tasks/blob/main/DEPRECATIONS.md).
 
 ## From 1.4 to 2.0
 
