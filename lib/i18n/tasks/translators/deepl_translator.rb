@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "i18n/tasks/translators/base_translator"
+require "time"
 
 module I18n::Tasks::Translators
   class DeeplTranslator < BaseTranslator
@@ -163,34 +164,44 @@ module I18n::Tasks::Translators
       options
     end
 
-    # The Free API endpoint doesn’t expose glossaries via DeepL.glossaries.list,
-    # so if no API-backed glossary is found, fall back to the first ID from i18n-config.yml.
     def options_with_glossary(options, source_locale, target_locale)
-      configured = @i18n_tasks.translation_config[:deepl_glossary_ids]
-      gid = find_glossary(source_locale, target_locale)&.id || configured&.first
-      return options unless gid
-
       glossary_option = client_api? ? :glossary : :glossary_id
-      {glossary_option => gid}.merge(options)
+      return options if options.key?(glossary_option) || options.key?(:glossary_id)
+
+      gid = glossary_id(source_locale, target_locale.split("-").first)
+      gid ? options.merge(glossary_option => gid) : options
     end
 
-    def all_ready_glossaries
-      @all_ready_glossaries ||= if client_api?
-        deepl_client.list_glossaries
-      else
-        DeepL.glossaries.list
+    def glossary_id(source, target)
+      config = @i18n_tasks.translation_config
+      if config[:deepl_use_most_recent_glossary] == true
+        return most_recent_glossary_ids[[source, target]]
+      end
+
+      ids = config[:deepl_glossary_ids]
+      return unless ids
+
+      # Keep the first configured ID as a fallback for accounts that cannot list glossaries.
+      matches = ready_glossaries.fetch([source, target], [])
+      matches.find { |glossary| ids.include?(glossary.id) }&.id || ids.first
+    end
+
+    def ready_glossaries
+      @ready_glossaries ||= begin
+        list = client_api? ? deepl_client.list_glossaries : DeepL.glossaries.list
+        list.select(&:ready).group_by { |glossary| [glossary.source_lang.upcase, glossary.target_lang.upcase] }
       end
     end
 
-    def find_glossary(source_locale, target_locale)
-      config_glossary_ids = @i18n_tasks.translation_config[:deepl_glossary_ids]
-      return unless config_glossary_ids
-
-      all_ready_glossaries.find do |glossary|
-        glossary.ready \
-          && glossary.source_lang.casecmp?(source_locale.split("-").first) \
-          && glossary.target_lang.casecmp?(target_locale.split("-").first) \
-          && config_glossary_ids.include?(glossary.id)
+    def most_recent_glossary_ids
+      @most_recent_glossary_ids ||= ready_glossaries.transform_values do |glossaries|
+        dated = glossaries.filter_map do |glossary|
+          [Time.iso8601(glossary.creation_time.to_s), glossary.id]
+        rescue ArgumentError
+          # A missing or invalid timestamp cannot establish recency.
+          next
+        end
+        dated.max_by(&:first)&.last
       end
     end
   end

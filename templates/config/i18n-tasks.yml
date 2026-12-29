@@ -124,6 +124,8 @@ search:
 #   # deepl_version: "v2" # deepl-rb 3.x only (deprecated)
 #   # deepl_glossary_ids:
 #   #   - uuid
+#   # Pick the newest ready glossary for each language pair instead of using deepl_glossary_ids:
+#   # deepl_use_most_recent_glossary: true
 #   # add additional options to the DeepL.translate call: https://www.deepl.com/docs-api/translate-text/translate-text/
 #   deepl_options:
 #     formality: prefer_less

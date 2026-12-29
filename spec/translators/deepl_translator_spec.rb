@@ -103,6 +103,13 @@ RSpec.describe "DeepL Translation" do
       values.map { |value| DeepL::Resources::Text.new(value, "EN", nil) }
     end
 
+    def glossary(id, created, source: "en", target: "es", ready: true)
+      DeepL::Resources::Glossary.new({
+        "glossary_id" => id, "creation_time" => created, "ready" => ready,
+        "source_lang" => source, "target_lang" => target
+      }, nil, nil)
+    end
+
     describe "with deepl-rb 4.x" do
       before do
         allow(DeepL::Client).to receive(:new).and_return(client)
@@ -331,6 +338,75 @@ RSpec.describe "DeepL Translation" do
         expect(calls.first[:glossary]).to eq("gid-1")
       end
 
+      describe "deepl_use_most_recent_glossary" do
+        let(:calls) { [] }
+        let(:glossaries) do
+          [
+            glossary("older", "2026-01-02T04:00:00+02:00"),
+            glossary("newest", "2026-01-02T02:00:00.123Z", target: "ES"),
+            glossary("pending", "2026-01-04T00:00:00Z", ready: false),
+            glossary("wrong-source", "2026-01-05T00:00:00Z", source: "fr"),
+            glossary("portuguese", "2026-01-06T00:00:00Z", target: "pt")
+          ]
+        end
+
+        before do
+          allow(client).to receive(:list_glossaries).and_return(glossaries)
+          allow(client).to receive(:translate_text) do |values, _source, _target, **options|
+            calls << options
+            texts_for(values)
+          end
+        end
+
+        it "compares creation times only among ready matches and reuses the list across languages" do
+          translator = build_translator(deepl_use_most_recent_glossary: true, deepl_locale_aliases: {"pt" => "pt-br"})
+          expect(client).to receive(:list_glossaries).once.and_return(glossaries)
+
+          translate_forest(translator, {"hello" => "Hello"}, from: "en-US")
+          translate_forest(translator, {"hello" => "Hello"}, to: "pt")
+
+          expect(calls.map { |opts| opts[:glossary] }).to eq(%w[newest portuguese])
+        end
+
+        it "ignores the configured list and its fallback when selecting automatically" do
+          translator = build_translator(deepl_use_most_recent_glossary: true, deepl_glossary_ids: ["older"])
+
+          translate_forest(translator, {"hello" => "Hello"})
+          translate_forest(translator, {"hello" => "Hello"}, to: "de")
+
+          expect(calls.first[:glossary]).to eq("newest")
+          expect(calls.last).not_to have_key(:glossary)
+        end
+
+        it "skips entries without a usable creation time" do
+          glossaries.unshift(glossary("missing", nil), glossary("invalid", "unknown"))
+          translator = build_translator(deepl_use_most_recent_glossary: true)
+
+          translate_forest(translator, {"hello" => "Hello"})
+
+          expect(calls.first[:glossary]).to eq("newest")
+        end
+
+        it "omits the glossary when no matching entry has a creation time" do
+          glossaries.replace([glossary("undated", nil)])
+          translator = build_translator(deepl_use_most_recent_glossary: true, deepl_glossary_ids: ["undated"])
+
+          translate_forest(translator, {"hello" => "Hello"})
+
+          expect(calls.first).not_to have_key(:glossary)
+        end
+
+        it "honours a per-request override without listing the account's glossaries" do
+          translator = build_translator(deepl_use_most_recent_glossary: true, deepl_glossary_ids: ["older"],
+            deepl_options: {glossary_id: "explicit"})
+          expect(client).not_to receive(:list_glossaries)
+
+          translate_forest(translator, {"hello" => "Hello"})
+
+          expect(calls.first[:glossary]).to eq("explicit")
+        end
+      end
+
       it "maps aliased target locales" do
         calls = []
         allow(client).to receive(:translate_text) do |values, source, target, **options|
@@ -375,6 +451,21 @@ RSpec.describe "DeepL Translation" do
         expect(err.scan("[DEPRECATED]").size).to eq(1)
         expect(err).to include("`deepl-rb` 3.x is deprecated")
         expect(err).to include("Upgrade to `deepl-rb` 4.x")
+      end
+
+      it "passes the most recent matching glossary as glossary_id when requested" do
+        glossaries = [glossary("newest", "2026-01-02T00:00:00Z"), glossary("older", "2026-01-01T00:00:00Z")]
+        allow(DeepL).to receive(:glossaries).and_return(double(list: glossaries))
+        calls = []
+        allow(DeepL).to receive(:translate) do |values, _source, _target, options|
+          calls << options
+          texts_for(values)
+        end
+
+        translate_forest(build_translator(deepl_use_most_recent_glossary: true), {"hello" => "Hello"})
+
+        expect(calls.first[:glossary_id]).to eq("newest")
+        expect(calls.first).not_to have_key(:glossary)
       end
 
       it "translates through DeepL.translate with glossary_id and legacy options" do

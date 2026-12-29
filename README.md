@@ -651,6 +651,12 @@ DEEPL_VERSION=<optional, see note below>
 
 `deepl-rb` 3.x is deprecated and will be removed in the next major release; upgrade to `deepl-rb` 4.x. `deepl_version` is deprecated and only used with `deepl-rb` 3.x; `deepl-rb` 4.x has no API version setting and warns when it is set.
 
+To pick up new glossaries without editing the IDs, set `translation.deepl_use_most_recent_glossary: true`.
+For each source and target language pair, the translator picks the most recently created ready glossary from
+the account's list. It ignores `deepl_glossary_ids` in this mode and translates without a glossary if no match
+has a valid creation time. An explicit `deepl_options.glossary_id` (or `deepl_options.glossary` on 4.x) takes
+precedence. Leave the option off to keep using the configured IDs.
+
 > **Free API:** If you are using a DeepL Free account, set `deepl_host` to `https://api-free.deepl.com` (or set the `DEEPL_HOST` environment variable).
 >
 > ```yaml
