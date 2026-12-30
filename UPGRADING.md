@@ -17,7 +17,7 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
 
    ```sh
    mkdir -p tmp
-   bundle exec i18n-tasks check-prism # leave this out if you already have `prism:`
+   bundle exec i18n-tasks check-prism # leave this out if you already have `prism: "rails"` or `"ruby"`
    bundle exec i18n-tasks unused -f keys > tmp/unused-before.txt
    bundle exec i18n-tasks missing -f keys > tmp/missing-before.txt
    ```
@@ -32,7 +32,8 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
      mode: "rails" # or "ruby" for a project without Rails
    ```
 
-   If you have `prism:`, rename it to `mode:` and keep its value.
+   If you have `prism: "rails"` or `"ruby"`, rename it to `mode:` and keep its value. Replace `prism: false` with one of
+   the two modes, and `prism: true` with `mode: "rails"`, which it meant.
 
 3. **Remove or port what 2.0 drops:**
 
@@ -67,6 +68,14 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
 
    Write keys in `ignore_unused` without the locale: `posts.index.title`, not `en.posts.index.title`. Then repeat step 4,
    until the only `>` lines left for `unused` are keys that can be removed.
+
+   **If your locale files have reference keys** (`alias: :section`), do this before you run `add-missing`, which can
+   replace existing translations when Prism is on. A fix is planned for 2.0.
+
+   - If your code reads keys below a reference, such as `t("alias.title")`, add `alias.*` to `ignore_missing`. Otherwise
+     `missing` lists `alias` and `section.title` although they exist, and `add-missing` replaces both.
+   - If another locale has a reference that the base locale lacks, add it to the base locale. Otherwise `add-missing`
+     replaces the base locale's text of the reference's target.
 
 6. **Update a copied spec.** If `spec/i18n_spec.rb` or `test/i18n_test.rb` calls `i18n.missing_keys`, copy it again:
 

@@ -661,8 +661,6 @@ The model defaults to `gpt-6-luna`, with `openai_reasoning_effort: none`. With a
 
 A temperature is sent only if you set `openai_temperature`, or with `openai_reasoning_effort: none`, where it is 0 by default. Otherwise the API's own default applies, which is 1 at OpenAI: set `openai_temperature: 0` for translations that vary less between runs. Models reject a temperature while they reason, so with other reasoning efforts it is not sent; do not set `openai_temperature` then.
 
-Each text is sent with its key, such as `orders.status.open`, so that the model knows where the text is used. Interpolations such as `%{name}` are sent as they are. Instructions about both, and about the answer format, are added to your own `openai_system_prompt` or `openai_locale_prompts` too.
-
 ### watsonx
 
 `i18n-tasks translate-missing` requires a watsonx project and an API key, get it at [IBM watsonx](https://www.ibm.com/watsonx/).
