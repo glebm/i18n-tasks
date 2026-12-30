@@ -42,7 +42,7 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
     - [Custom adapters](#custom-adapters)
     - [Rails credentials](#rails-credentials)
   - [Usage search](#usage-search)
-    - [Prism-based scanner](#prism-based-scanner)
+    - [Ruby and ERB files](#ruby-and-erb-files)
   - [Fine-tuning](#fine-tuning)
     - [JavaScript and other files read by the regexp scanner](#javascript-and-other-files-read-by-the-regexp-scanner)
   - [Environment variables & dotenv](#environment-variables--dotenv)
@@ -660,6 +660,8 @@ OPENAI_MODEL=<optional>
 The model defaults to `gpt-6-luna`, with `openai_reasoning_effort: none`. With any other `openai_model`, no reasoning effort is sent unless you set one.
 
 A temperature is sent only if you set `openai_temperature`, or with `openai_reasoning_effort: none`, where it is 0 by default. Otherwise the API's own default applies, which is 1 at OpenAI: set `openai_temperature: 0` for translations that vary less between runs. Models reject a temperature while they reason, so with other reasoning efforts it is not sent; do not set `openai_temperature` then.
+
+Each text is sent with its key, such as `orders.status.open`, so that the model knows where the text is used. Interpolations such as `%{name}` are sent as they are. Instructions about both, and about the answer format, are added to your own `openai_system_prompt` or `openai_locale_prompts` too.
 
 ### watsonx
 
