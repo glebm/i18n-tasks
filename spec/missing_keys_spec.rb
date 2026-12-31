@@ -640,4 +640,87 @@ RSpec.describe "MissingKeys" do
       end
     end
   end
+
+  describe "a reference key that only the base locale has" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de fr],
+                                  "search" => {"paths" => ["app/"], "mode" => "rails"}}.to_yaml,
+      "config/locales/en.yml" => {
+        "en" => {"link" => :target, "target" => "Target", "section_link" => :section, "section" => {"title" => "Title"}}
+      }.to_yaml,
+      "config/locales/de.yml" => {"de" => {"target" => "Ziel", "section" => {"title" => "Titel"}}}.to_yaml,
+      "config/locales/fr.yml" => {"fr" => {}}.to_yaml,
+      "app/models/a.rb" => %(I18n.t("link")\nI18n.t("section_link.title")\n)
+    )
+
+    it "does not report the translated target as missing" do
+      missing = I18n::Tasks::BaseTask.new.missing_locale_forest(types: %i[used]).to_siblings
+      expect(missing.key_names(root: true)).to contain_exactly(
+        "de.link", "de.section_link", "fr.link", "fr.section_link", "fr.target", "fr.section.title"
+      )
+    end
+
+    it "keeps the reference and the translated target when adding the missing keys" do
+      silence_stderr { capture_stdout { TestCodebase.run_cli("add-missing") } }
+      expect(YAML.unsafe_load_file("config/locales/en.yml")["en"]).to include("section_link" => :section)
+      expect(YAML.unsafe_load_file("config/locales/de.yml")["de"]).to include("target" => "Ziel", "section" => {"title" => "Titel"})
+    end
+  end
+
+  describe "references that differ between locales or have no target" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de],
+                                  "search" => {"paths" => ["app/"], "mode" => "rails"}}.to_yaml,
+      "config/locales/en.yml" => {"en" => {"group" => :one, "one" => {"title" => "Title"}, "dead" => :nowhere}}.to_yaml,
+      "config/locales/de.yml" => {"de" => {"group" => :two, "two" => {"title" => "Titel"}, "dead" => :nowhere}}.to_yaml,
+      "app/models/a.rb" => %(I18n.t("group.title")\nI18n.t("dead")\n)
+    )
+
+    it "reports the targets without a value, not the reference keys" do
+      missing = silence_stderr { I18n::Tasks::BaseTask.new.missing_locale_forest(types: %i[used]).to_siblings }
+      expect(missing.key_names(root: true)).to contain_exactly("en.nowhere", "de.nowhere")
+    end
+  end
+
+  describe "a reference to a key below another reference" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de],
+                                  "search" => {"paths" => ["app/"], "mode" => "rails"}}.to_yaml,
+      "config/locales/en.yml" => {
+        "en" => {"link" => :"alias.title", "alias" => :section, "section" => {"title" => "Title", "text" => "Text"}}
+      }.to_yaml,
+      "config/locales/de.yml" => {
+        "de" => {"link" => :"alias.title", "alias" => :section, "section" => {"title" => "Titel"}}
+      }.to_yaml,
+      "app/models/a.rb" => %(I18n.t("link")\nI18n.t("alias.text")\n)
+    )
+
+    it "reports the key that I18n reads" do
+      missing = I18n::Tasks::BaseTask.new.missing_locale_forest(types: %i[used]).to_siblings
+      expect(missing.key_names(root: true)).to contain_exactly("de.section.text")
+    end
+
+    it "keeps the references when adding the missing keys" do
+      silence_stderr { capture_stdout { TestCodebase.run_cli("add-missing") } }
+      expect(YAML.unsafe_load_file("config/locales/de.yml")["de"]).to eq(
+        "link" => :"alias.title", "alias" => :section, "section" => {"title" => "Titel", "text" => "Text"}
+      )
+    end
+
+    it "shows the key in the source and the target that I18n reads" do
+      %w[en de].each do |locale|
+        path = "config/locales/#{locale}.yml"
+        File.write(path, File.read(path).sub(/^  link:.*$/, "  link: :alias"))
+      end
+      File.write("app/models/a.rb", %(I18n.t("link.text")\n))
+      output = capture_stdout { silence_stderr { TestCodebase.run_cli("missing") } }
+      expect(output).to match(/ link\.text .*\n.* section /)
+    end
+
+    it "does not report the key if it is ignored" do
+      File.write("config/i18n-tasks.yml", File.read("config/i18n-tasks.yml") + "ignore_missing: [section.text]\n")
+      File.write("app/models/a.rb", %(I18n.t("alias.text")\n))
+      expect(I18n::Tasks::BaseTask.new.missing_locale_forest(types: %i[used]).to_siblings).to be_empty
+    end
+  end
 end

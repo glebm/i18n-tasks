@@ -73,6 +73,9 @@ module I18n::Tasks
     # @param [I18n::Tasks::Data::Tree::Siblings] resolved_refs
     # @param [I18n::Tasks::Data::Tree::Siblings] refs
     def process_non_leaf!(ref, usage, raw_refs, resolved_refs, refs)
+      # A call that reads a section (`t("section")`) does not go through the references in it
+      return unless usage.children
+
       child_raw_refs, child_resolved_refs, child_refs = process_references(usage.children, ref.children)
       raw_refs.merge_node! Data::Tree::Node.new(key: ref.key, children: child_raw_refs) unless child_raw_refs.empty?
       resolved_refs.merge! child_resolved_refs
