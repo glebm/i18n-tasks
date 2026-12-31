@@ -44,11 +44,12 @@ module I18n::Tasks::Scanners::PrismScanners
     class << self
       # @param validator [String] as in `validates :name, presence: true`
       # @param options [Prism::Node, nil] the options of the validator, e.g. `true` or `{minimum: 2}`. nil without any.
+      # @param shared [Prism::Node, nil] the options for every validator of the call, e.g. `allow_blank: false`
       # @return [Array<String>] the types that the validator may add: all of them if the options cannot be read, and
       #   none for a custom validator.
-      def for_validator(validator, options)
+      def for_validator(validator, options, shared = nil)
         case validator
-        when "length" then length_types(options)
+        when "length" then length_types(options, shared)
         when "comparison" then ["blank", *(option_names(options) || COMPARISONS) & COMPARISONS]
         when "numericality" then numericality_types(option_names(options))
         else VALIDATORS.fetch(validator, [])
@@ -57,15 +58,21 @@ module I18n::Tasks::Scanners::PrismScanners
 
       private
 
-      def length_types(options)
+      def length_types(options, shared)
         names = option_names(options) || []
         types = LENGTH.values_at(*names).compact.flatten
         return LENGTH.values.flatten.uniq if types.empty?
 
         # Rails sets `minimum: 1` for it
-        types << "too_short" if names.include?("allow_blank") &&
-          options.elements[names.index("allow_blank")].value.is_a?(Prism::FalseNode)
+        types << "too_short" if (allow_blank(options) || allow_blank(shared)).is_a?(Prism::FalseNode)
         types.uniq
+      end
+
+      def allow_blank(options)
+        return unless options.is_a?(Prism::HashNode) || options.is_a?(Prism::KeywordHashNode)
+
+        names = option_names(options)
+        options.elements[names.index("allow_blank")].value if names&.include?("allow_blank")
       end
 
       def numericality_types(names)

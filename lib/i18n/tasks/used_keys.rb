@@ -239,15 +239,19 @@ module I18n::Tasks
       scanned_key_occurrences(true)[1]
     end
 
-    # The keys that override a text of Rails or of the call, from the strict scan, for `unused`.
-    # See {Scanners::Results::Occurrence#optional}.
-    # @return [Array<Array<KeyPath>>] the lookup chains, each once: only the first key that exists in each is used
-    def optional_key_chains
-      @optional_key_chains ||= begin
+    # The keys that override a text of Rails or of the call, from the strict scan, for `unused`: only the first key that
+    # exists in each lookup chain is used. See {Scanners::Results::Occurrence#optional}.
+    # @return [Hash] the keys as nested hashes, by segment. Under `nil`, the chains that a key is in, as pairs of the
+    #   number of the chain and the position of the key in it.
+    def optional_key_tree
+      @optional_key_tree ||= begin
         chains = scanned_key_occurrences(true)[2].flat_map(&:occurrences).flat_map(&:candidate_chains).uniq
         # Many chains end in the same keys
-        paths = Hash.new { |hash, key| hash[key] = KeyPath.parse(key) }
-        chains.map { |keys| keys.map { |key| paths[key] } }.freeze
+        places = Hash.new { |hash, key| hash[key] = [] }
+        chains.each_with_index { |keys, chain| keys.each_with_index { |key, position| places[key] << [chain, position] } }
+        places.each_with_object({}) do |(key, key_places), tree|
+          KeyPath.parse(key).segments.inject(tree) { |hash, segment| hash[segment] ||= {} }[nil] = key_places
+        end
       end
     end
 

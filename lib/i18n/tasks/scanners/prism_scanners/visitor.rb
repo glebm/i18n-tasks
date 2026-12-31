@@ -444,11 +444,12 @@ module I18n::Tasks::Scanners::PrismScanners
       attributes = attribute_arguments(node)
       return if attributes.empty?
 
-      keyword_options(node)&.elements&.each do |element|
+      options = keyword_options(node)
+      options&.elements&.each do |element|
         next unless element.is_a?(Prism::AssocNode) && !false_or_nil?(element.value)
 
         validator = static_symbol_or_string(element.key)
-        add_validator_errors(node, attributes, validator, element.value) if validator
+        add_validator_errors(node, attributes, validator, element.value, options) if validator
       end
     end
 
@@ -461,10 +462,11 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     # @param options [Prism::Node, nil] see {RailsErrorTypes.for_validator}
-    def add_validator_errors(node, attributes, validator, options)
+    # @param shared [Prism::Node, nil] see {RailsErrorTypes.for_validator}
+    def add_validator_errors(node, attributes, validator, options, shared = nil)
       hash = options if options.is_a?(Prism::HashNode) || options.is_a?(Prism::KeywordHashNode)
       message = hash_value(hash, :message)
-      types = RailsErrorTypes.for_validator(validator, options)
+      types = RailsErrorTypes.for_validator(validator, options, shared)
       # A custom validator: only its message is known
       types = [nil] if types.empty?
       # Rails adds the error of a confirmation to the confirmation attribute, e.g. `password_confirmation`
@@ -508,7 +510,8 @@ module I18n::Tasks::Scanners::PrismScanners
       return if validations && false_or_nil?(validations)
 
       attribute = attribute_arguments(node).first || "password"
-      add_model_errors(node, [attribute], [["blank", nil], ["password_too_long", nil]])
+      # Rails 7.0 and older add `:too_long` instead of `:password_too_long`
+      add_model_errors(node, [attribute], [["blank", nil], ["password_too_long", nil], ["too_long", nil]])
       add_model_errors(node, ["#{attribute}_challenge"], [["invalid", nil]])
       add_validator_errors(node, [attribute], "confirmation", nil)
     end
