@@ -148,11 +148,8 @@ RSpec.describe "Prism scanner: model validation and error messages" do
       }
     end
 
-    it "reports none of them as missing" do
+    it "reports none of them as missing, and only the message no code uses as unused" do
       expect(task.missing_locale_forest(types: [:used]).to_siblings.key_names).to be_empty
-    end
-
-    it "reports only the message no code uses as unused" do
       expect(task.unused_locale_forest.to_siblings.key_names(root: true)).to contain_exactly("en.activerecord.errors.models.user_mute.unused_message")
     end
   end

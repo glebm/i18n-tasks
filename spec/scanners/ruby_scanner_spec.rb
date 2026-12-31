@@ -65,6 +65,20 @@ RSpec.describe "I18n::Tasks::Scanners::RubyScanner" do
       expect(scanner.unresolved_relative_keys.map(&:key)).to eq(%w[.label .hello])
     end
 
+    context "when a subclass reports its keys under another path" do
+      let(:scanner_class) do
+        Class.new(super()) do
+          def process_prism_results(path, ...) = super("./#{path}", ...)
+        end
+      end
+
+      it "keeps the unresolved relative keys" do
+        scanner.keys
+
+        expect(scanner.unresolved_relative_keys.map(&:key)).to contain_exactly(".label", ".hello")
+      end
+    end
+
     context "when a subclass skips and reorders files" do
       let(:scanner_class) do
         Class.new(super()) do

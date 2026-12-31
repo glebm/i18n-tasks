@@ -60,7 +60,7 @@ module I18n::Tasks::Scanners
       occurrences = results.map { |path, result| result || scan_file(path) }
       # In the order of the files, as the warning names only the first
       unresolved = @unresolved_relative_keys.group_by(&:path)
-      @unresolved_relative_keys = results.flat_map { |path, _| unresolved[path] || [] }
+      @unresolved_relative_keys = results.flat_map { |path, _| unresolved.delete(path) || [] } + unresolved.values.flatten
       occurrences
     ensure
       @put_off_for_model_hierarchy = false
