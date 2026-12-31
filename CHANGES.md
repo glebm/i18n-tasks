@@ -15,8 +15,7 @@
 - If you translate with DeepL, use `deepl-rb` 4.x, and map the target locales `en` and `pt` to a variant such as `en-US` in `deepl_locale_aliases`. Both now stop with an error. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If you translate with Google and set `translation.api_key`, rename it to `google_translate_api_key`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
-- `missing` may report more keys: targets of [reference keys](https://github.com/glebm/i18n-tasks/blob/main/README.md#reference-keys) that do not exist, and keys that another call only finds under a fallback key. If you added `alias.*` to `ignore_missing` because of the known issue in 1.4.0, you can remove it. [#928](https://github.com/glebm/i18n-tasks/pull/928)
-- `unused` may report more keys if your locale files have reference keys: references and targets that no call reads in that locale. Before, the references of all locales were merged. [#928](https://github.com/glebm/i18n-tasks/pull/928)
+- If your locale files have [reference keys](https://github.com/glebm/i18n-tasks/blob/main/README.md#reference-keys), `missing` and `unused` may list more keys. Run `add-missing` before `remove-unused`. See [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20). [#928](https://github.com/glebm/i18n-tasks/pull/928)
 
 ### Changed
 
@@ -29,13 +28,7 @@
 
 ### Fixed
 
-- `missing` and `unused` follow reference keys (`alias: :section`) in each locale, as I18n does. Before, the references of all locales were merged. This fixes the known issue with `add-missing` in 1.4.0. [#928](https://github.com/glebm/i18n-tasks/pull/928)
-  - `add-missing` no longer overwrites a reference and the translation it points to when the code uses a key below it, e.g. `t("alias.title")`, or when a locale lacks the reference.
-  - `add-missing` and `translate-missing` no longer replace a reference with a section that another locale has in its place.
-  - `unused` and `remove-unused` keep the last key in a chain of references, and each locale's own target when the locales have different ones. Only `find` still warns about "Conflicting references", as it lists only the last locale's target.
-  - `missing`, `unused` and `find` no longer crash when the code uses a section that contains a reference.
-  - `missing` reports references that lead to a missing key.
-  - `missing` warns about circular references.
+- `missing` and `unused` follow reference keys (`alias: :section`) in each locale, as I18n does. This fixes the known issue in 1.4.0, where `add-missing` could replace translations, and `remove-unused` deleting translations that are used through several references. [#928](https://github.com/glebm/i18n-tasks/pull/928)
 - `missing` reports a key without a translation when another call that uses the same key finds a text under a fallback key. [#928](https://github.com/glebm/i18n-tasks/pull/928)
 
 ## v1.4.0
