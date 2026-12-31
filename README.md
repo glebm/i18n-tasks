@@ -462,8 +462,8 @@ It handles the following cases:
 - `Model.model_name.human` calls
 - `activemodel` keys for these calls on Active Model classes, which include `ActiveModel::Model`, `ActiveModel::API` or
   `ActiveModel::Validations`, or extend `ActiveModel::Translation`, and `activerecord` keys for the rest. Single-table
-  inheritance is followed for both.
-- Symbol error messages in models: `validates :email, uniqueness: {message: :already_taken}`, `validates_*_of ..., message: :custom` and `errors.add(:base, :custom)`. Any key in Rails' lookup chain counts, from `activerecord.errors.models.<model>.attributes.<attribute>.<message>` to `errors.messages.<message>`. Rails' own messages such as `:blank` and `:taken` are skipped. Messages of Active Model classes (`activemodel.errors`), in concerns, in `with_options`, and for attributes given as a splat are not found: list them in `ignore_unused`.
+  inheritance is followed for both. A class's own `i18n_scope` is used if it returns a plain Symbol or String.
+- Symbol error messages in models: `validates :email, uniqueness: {message: :already_taken}`, `validates_*_of ..., message: :custom` and `errors.add(:base, :custom)`. Any key in Rails' lookup chain counts, from `activerecord.errors.models.<model>.attributes.<attribute>.<message>` to `errors.messages.<message>`. Rails' own messages such as `:blank` and `:taken` are skipped. Active Model classes use `activemodel.errors`, unless the class has its own `model_name`, `lookup_ancestors` or `errors` method, delegates `errors`, or has an `i18n_scope` that is not a plain Symbol or String: those are skipped. Their messages, and messages in concerns, in `with_options`, and for attributes given as a splat are not found: list them in `ignore_unused`.
 
 ##### `ruby` mode
 

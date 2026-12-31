@@ -108,7 +108,7 @@ the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only three things 
 - **You translate with OpenAI, and set `openai_model` to anything but `gpt-6-luna` without an `openai_reasoning_effort`:**
   2.0 no longer sends `temperature: 0` for you. Set `openai_temperature: 0` to keep it. Leave it out for models that always
   reason, which reject it.
-- **Your models have error messages given as symbols**, such as `errors.add(:base, :too_many)`, and you use
+- **Your models or form objects have error messages given as symbols**, such as `errors.add(:base, :too_many)`, and you use
   `mode: "rails"`: `missing` now lists those without a text, which can fail your i18n spec. Add the texts, or add the keys
   to `ignore_missing`. If a model's name has a custom acronym (`inflect.acronym "OAuth"`), such as `OAuthApp`, add its keys
   to both `ignore_missing` and `ignore_unused`: i18n-tasks looks for them under another name.

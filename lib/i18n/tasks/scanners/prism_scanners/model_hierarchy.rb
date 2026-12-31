@@ -65,6 +65,8 @@ module I18n::Tasks::Scanners::PrismScanners
       @abstract_classes = Set.new
       @includes = {}
       @extends = {}
+      @i18n_scopes = {}
+      @dynamic_errors = Set.new
     end
 
     def add_ast(node)
@@ -90,6 +92,16 @@ module I18n::Tasks::Scanners::PrismScanners
     # @param module_name [String] as written, e.g. "ActiveModel::Translation".
     def add_extend(class_key, module_name)
       (@extends[class_key] ||= []) << module_name
+    end
+
+    # @param scope [String] what the class's own `i18n_scope` returns.
+    def add_i18n_scope(class_key, scope)
+      @i18n_scopes[class_key] = scope
+    end
+
+    # Marks a class whose code decides where its error messages are looked up, e.g. with its own `model_name`.
+    def mark_dynamic_errors(class_key)
+      @dynamic_errors << class_key
     end
 
     # @return [Array<String>] the modules that the class and its superclasses defined in the scanned files include,
@@ -133,19 +145,35 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # Returns ancestor model i18n keys (excluding `model_key` itself) in Rails
     # lookup order, stopping before abstract or framework base classes.
-    # For an Active Model class, only the superclasses that are Active Model classes themselves, as Rails looks up only
-    # the ancestors that respond to `model_name`.
     def ancestors_for(model_key)
-      chain = superclass_chain(model_key)
-      chain = chain.first([model_key, *chain].rindex { |key| active_model_class?(key) }) if active_model?(model_key)
-      chain.take_while do |key|
+      lookup_classes(model_key).drop(1).take_while do |key|
         !BASE_CLASS_KEYS.include?(key) && !@abstract_classes.include?(key)
       end
     end
 
-    # @return ["activerecord", "activemodel"] the scope of the model's translations, as Rails's `i18n_scope`.
+    # @return [String] the scope of the model's translations, as Rails's `i18n_scope`: the one that the class or a
+    #   superclass defines, or "activerecord" or "activemodel".
     def i18n_scope(model_key)
+      own_scope_class = lookup_classes(model_key).find { |key| @i18n_scopes.key?(key) } if @i18n_scopes.any?
+      return @i18n_scopes[own_scope_class] if own_scope_class
+
       active_model?(model_key) ? "activemodel" : "activerecord"
+    end
+
+    # Whether the class is an Active Record or Active Model class whose error messages Rails looks up under its own name.
+    # Other classes (services, jobs, POROs) may have an unrelated `errors` or `validates`.
+    def error_messages?(class_key)
+      return true if active_record?(class_key)
+
+      active_model?(class_key) && lookup_classes(class_key).none? { |key| @dynamic_errors.include?(key) }
+    end
+
+    # @return [Array<String>] the class and its superclasses, nearest first. For an Active Model class, only up to the
+    #   last one that is an Active Model class itself: Rails looks up only the ancestors that respond to `model_name`, and
+    #   the module overrides the `i18n_scope` of the superclasses above it.
+    private def lookup_classes(model_key)
+      classes = [model_key, *superclass_chain(model_key)]
+      active_model?(model_key) ? classes.first(classes.rindex { |key| active_model_class?(key) } + 1) : classes
     end
 
     # A class that includes or extends an Active Model module, itself or in a superclass, and does not inherit from
@@ -187,6 +215,7 @@ module I18n::Tasks::Scanners::PrismScanners
         @hierarchy = hierarchy
         @scopes = []
         @current_class_key = nil
+        @in_singleton_class = false
         super()
       end
 
@@ -227,7 +256,29 @@ module I18n::Tasks::Scanners::PrismScanners
         end
       end
 
-      def visit_def_node(_node)
+      def visit_singleton_class_node(node)
+        previous = @in_singleton_class
+        @in_singleton_class = node.expression.is_a?(Prism::SelfNode)
+        super
+      ensure
+        @in_singleton_class = previous
+      end
+
+      # Only the methods that change where Rails looks up the translations of a class. Their bodies are not visited.
+      def visit_def_node(node)
+        return unless @current_class_key
+
+        if @in_singleton_class || node.receiver.is_a?(Prism::SelfNode)
+          scope = literal_result(node) if node.name == :i18n_scope
+          if scope
+            @hierarchy.add_i18n_scope(@current_class_key, scope)
+          elsif CLASS_LOOKUP_METHODS.include?(node.name)
+            @hierarchy.mark_dynamic_errors(@current_class_key)
+          end
+        elsif node.name == :errors
+          # Often the errors of another object, e.g. `def errors = user.errors`
+          @hierarchy.mark_dynamic_errors(@current_class_key)
+        end
       end
 
       def visit_call_node(node)
@@ -245,10 +296,29 @@ module I18n::Tasks::Scanners::PrismScanners
           return
         end
 
+        @hierarchy.mark_dynamic_errors(@current_class_key) if @current_class_key && delegates_errors?(node)
+
         visit(node.block) if node.block
       end
 
       private
+
+      # The class methods that ActiveModel::Error.generate_message reads.
+      CLASS_LOOKUP_METHODS = %i[i18n_scope model_name lookup_ancestors].freeze
+      private_constant :CLASS_LOOKUP_METHODS
+
+      # @return [String, nil] the Symbol or String that is all the method has.
+      def literal_result(node)
+        statements = node.body.body if node.body.is_a?(Prism::StatementsNode)
+        result = statements.first if statements&.one?
+        result.unescaped if result.is_a?(Prism::SymbolNode) || result.is_a?(Prism::StringNode)
+      end
+
+      # e.g. `delegate :errors, to: :user`
+      def delegates_errors?(node)
+        node.name == :delegate && node.receiver.nil? &&
+          node.arguments&.arguments&.any? { |argument| argument.is_a?(Prism::SymbolNode) && argument.unescaped == "errors" }
+      end
 
       def constant_name(node)
         return unless node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
