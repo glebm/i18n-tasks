@@ -9,7 +9,7 @@ RSpec.describe "Warning about relative keys that Prism cannot resolve" do
     TestCodebase.run_cmd_capture_stderr(command)
   end
 
-  # With an unused key: with `strict: false`, `unused` scans again for the dynamic keys that could match it
+  # `unused` scans twice only with an unused key and `strict: false`
   def write(files)
     TestCodebase.setup({"config/i18n-tasks.yml" => config.to_yaml, "config/locales/en.yml" => {"en" => {"old" => "Old"}}.to_yaml, **files})
   end
@@ -109,7 +109,6 @@ RSpec.describe "Warning about relative keys that Prism cannot resolve" do
           def fourth = t(".fourth")
           # i18n-tasks-use t("last", scope: "users.show")
           def last = t(".last")
-          # A relative key in a comment is not resolved either
           # i18n-tasks-use t(".fourth")
         end
       RUBY
@@ -192,7 +191,7 @@ RSpec.describe "Warning about relative keys that Prism cannot resolve" do
     expect(warning).to include("Could not resolve 1 relative key.").and include(" .subject\n")
   end
 
-  # Passes without the warning too: it guards against false alarms
+  # Passes on main too
   it "does not warn where the source has no relative key that could be resolved" do
     write(
       "app/mailers/application_mailer.rb" => <<~RUBY,

@@ -23,10 +23,7 @@ module I18n::Tasks::Scanners
       Results::KeyOccurrences.merge_keys results.flatten(1)
     end
 
-    # The relative keys that the scanners skipped in {#keys}, without those that an `i18n-tasks-use` comment names. The
-    # comment may be in another file: the key of a helper is often named in the views that use the helper.
-    #
-    # @return [Array<RubyScanner::UnresolvedKey>]
+    # A comment in any file counts: the key of a helper is often named in the views that use it
     def unresolved_relative_keys
       @scanners.grep(RubyScanner).flat_map(&:unresolved_relative_keys).uniq.reject do |unresolved|
         @comment_keys.any? { |key| key.end_with?(unresolved.key) }
@@ -35,7 +32,6 @@ module I18n::Tasks::Scanners
 
     private
 
-    # The keys in the comments of other files, e.g. `-# i18n-tasks-use t("users.show.title")` in HAML
     def pattern_comment_keys(keys)
       keys.select { |k| k.occurrences.any? { |o| o.line&.include?(RubyScanner::MAGIC_COMMENT_MARKER) } }.map(&:key)
     end

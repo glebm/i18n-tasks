@@ -50,7 +50,6 @@ module I18n::Tasks
       receiver_messages: "use an extension in `search.extensions`"
     }.freeze
 
-    # How many places the warning about unresolved relative keys lists
     UNRESOLVED_KEYS_SHOWN = 5
 
     REMOVED_SCANNERS = /\A(?:::)?I18n::Tasks::Scanners::(?:RubyAst|Prism)Scanner\z/
@@ -146,21 +145,15 @@ module I18n::Tasks
                          "`mode: \"rails\"`, or `mode: \"ruby\"` without Rails, under `search`"
     end
 
-    # The relative keys in the source that cannot be resolved, for the caller to report: the scan no longer warns about them.
-    # Not those that an `i18n-tasks-use` comment names. See {Scanners::ScannerMultiplexer#unresolved_relative_keys}.
-    # @return [Array<Scanners::RubyScanner::UnresolvedKey>]
+    # Turns off the warning about these keys, as the caller reports them
     def unresolved_relative_keys
       @warned_unresolved_relative_keys = true
       used_key_occurrences(true)
       scanner = scanner(strict: true)
-      # A scanner of your own may have only #keys
       scanner.respond_to?(:unresolved_relative_keys) ? scanner.unresolved_relative_keys : []
     end
 
     # @api private
-    # @param unresolved [Array<Scanners::RubyScanner::UnresolvedKey>] not empty
-    # @param limit [Integer] how many places to list
-    # @return [String] which keys cannot be resolved, and what to do about it
     def unresolved_relative_keys_message(unresolved, limit: unresolved.size)
       places = unresolved.first(limit).map { |u| "  #{u.path}:#{u.line_num} #{u.key}" }
       places << "  and #{unresolved.size - limit} more" if unresolved.size > limit
@@ -290,8 +283,6 @@ module I18n::Tasks
       end
     end
 
-    # Warns once, although commands such as `unused` scan twice, with and without `strict`.
-    # @param unresolved [Array<Scanners::RubyScanner::UnresolvedKey>]
     def warn_unresolved_relative_keys(unresolved)
       return if unresolved.empty? || @warned_unresolved_relative_keys
 

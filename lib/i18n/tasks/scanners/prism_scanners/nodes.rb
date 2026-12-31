@@ -40,10 +40,8 @@ module I18n::Tasks::Scanners::PrismScanners
       @calls << node
     end
 
-    # @param offset [Integer] in the parsed code
-    # @return [Root] the innermost class, module, method or before_action around the offset, or this node.
     def enclosing(offset)
-      # The last one: a method in a module in a class is a child of the class, after the module
+      # The last, as a method in a module in a class is a child of the class, after the module
       child = @children.reverse_each.find { |c| (c.node.location.start_offset...c.node.location.end_offset).cover?(offset) }
       child ? child.enclosing(offset) : self
     end
@@ -66,8 +64,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @relative_scopes = find_relative_scopes
     end
 
-    # @return [Boolean] whether a relative key used here cannot be resolved. Not if an extension from the config returned
-    #   an empty list, which says that the key is not used.
+    # An empty list from an extension in the config means that the key is not used
     def relative_scopes_unknown?
       relative_scopes.blank? && (@relative_scopes_from.nil? ||
         I18n::Tasks::Scanners::Extensions::RailsExtensions::ALL.include?(@relative_scopes_from.class))
@@ -140,14 +137,13 @@ module I18n::Tasks::Scanners::PrismScanners
     class ScopeError < StandardError; end
     attr_reader(:node, :key, :receiver, :options, :parent, :default_arg, :comment)
 
-    # Calls that look up `.subject` without naming it. `mail` is also the getter of the message, e.g. `mail.from`.
+    # `mail` is also the getter of the message, e.g. `mail.from`
     SUBJECT_CALLS = %i[mail default_i18n_subject].freeze
 
     # @param raw_key [String, nil] the key as written in the source, if it differs from key.
     # @param default_arg [String, Hash, nil] the literal `default:` text, from {Arguments.default_text}.
     # @param plural [Boolean, nil] whether the call passes `count:`, or nil if that is unknown.
     # @param hint [Boolean] whether the call only may look the key up with `count:`. See Results::Occurrence#hint.
-    # @param comment [Boolean] whether the call is in an `i18n-tasks-use` comment.
     def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, raw_key: nil, default_arg: nil, # rubocop:disable Metrics/ParameterLists
       plural: nil, hint: false, comment: false)
       @node = node
@@ -167,8 +163,6 @@ module I18n::Tasks::Scanners::PrismScanners
       @key.is_a?(String) && @key.start_with?(".") && @receiver.nil?
     end
 
-    # @return [Boolean] whether the call uses a relative key that no extension resolves. Not for dynamic keys, which
-    #   are kept only with `search.strict: false`, nor for the subject that `mail` looks up without naming it.
     def unresolved_relative_key?
       relative_key? && !@hint && !@key.include?("\#{") && !implicit_subject? && @parent.relative_scopes_unknown?
     end
@@ -177,7 +171,6 @@ module I18n::Tasks::Scanners::PrismScanners
       copy(parent:)
     end
 
-    # For a call in an `i18n-tasks-use` comment, which does not say whether the code passes `count:`.
     def with_comment_node(node)
       copy(node:, plural: nil, comment: true)
     end

@@ -31,7 +31,6 @@ module I18n::Tasks
 
         private
 
-        # On stderr, as the reports on stdout may be in another format, such as JSON
         def report_unresolved_relative_keys(unresolved)
           return if unresolved.empty?
 

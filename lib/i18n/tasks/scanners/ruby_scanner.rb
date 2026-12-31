@@ -21,7 +21,6 @@ module I18n::Tasks::Scanners
     PRISM_EXTENSIONS_DOC = "https://github.com/glebm/i18n-tasks/blob/main/" \
                            "skills/i18n-tasks-prism-extension/references/prism-extensions.md"
 
-    # A relative key that no extension resolves, as written, e.g. ".title".
     UnresolvedKey = Struct.new(:path, :line_num, :key)
 
     MODES = %w[rails ruby].freeze
@@ -43,12 +42,8 @@ module I18n::Tasks::Scanners
       @comment_keys = []
     end
 
-    # Filled by {#keys}.
-    # @return [Array<UnresolvedKey>] the relative keys that were skipped, as nothing says what they are relative to.
+    # Filled by {#keys}
     attr_reader :unresolved_relative_keys
-
-    # Filled by {#keys}.
-    # @return [Array<String>] the keys named in `i18n-tasks-use` comments.
     attr_reader :comment_keys
 
     protected
@@ -72,7 +67,6 @@ module I18n::Tasks::Scanners
 
     # This method handles only parsing to be able to test it properly.
     # Therefore it cannot handle the parsing itself.
-    # @param first_line [Proc] the line of the file that the parsed code starts on, read only for unresolved keys
     def process_prism_results(path, parse_results, first_line: -> { 1 })
       if parse_results.respond_to?(:attach_comments!) && parse_results.source.source.include?(MAGIC_COMMENT_MARKER)
         parse_results.attach_comments!

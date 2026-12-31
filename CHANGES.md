@@ -16,12 +16,11 @@
 - If you translate with Google and set `translation.api_key`, rename it to `google_translate_api_key`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If your locale files have [reference keys](https://github.com/glebm/i18n-tasks/blob/main/README.md#reference-keys), `missing` and `unused` may list more keys. Run `add-missing` before `remove-unused`. See [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20). [#928](https://github.com/glebm/i18n-tasks/pull/928)
-- `health` can fail on a project that did not change: it now fails if Ruby or ERB files have relative keys that it cannot resolve, such as `t(".title")` in a cell, a helper or a controller concern. It lists them. Use the full key, name it in an `i18n-tasks-use` comment, or add an extension with [`scopes`](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md#scopes). [#930](https://github.com/glebm/i18n-tasks/pull/930)
+- `health` now fails on relative keys that it cannot resolve, such as `t(".title")` in a helper. See [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20). [#930](https://github.com/glebm/i18n-tasks/pull/930)
 
 ### Added
 
-- Prism: `health` fails if there are relative keys it cannot resolve, and other commands that scan the source warn once about them, such as `t(".title")` in a cell, a helper or a controller concern. The full keys may look unused, so `remove-unused` could delete them. [#930](https://github.com/glebm/i18n-tasks/pull/930)
-  - To fix it, use the full key, name it in an `i18n-tasks-use` comment in any searched file, or add an extension with `scopes`.
+- Prism: commands that scan the source warn about relative keys they cannot resolve, as `remove-unused` could delete keys that are in use. [#930](https://github.com/glebm/i18n-tasks/pull/930)
 
 ### Changed
 
