@@ -28,7 +28,7 @@ module I18n::Tasks::Scanners
     def scan_formats(path)
       text = read_file(path)
       # Most files, such as large JavaScript files, have no such argument
-      return [] unless text.match?(FORMAT_ARG_RE)
+      return [] unless text.include?("format") && text.match?(FORMAT_ARG_RE)
 
       text.to_enum(:scan, LOCALIZE_RE).filter_map do
         match = Regexp.last_match

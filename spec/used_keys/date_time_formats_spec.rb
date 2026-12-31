@@ -42,6 +42,8 @@ RSpec.describe "Date and time formats" do
             I18n.localize value, locale: :de, :format => :"quoted.nested"
             ::I18n.l(value.in_time_zone("UTC"), format: :top_level)
             time_tag(value, format: :tag)
+            l(value, format: options ? :yes : :no)
+            l(value, format: options ? "%d" : :only)
             # i18n-tasks-use l(value, format: :commented)
 
             l(value)
@@ -60,7 +62,7 @@ RSpec.describe "Date and time formats" do
 
     it "reads Symbol formats of l, localize and time_tag" do
       expect(used_keys).to match_array(
-        %w[plain quoted.nested top_level tag commented].map { |format| "time.formats.#{format}" }
+        %w[plain quoted.nested top_level tag yes no only commented].map { |format| "time.formats.#{format}" }
       )
     end
 

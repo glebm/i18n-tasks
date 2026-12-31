@@ -114,8 +114,9 @@ the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only four things c
   i18n-tasks looks for its keys under another name: add them to `ignore_missing` as `missing` lists them (`o_auth_app`), and
   to `ignore_unused` as your locale files have them (`oauth_app`).
 - **Your code uses date or time formats of its own**, such as `l(date, format: :compact)`: `missing` now lists
-  `time.formats.compact` for each locale that has it neither for times nor for dates. Add the format, or add the key to
-  `ignore_missing` if a gem provides it.
+  `time.formats.compact` for each locale that has it neither for times nor for dates. Add the format, under `date.formats` instead if your code
+  formats a date: `add-missing` only adds the one for times, and `missing` is silent once either exists. If a gem provides
+  the format, add the key to `ignore_missing`.
 - **You have code that uses i18n-tasks from Ruby**, such as a custom scanner or task: see the last table below.
 
 2.0 stops with an error that names the setting, the method or the locale if you missed one of these:

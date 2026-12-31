@@ -849,9 +849,9 @@ I18n looks up `time.formats.compact` for a time and `date.formats.compact` for a
 - `missing` reports the format, as `time.formats.compact`, only if a locale has neither. If your code formats a date and only the time format exists, `missing` does not notice.
 - `missing` does not report `default`, `short` and `long`, which Rails and [rails-i18n](https://github.com/svenfuchs/rails-i18n) provide.
 
-A string such as `format: "%d %b"` is not a key. For a format in a variable, such as `format: style`, add an [i18n-tasks-use hint](#fine-tuning): `# i18n-tasks-use l(date, format: :compact)`. With `search.strict: false`, a format in a variable counts all formats as used, in Ruby and ERB files only.
+A string such as `format: "%d %b"` is not a key. Both formats of `format: short? ? :short : :long` are read, in Ruby and ERB files only. For a format in a variable, such as `format: style`, add an [i18n-tasks-use hint](#fine-tuning): `# i18n-tasks-use l(date, format: :compact)`. With `search.strict: false`, a format in a variable counts all formats as used, in Ruby and ERB files only.
 
-`unused` never reports the keys that I18n and Rails read on their own: the names of days and months, `date.order`, `time.am`, `time.pm`, the `default` and `long` formats, and `datetime.distance_in_words`, `datetime.prompts` and `datetime.relative`.
+`unused` never reports the keys that I18n and Rails read on their own: the names of days and months, `date.order`, `time.am`, `time.pm`, the `default` and `long` formats, and `datetime.distance_in_words`, `datetime.prompts` and `datetime.relative`. This list is built in and cannot be turned off. It only affects `unused` and `remove-unused`: `missing` still reports these keys.
 
 ### `t()` keyword arguments
 

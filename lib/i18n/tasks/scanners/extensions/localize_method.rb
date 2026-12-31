@@ -14,9 +14,12 @@ module I18n::Tasks::Scanners::Extensions
     def match(call, _context = nil)
       return unless receiver?(call.receiver) && call.argument(0)
 
-      format = read_format(call.argument(:format)&.prism_node)
-      return if format.nil? || format.empty?
+      read_formats(call.argument(:format)&.prism_node).map { |format| format_match(format) }
+    end
 
+    private
+
+    def format_match(format)
       keys = I18n::Tasks::DateTimeFormats.keys(format)
       Match.new(
         key: keys.first,
@@ -27,7 +30,15 @@ module I18n::Tasks::Scanners::Extensions
       )
     end
 
-    private
+    # @param node [Prism::Node, nil]
+    # @return [Array<String>] both formats of `format: short? ? :short : :long`
+    def read_formats(node)
+      if node.is_a?(Prism::IfNode) && node.then_keyword == "?"
+        return [node.statements, node.subsequent.statements].flat_map { |branch| read_formats(branch.body.first) }.uniq
+      end
+
+      [read_format(node)].compact.reject(&:empty?)
+    end
 
     # Only Symbols are keys: a String is the format itself, e.g. "%d %b".
     # With `search.strict: false`, any other value is read as its source, `\#{format}`, as it may be any format.

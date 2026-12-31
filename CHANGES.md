@@ -17,7 +17,7 @@
 - If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - With `search.mode: "rails"`, the default, `missing` may report error messages of your models that have no translation, which can fail your i18n spec. Translate them, or add them to `ignore_missing`. See _Added_. [#826](https://github.com/glebm/i18n-tasks/pull/826)
   - i18n-tasks does not know the custom acronyms of your app (`inflect.acronym "OAuth"`). If a model's name has one, such as `OAuthApp`, add its error messages to `ignore_missing` as `missing` lists them (`o_auth_app`), and to `ignore_unused` as your locale files have them (`oauth_app`): `remove-unused` would delete texts that Rails uses, as it did before.
-- `missing` may report date and time formats that no locale file has, such as `time.formats.compact` for `l(date, format: :compact)`. Add the format, or add the key to `ignore_missing` if a gem provides it. See _Added_. [#932](https://github.com/glebm/i18n-tasks/pull/932)
+- `missing` may report date and time formats that no locale file has, such as `time.formats.compact` for `l(date, format: :compact)`. Add the format, under `date.formats` instead if your code formats a date: `add-missing` only adds the one for times, and `missing` is silent once either exists. If a gem provides the format, add the key to `ignore_missing`. See _Added_. [#932](https://github.com/glebm/i18n-tasks/pull/932)
 
 ### Added
 
@@ -29,7 +29,7 @@
 
 ### Changed
 
-- `unused` and `remove-unused` leave alone the date and time keys that I18n and Rails read on their own: `date.month_names` and the other names of days and months, `date.order`, `time.am`, `time.pm`, the `default` and `long` formats, and `datetime.distance_in_words`, `datetime.prompts` and `datetime.relative`. You can remove them from `ignore_unused`. [#932](https://github.com/glebm/i18n-tasks/pull/932)
+- `unused` and `remove-unused` leave alone the date and time keys that I18n and Rails read on their own: `date.month_names` and the other names of days and months, `date.order`, `time.am`, `time.pm`, the `default` and `long` formats, and `datetime.distance_in_words`, `datetime.prompts` and `datetime.relative`. You can remove them from `ignore_unused`. This cannot be turned off. [#932](https://github.com/glebm/i18n-tasks/pull/932)
 - `remove-unused` stops with an error if `search.mode` is not set. The config template sets it. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - `search.mode` defaults to `"rails"`. The scanner based on whitequark/parser is gone, with `check-prism`, `add_ast_matcher`, `RubyAstScanner`, `PrismScanner` and `i18n-tasks-skip-prism` comments. `search.relative_roots` applies only to files that are not Ruby or ERB. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - `PrismExtensions`, the extension format of 1.3, is gone: use `Extensions`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
