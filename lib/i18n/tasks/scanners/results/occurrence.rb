@@ -32,7 +32,8 @@ module I18n::Tasks
         attr_reader :candidate_keys
 
         # @return [Array<Array<String>>, nil] the lookup chain of each class that the call may be on, e.g. for
-        #   `errors.add` in a parent model: each class uses the first key of its own chain that has a value.
+        #   `errors.add` in a parent model: each class uses the first key of its own chain that has a value. For
+        #   `l(value, format: :short)`, the key for times and the one for dates are a chain each.
         #   `candidate_keys` has the keys of all of them. nil if `candidate_keys` is the only chain.
         attr_reader :candidate_chains
 

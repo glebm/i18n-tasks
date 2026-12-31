@@ -17,14 +17,19 @@
 - If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - With `search.mode: "rails"`, the default, `missing` may report error messages of your models that have no translation, which can fail your i18n spec. Translate them, or add them to `ignore_missing`. See _Added_. [#826](https://github.com/glebm/i18n-tasks/pull/826)
   - i18n-tasks does not know the custom acronyms of your app (`inflect.acronym "OAuth"`). If a model's name has one, such as `OAuthApp`, add its error messages to `ignore_missing` as `missing` lists them (`o_auth_app`), and to `ignore_unused` as your locale files have them (`oauth_app`): `remove-unused` would delete texts that Rails uses, as it did before.
+- `missing` may report date and time formats that no locale file has, such as `time.formats.compact` for `l(date, format: :compact)`. Add the format, or add the key to `ignore_missing` if a gem provides it. See _Added_. [#932](https://github.com/glebm/i18n-tasks/pull/932)
 
 ### Added
 
+- Date and time formats are found in `l`, `localize` and `time_tag` calls, e.g. `l(post.created_at, format: :compact)`, in all scanned files. `unused` counts both `time.formats.compact` and `date.formats.compact` as used, and `missing` reports the format if a locale has neither. [#932](https://github.com/glebm/i18n-tasks/pull/932)
+  - `missing` does not report `default`, `short` and `long`, which Rails and rails-i18n provide.
+  - Formats in a variable still need an `i18n-tasks-use` comment.
 - `search.mode: "rails"`: symbol messages in model validations and `errors.add` are now found, e.g. `validates :subject, uniqueness: {message: :is_already_muted}` and `errors.add(:base, :custom_error)`. Each one counts as found and used under any key of Rails' lookup chain: `activerecord.errors.models.<model>.attributes.<attribute>.<message>`, `activerecord.errors.models.<model>.<message>` (also for each STI parent and subclass), `activerecord.errors.messages.<message>`, `errors.attributes.<attribute>.<message>` and `errors.messages.<message>`. String messages, Rails' own message types such as `:blank`, and `record.errors.add` in validator classes, where the model is unknown, are skipped. [#599](https://github.com/glebm/i18n-tasks/issues/599) [#321](https://github.com/glebm/i18n-tasks/issues/321)
   - Not found yet: messages of Active Model classes (`activemodel.errors`), in concerns, in `with_options`, and for attributes given as a splat (`validates(*NAMES, ...)`). `unused` still reports their texts, and a model's own texts for Rails' message types, such as `activerecord.errors.models.user.attributes.email.blank`, so keep them in `ignore_unused`.
 
 ### Changed
 
+- `unused` and `remove-unused` leave alone the date and time keys that I18n and Rails read on their own: `date.month_names` and the other names of days and months, `date.order`, `time.am`, `time.pm`, the `default` and `long` formats, and `datetime.distance_in_words`, `datetime.prompts` and `datetime.relative`. You can remove them from `ignore_unused`. [#932](https://github.com/glebm/i18n-tasks/pull/932)
 - `remove-unused` stops with an error if `search.mode` is not set. The config template sets it. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - `search.mode` defaults to `"rails"`. The scanner based on whitequark/parser is gone, with `check-prism`, `add_ast_matcher`, `RubyAstScanner`, `PrismScanner` and `i18n-tasks-skip-prism` comments. `search.relative_roots` applies only to files that are not Ruby or ERB. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - `PrismExtensions`, the extension format of 1.3, is gone: use `Extensions`. [#926](https://github.com/glebm/i18n-tasks/pull/926)

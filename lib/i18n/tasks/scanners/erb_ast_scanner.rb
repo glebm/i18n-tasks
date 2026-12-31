@@ -47,6 +47,7 @@ module I18n::Tasks::Scanners
             raw_key: occurrence.raw_key,
             default_arg: occurrence.default_arg,
             candidate_keys: occurrence.candidate_keys,
+            candidate_chains: occurrence.candidate_chains,
             plural: occurrence.plural,
             hint: occurrence.hint
           )
@@ -71,6 +72,7 @@ module I18n::Tasks::Scanners
             raw_key: occurrence.raw_key,
             default_arg: occurrence.default_arg,
             candidate_keys: occurrence.candidate_keys,
+            candidate_chains: occurrence.candidate_chains,
             plural: occurrence.plural,
             hint: occurrence.hint
           )

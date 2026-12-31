@@ -13,7 +13,7 @@ module I18n
         # @param default_arg [String, Hash, nil] the literal `default:` text of the call.
         # @return [Results::Occurrence]
         def occurrence_from_position(path, contents, position, raw_key: nil, candidate_keys: nil, default_arg: nil,
-          plural: nil, hint: false)
+          candidate_chains: nil, plural: nil, hint: false)
           line_begin = contents.rindex(/^/, position - 1)
           line_end = contents.index(/.(?=\r?\n|$)/, position)
           Results::Occurrence.new(
@@ -25,6 +25,7 @@ module I18n
             raw_key: raw_key,
             default_arg: default_arg,
             candidate_keys: candidate_keys,
+            candidate_chains: candidate_chains,
             plural: plural,
             hint: hint
           )

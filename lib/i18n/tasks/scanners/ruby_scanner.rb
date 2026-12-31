@@ -3,6 +3,7 @@
 require "i18n/tasks/scanners/file_scanner"
 require "i18n/tasks/scanners/extensions/extension_set"
 require "i18n/tasks/scanners/extensions/translation_method"
+require "i18n/tasks/scanners/extensions/localize_method"
 require "i18n/tasks/scanners/extensions/rails_extensions"
 require "i18n/tasks/scanners/prism_scanners/magic_comment"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
@@ -128,13 +129,13 @@ module I18n::Tasks::Scanners
       end
     end
 
-    # The translation calls (TranslationMethod), then the extensions of `search.extensions` that implement #match, read with this scanner's
-    # `search.strict`.
+    # The translation calls (TranslationMethod), then the extensions of `search.extensions` that implement #match, then
+    # the formats of dates and times (LocalizeMethod), read with this scanner's `search.strict`.
     #
     # @return [Extensions::ExtensionSet]
     def prism_extension_set
       @prism_extension_set ||= Extensions::ExtensionSet.new([Extensions::TranslationMethod.new(scanner: self),
-        *prism_extensions.select { |extension| extension.class.implements_match? }])
+        *prism_extensions.select { |extension| extension.class.implements_match? }, Extensions::LocalizeMethod.new(scanner: self)])
     end
 
     # One instance of each class in `search.extensions`.

@@ -91,7 +91,8 @@ Also read the helper's definition, so `match` returns the keys it really looks u
 - No state between calls, and no file or network access: `match` runs for every matching call in every file.
 
 The scanner asks, for each call: the built-in `TranslationMethod`, then the extensions in `extensions` that implement `match` (first those whose
-`messages` include the method name, then those with `messages` `nil`, each in the order listed), then (Rails mode)
+`messages` include the method name, then the built-in `LocalizeMethod` for `l(date, format: :short)`, then those with
+`messages` `nil`, each in the order listed), then (Rails mode)
 the built-in Rails rules. So listing a catch-all extension first does not make it run before a named one, and
 an extension for `human_attribute_name` replaces the Rails rule for the calls it claims; return `nil` for the rest. The
 first that returns a match claims the call. The call's arguments are still scanned, so `page_title(t(".a"))` finds both keys.
