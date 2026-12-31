@@ -2,69 +2,43 @@
 
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
 require "prism"
+require "set"
 
 module I18n::Tasks::Scanners::PrismScanners
-  # Builds the {ModelHierarchy} of all Ruby files in the search paths when it is first needed. Takes the classes of a
-  # file from the scan if that has parsed it, and parses only the other files.
+  # Builds the {ModelHierarchy} of all Ruby files in the search paths. Takes the classes of a file from the scan if that
+  # has parsed it, and parses only the other files, when the hierarchy is first needed.
   class ModelHierarchyBuilder
     # @param file_finder [Files::FileFinder] finds the Ruby files
     # @param file_reader [Files::FileReader]
     def initialize(file_finder:, file_reader:)
       @file_finder = file_finder
       @file_reader = file_reader
-      @recordings = {}
-      @mutex = Mutex.new
+      @hierarchy = ModelHierarchy.new
+      @added = Set.new
+      @complete = false
     end
 
-    def built?
-      !@hierarchy.nil?
+    def complete?
+      @complete
     end
 
-    # Keeps what the hierarchy needs of a parsed file, which is much less than its AST.
-    def record(path, source, ast)
-      return if built? || @recordings.key?(path)
+    # @yieldreturn [Prism::Node] the AST of the file
+    def add(path, source)
+      return if @complete || !path.end_with?(".rb") || !@added.add?(path)
 
-      @recordings[path] = class?(source) ? Recording.new.tap { |recording| ast.accept(ModelHierarchy::Collector.new(recording)) } : nil
+      @hierarchy.add_ast(yield) if (source.valid_encoding? ? source : source.b).match?(/\bclass\b/)
     end
 
     # @return [ModelHierarchy]
     def hierarchy
-      @hierarchy || @mutex.synchronize { @hierarchy ||= build }
-    end
-
-    private
-
-    # In the order of the files, not of the scan: the first superclass found for a class counts.
-    def build
-      hierarchy = ModelHierarchy.new
-      @file_finder.find_files.each do |path|
-        next @recordings[path]&.replay(hierarchy) if @recordings.key?(path)
-
-        source = @file_reader.read_file(path)
-        hierarchy.add_ast(Prism.parse(source).value) if class?(source)
+      unless @complete
+        @file_finder.find_files.each do |path|
+          source = @file_reader.read_file(path)
+          add(path, source) { Prism.parse(source).value }
+        end
+        @complete = true
       end
-      @recordings = {}
-      hierarchy
+      @hierarchy
     end
-
-    def class?(source)
-      (source.valid_encoding? ? source : source.b).match?(/\bclass\b/)
-    end
-
-    # The calls that {ModelHierarchy::Collector} makes on a hierarchy, to repeat them on another one.
-    class Recording
-      def initialize
-        @calls = []
-      end
-
-      ModelHierarchy::COLLECTED.each do |name|
-        define_method(name) { |*args, **options| @calls << [name, args, options] }
-      end
-
-      def replay(hierarchy)
-        @calls.each { |name, args, options| hierarchy.public_send(name, *args, **options) }
-      end
-    end
-    private_constant :Recording
   end
 end

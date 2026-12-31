@@ -26,9 +26,6 @@ module I18n::Tasks::Scanners::PrismScanners
       data
     ].to_set.freeze
 
-    # The methods that {Collector} calls. {ModelHierarchyBuilder} records these calls.
-    COLLECTED = %i[register mark_abstract add_include add_extend].freeze
-
     def self.extract_constant(node)
       case node
       when Prism::ConstantReadNode

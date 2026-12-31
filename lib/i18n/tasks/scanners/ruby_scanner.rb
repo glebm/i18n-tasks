@@ -45,13 +45,13 @@ module I18n::Tasks::Scanners
     # gives the hierarchy its classes without parsing every file twice. Only the files put off are, as keeping their ASTs
     # costs more in garbage collection.
     def scan_files
-      return super if !prism_rails? || config[:paths].blank? || prism_model_hierarchy_builder.built?
+      return super if !prism_rails? || config[:paths].blank? || prism_model_hierarchy_builder.complete?
 
       @put_off_for_model_hierarchy = true
-      results = traverse_files { |path| catch(:needs_model_hierarchy) { scan_file(path) } }
-      @put_off_for_model_hierarchy = false
       # `throw` gives nil for a file put off
-      find_files.zip(results).map { |path, result| result || scan_file(path) }
+      results = traverse_files { |path| [path, catch(:needs_model_hierarchy) { scan_file(path) }] }
+      @put_off_for_model_hierarchy = false
+      results.map { |path, result| result || scan_file(path) }
     ensure
       @put_off_for_model_hierarchy = false
     end
@@ -71,7 +71,7 @@ module I18n::Tasks::Scanners
       source = read_file(path)
       options = source.include?(MAGIC_COMMENT_MARKER) ? PRISM_PARSE_OPTIONS : {}
       parse_results = Prism.parse(source, filepath: path, **options)
-      prism_model_hierarchy_builder.record(path, source, parse_results.value) if @put_off_for_model_hierarchy
+      prism_model_hierarchy_builder.add(path, source) { parse_results.value } if @put_off_for_model_hierarchy
       process_prism_results(path, parse_results)
     end
 

@@ -134,5 +134,14 @@ RSpec.describe "Reads and scans" do
 
       expect(scanner.keys.map(&:key)).to eq(%w[magic activerecord.errors.models.animal.attributes.name.odd_name label])
     end
+
+    it "scans only the files that a subclass of the scanner traverses" do
+      subclass = Class.new(I18n::Tasks::Scanners::RubyScanner) do
+        def traverse_files(&) = find_files.reverse.reject { |path| path.end_with?("greeter.rb") }.map(&)
+      end
+      scanner = subclass.new(config: {paths: ["app/"], only: ["*.rb"], mode: "rails", strict: true})
+
+      expect(scanner.keys.map(&:key)).to eq(%w[magic activerecord.errors.models.animal.attributes.name.odd_name label])
+    end
   end
 end
