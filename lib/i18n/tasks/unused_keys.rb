@@ -119,7 +119,8 @@ module I18n
           @references_in_any_locale = Hash.new do |hash, section|
             hash[section] = @lookups.flat_map { |lookup| lookup.references_under(section) }.uniq
           end
-          @calls = Set.new
+          # The keys that each call reads, and whether they are others than the key in the source
+          @calls = {}
           add_calls(used_keys, KeyPath::EMPTY)
         end
 
@@ -130,8 +131,8 @@ module I18n
         def read_paths(lookup)
           used_paths = UsedPaths.new
           sections = Set.new
-          @calls.each do |candidates|
-            next if candidates.size == 1 && @lookups.empty? && !lookup.references?
+          @calls.each do |candidates, others|
+            next if !others && @lookups.empty? && !lookup.references?
 
             add_read_paths(used_paths, candidates, lookup, sections)
           end
@@ -144,7 +145,7 @@ module I18n
           nodes.each do |node|
             path = parent_path.child(node.key)
             occurrences = node.data[:occurrences] if node.data?
-            occurrences&.each { |occurrence| each_spelling(KeyLookup.candidates(occurrence, path)) { |keys| @calls << keys } }
+            occurrences&.each { |occurrence| each_spelling(KeyLookup.candidates(occurrence, path)) { |keys| @calls[keys] ||= keys != [path] } }
             add_calls(node.children, path) if node.children
           end
         end
