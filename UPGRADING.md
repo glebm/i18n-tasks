@@ -61,12 +61,12 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
    | --- | --- |
    | `t(".key")` in a cell, a presenter, a component outside `app/components`, or another folder of `relative_roots` | Add an extension with [`scopes`](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md#scopes). The key is in use |
    | Your own translation helper | Add an extension with `match`. The key is in use |
-   | `t(".key")` in a controller concern | Rails looks the key up under the controller and action that run it, which i18n-tasks cannot see. Add those keys to `ignore_unused`, or use full keys |
-   | `t(".key")` in a helper | Rails looks the key up under the view that calls the helper. Use a full key, or add the view's key to `ignore_unused` |
+   | `t(".key")` in a controller concern | Rails looks the key up under the controller and action that run it, which i18n-tasks cannot see. Name those keys in comments, such as `# i18n-tasks-use t("posts.index.title")`, or use full keys. With only `ignore_unused`, `health` fails in 2.0 |
+   | `t(".key")` in a helper | Rails looks the key up under the view that calls the helper. Use a full key, or name the view's key in an `i18n-tasks-use` comment. With only `ignore_unused`, `health` fails in 2.0 |
    | `t(".key")` in a private controller method | Rails uses the action that calls it. If that key is now missing, the app was missing it before too: add it |
    | Nowhere | It is unused, and can be removed |
 
-   Write keys in `ignore_unused` without the locale: `posts.index.title`, not `en.posts.index.title`. Then repeat step 4,
+   Write the keys in comments without the locale: `posts.index.title`, not `en.posts.index.title`. Then repeat step 4,
    until the only `>` lines left for `unused` are keys that can be removed.
 
    **If your locale files have reference keys** (`alias: :section`), do this before you run `add-missing` with 1.4,
@@ -120,6 +120,9 @@ the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only these things 
   `link: :a` in `en` and `link: :b` in `de`, 2.0 lists `en.b` and `de.a`.
   Add what `missing` lists before you run `remove-unused`. If a locale lacks a reference or a text, `unused` can list a
   text that `add-missing` would still use.
+- **You have relative keys that Prism cannot resolve**, such as `t(".title")` in a cell, a helper or a controller concern:
+  `health` now lists them and fails, and other commands warn. Step 5 above says what to do for each. `ignore_unused` does
+  not count, as it does not say which key the code uses.
 - **You have code that uses i18n-tasks from Ruby**, such as a custom scanner or task: see the last table below.
 
 2.0 stops with an error that names the setting, the method or the locale if you missed one of these:

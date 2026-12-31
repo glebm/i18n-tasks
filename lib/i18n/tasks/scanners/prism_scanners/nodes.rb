@@ -40,6 +40,12 @@ module I18n::Tasks::Scanners::PrismScanners
       @calls << node
     end
 
+    def enclosing(offset)
+      # The last, as a method in a module in a class is a child of the class, after the module
+      child = @children.reverse_each.find { |c| (c.node.location.start_offset...c.node.location.end_offset).cover?(offset) }
+      child ? child.enclosing(offset) : self
+    end
+
     # The names of the methods called here without a receiver.
     def called_names
       @calls.reject(&:receiver).map(&:name)
@@ -56,6 +62,12 @@ module I18n::Tasks::Scanners::PrismScanners
       return @relative_scopes if defined?(@relative_scopes)
 
       @relative_scopes = find_relative_scopes
+    end
+
+    # An empty list from an extension in the config means that the key is not used
+    def relative_scopes_unknown?
+      relative_scopes.blank? && (@relative_scopes_from.nil? ||
+        I18n::Tasks::Scanners::Extensions::RailsExtensions::ALL.include?(@relative_scopes_from.class))
     end
 
     # @return [Array<Extensions::Extension>]
@@ -102,7 +114,10 @@ module I18n::Tasks::Scanners::PrismScanners
       context = I18n::Tasks::Scanners::Extensions::Context.new(node: self)
       scopes.each do |extension|
         result = extension.scopes(context)
-        return check_scopes(extension, result) unless result.nil?
+        next if result.nil?
+
+        @relative_scopes_from = extension
+        return check_scopes(extension, result)
       end
       nil
     end
@@ -120,7 +135,10 @@ module I18n::Tasks::Scanners::PrismScanners
 
   class TranslationCall
     class ScopeError < StandardError; end
-    attr_reader(:node, :key, :receiver, :options, :parent, :default_arg)
+    attr_reader(:node, :key, :receiver, :options, :parent, :default_arg, :comment)
+
+    # `mail` is also the getter of the message, e.g. `mail.from`
+    SUBJECT_CALLS = %i[mail default_i18n_subject].freeze
 
     # @param raw_key [String, nil] the key as written in the source, if it differs from key.
     # @param default_arg [String, Hash, nil] the literal `default:` text, from {Arguments.default_text}.
@@ -128,7 +146,7 @@ module I18n::Tasks::Scanners::PrismScanners
     # @param plural [Boolean, nil] whether the call passes `count:`, or nil if that is unknown.
     # @param hint [Boolean] whether the call only may look the key up with `count:`. See Results::Occurrence#hint.
     def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, raw_key: nil, default_arg: nil, # rubocop:disable Metrics/ParameterLists
-      candidate_chains: nil, plural: nil, hint: false)
+      candidate_chains: nil, plural: nil, hint: false, comment: false)
       @node = node
       @key = key
       @raw_key = raw_key
@@ -140,22 +158,23 @@ module I18n::Tasks::Scanners::PrismScanners
       @default_arg = default_arg
       @plural = plural
       @hint = hint
+      @comment = comment
     end
 
     def relative_key?
       @key.is_a?(String) && @key.start_with?(".") && @receiver.nil?
     end
 
+    def unresolved_relative_key?
+      relative_key? && !@hint && !@key.include?("\#{") && !implicit_subject? && @parent.relative_scopes_unknown?
+    end
+
     def with_parent(parent)
       copy(parent:)
     end
 
-    def with_node(node)
-      copy(node:)
-    end
-
-    def with_plural(plural)
-      copy(plural:)
+    def with_comment_node(node)
+      copy(node:, plural: nil, comment: true)
     end
 
     # @return [Array(String, Results::Occurrence), nil] the key and its occurrence, or nil if the key cannot be resolved
@@ -203,6 +222,10 @@ module I18n::Tasks::Scanners::PrismScanners
 
     private
 
+    def implicit_subject?
+      @key == ".subject" && !@comment && @node.is_a?(Prism::CallNode) && SUBJECT_CALLS.include?(@node.name)
+    end
+
     def copy(**changes)
       self.class.new(
         node: @node,
@@ -216,6 +239,7 @@ module I18n::Tasks::Scanners::PrismScanners
         default_arg: @default_arg,
         plural: @plural,
         hint: @hint,
+        comment: @comment,
         **changes
       )
     end
@@ -425,6 +449,10 @@ module I18n::Tasks::Scanners::PrismScanners
       nil
     end
 
+    def relative_scopes_unknown?
+      true
+    end
+
     def applies_to?(method_name)
       name = method_name.to_s
       (@only.nil? || @only.include?(name)) && (@except.nil? || !@except.include?(name))
@@ -435,7 +463,7 @@ module I18n::Tasks::Scanners::PrismScanners
     end
 
     def process
-      @translation_calls.filter { |call| !call.relative_key? }
+      @translation_calls
     end
 
     private

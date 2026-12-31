@@ -17,10 +17,12 @@
 - If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If your locale files have [reference keys](https://github.com/glebm/i18n-tasks/blob/main/README.md#reference-keys), `missing` and `unused` may list more keys. Run `add-missing` before `remove-unused`. See [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20). [#928](https://github.com/glebm/i18n-tasks/pull/928)
 - With `search.mode: "rails"`, `missing` may list error messages of your models that have no translation. See [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20). [#826](https://github.com/glebm/i18n-tasks/pull/826)
+- `health` now fails on relative keys that it cannot resolve, such as `t(".title")` in a helper. See [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20). [#930](https://github.com/glebm/i18n-tasks/pull/930)
 
 ### Added
 
 - `search.mode: "rails"` finds symbol error messages in Active Record models, e.g. `errors.add(:base, :custom_error)` and `validates :subject, uniqueness: {message: :is_already_muted}`. The [README](https://github.com/glebm/i18n-tasks/blob/main/README.md#rails-mode) lists what it does not find. [#599](https://github.com/glebm/i18n-tasks/issues/599) [#321](https://github.com/glebm/i18n-tasks/issues/321)
+- Prism: commands that scan the source warn about relative keys they cannot resolve, as `remove-unused` could delete keys that are in use. [#930](https://github.com/glebm/i18n-tasks/pull/930)
 
 ### Changed
 

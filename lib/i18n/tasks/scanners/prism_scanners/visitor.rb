@@ -324,6 +324,9 @@ module I18n::Tasks::Scanners::PrismScanners
 
       node.comments.each do |comment|
         next unless MagicComment.match?(comment)
+        # Prism 2.0 attaches a comment in an empty method to the method: RubyScanner resolves it there
+        next if node.is_a?(Prism::DefNode) && node.location.start_offset < comment.location.start_offset &&
+          comment.location.start_offset < node.location.end_offset
 
         @processed_magic_comment_ids << comment.object_id
 
@@ -336,7 +339,7 @@ module I18n::Tasks::Scanners::PrismScanners
         # Process and remap the found translation calls to be for the found comment
         visitor.process.each do |comment_node|
           parent.add_translation_call(
-            comment_node.with_parent(parent).with_node(commented_node(node, comment)).with_plural(nil)
+            comment_node.with_parent(parent).with_comment_node(commented_node(node, comment))
           )
         end
       end
