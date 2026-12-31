@@ -130,6 +130,19 @@ RSpec.describe "References in missing and unused" do
         end
       end
 
+      # The target is needed once `add-missing` copies the reference to the locale that lacks it
+      context "with a reference in one locale and the text of its target only in the other" do
+        let(:en) { {"link" => :target} }
+        let(:de) { {"target" => "Ziel"} }
+        let(:calls) { %w[link] }
+
+        it "keeps the text" do
+          expect(unused).to be_empty
+          run("add-missing")
+          expect(locale("de")).to include("link" => :target, "target" => "Ziel")
+        end
+      end
+
       context "with circular references" do
         let(:en) { {"a" => :b, "b" => :a} }
         let(:de) { {"a" => :b, "b" => :a} }

@@ -16,6 +16,7 @@
 - If you translate with Google and set `translation.api_key`, rename it to `google_translate_api_key`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - `missing` may report more keys: targets of [reference keys](https://github.com/glebm/i18n-tasks/blob/main/README.md#reference-keys) that do not exist, and keys that another call only finds under a fallback key. If you added `alias.*` to `ignore_missing` because of the known issue in 1.4.0, you can remove it. [#928](https://github.com/glebm/i18n-tasks/pull/928)
+- `unused` may report more keys if your locale files have reference keys: references and targets that no call reads in that locale. Before, the references of all locales were merged. [#928](https://github.com/glebm/i18n-tasks/pull/928)
 
 ### Changed
 

@@ -112,7 +112,9 @@ module I18n
           @lookups = lookups.select(&:references?)
           # The same for each locale, so looked up once: there may be a hundred locales with references
           @steps_in_any_locale = Hash.new do |hash, candidates|
-            hash[candidates] = @lookups.flat_map { |lookup| lookup.resolve(candidates).steps }.uniq
+            # The target too, if only this locale has a text for it
+            hash[candidates] = @lookups.map { |lookup| lookup.resolve(candidates) }
+              .flat_map { |result| result.steps + [result.target].compact }.uniq
           end
           @references_in_any_locale = Hash.new do |hash, section|
             hash[section] = @lookups.flat_map { |lookup| lookup.references_under(section) }.uniq
