@@ -27,12 +27,12 @@ RSpec.describe "Relative keys that Prism cannot resolve" do
         "app/cells/card_cell.rb" => <<~RUBY,
           class CardCell
             def show
-              t(".title")
+              t(".title", default: :".name", count: 1)
             end
           end
         RUBY
         "app/cells/card/show.erb" => <<~ERB
-          <h1>é <%= t("full.key") %></h1>
+          <h1>日本語版 <%= t("full.key") %></h1>
           <p>
             <%= link_to t(".link"), "/" %>
             <% if x
@@ -76,8 +76,8 @@ RSpec.describe "Relative keys that Prism cannot resolve" do
             private
 
             def load = t(".loaded")
-            def reached = t(".reached")
-            def helper = t(".unreached")
+            def reached = t(".message")
+            def helper = t(".message")
           end
         RUBY
         "app/mailers/user_mailer.rb" => <<~RUBY
@@ -88,7 +88,7 @@ RSpec.describe "Relative keys that Prism cannot resolve" do
 
             private
 
-            def subject_line = t(".line")
+            def subject_line = t(".subject")
 
             def send_it
               # i18n-tasks-use t(".subject")
@@ -102,8 +102,8 @@ RSpec.describe "Relative keys that Prism cannot resolve" do
     it "lists the keys that no action of the class reaches" do
       expect(unresolved).to contain_exactly(
         "app/controllers/users_controller.rb:2 .callback",
-        "app/controllers/users_controller.rb:13 .unreached",
-        "app/mailers/user_mailer.rb:8 .line",
+        "app/controllers/users_controller.rb:13 .message",
+        "app/mailers/user_mailer.rb:8 .subject",
         "app/mailers/user_mailer.rb:12 .subject"
       )
     end
@@ -133,7 +133,7 @@ RSpec.describe "Relative keys that Prism cannot resolve" do
     end
 
     it "lists only the keys that no comment names in full" do
-      expect(task.unresolved_relative_keys.map(&:key).uniq).to contain_exactly(".erb_call", ".haml_call", ".suffix", ".relative")
+      expect(task.unresolved_relative_keys.map(&:key)).to contain_exactly(".erb_call", ".haml_call", ".suffix", ".relative")
     end
   end
 
@@ -158,6 +158,12 @@ RSpec.describe "Relative keys that Prism cannot resolve" do
               load
             end
 
+            module Export
+              def csv
+                # i18n-tasks-use t(".module")
+              end
+            end
+
             private
 
             def load
@@ -177,7 +183,7 @@ RSpec.describe "Relative keys that Prism cannot resolve" do
     it "resolves them as calls in the same place" do
       expect(task.unresolved_relative_keys.map(&:key)).to eq([".unreached"])
       expect(used_keys).to contain_exactly(
-        "users.above", "users.index.only_a_comment", "users.show.if", "users.show.array", "users.show.block"
+        "users.above", "users.index.only_a_comment", "users.show.if", "users.show.array", "users.show.block", "users.csv.module"
       )
     end
   end
