@@ -91,8 +91,6 @@ module I18n::Tasks::Scanners
       )
       parsed.accept(visitor)
 
-      translation_calls = visitor.process
-
       # Prism can leave some trailing comments unattached to AST nodes
       # (for example, comments right before a method `end`).
       comments.each do |comment|
@@ -104,10 +102,14 @@ module I18n::Tasks::Scanners
         comment_visitor = I18n::Tasks::Scanners::PrismScanners::Visitor.new(rails:, extensions: prism_extension_set)
         program.accept(comment_visitor)
 
+        parent = visitor.root.enclosing(comment.location.start_offset)
         comment_visitor.process.each do |translation_call|
-          translation_calls << translation_call.with_comment_node(comment)
+          parent.add_translation_call(translation_call.with_parent(parent).with_comment_node(comment))
         end
       end
+
+      translation_calls = visitor.process
+      return translation_calls if translation_calls.empty?
 
       record_unresolved_relative_keys(path, translation_calls, first_line)
       translation_calls.filter_map do |translation_call|
@@ -121,7 +123,7 @@ module I18n::Tasks::Scanners
       unresolved, others = translation_calls.select(&:relative_key?).partition(&:unresolved_relative_key?)
       unresolved.each do |call|
         # A call in a private method of a controller is resolved in the actions that call the method
-        next if others.any? { |other| other.node.equal?(call.node) && other.key == call.key }
+        next if others.any? { |other| other.node.equal?(call.node) && other.key == call.key && other.comment == call.comment }
 
         line_num = first_line.call + call.node.location.start_line - 1
         @unresolved_relative_keys << UnresolvedKey.new(path, line_num, call.key)

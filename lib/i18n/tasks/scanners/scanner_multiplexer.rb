@@ -9,6 +9,7 @@ module I18n::Tasks::Scanners
     def initialize(scanners:)
       super()
       @scanners = scanners
+      @comment_keys = []
     end
 
     # Collect the results of all the scanners. Occurrences of a key from multiple scanners are merged.
@@ -16,6 +17,9 @@ module I18n::Tasks::Scanners
     # @return (see Scanner#keys)
     def keys
       results = @scanners.map(&:keys)
+      @comment_keys = @scanners.zip(results).flat_map do |scanner, keys|
+        scanner.is_a?(RubyScanner) ? scanner.comment_keys : pattern_comment_keys(keys)
+      end
       Results::KeyOccurrences.merge_keys results.flatten(1)
     end
 
@@ -24,11 +28,16 @@ module I18n::Tasks::Scanners
     #
     # @return [Array<RubyScanner::UnresolvedKey>]
     def unresolved_relative_keys
-      scanners = @scanners.grep(RubyScanner)
-      comment_keys = scanners.flat_map(&:comment_keys)
-      scanners.flat_map(&:unresolved_relative_keys).uniq.reject do |unresolved|
-        comment_keys.any? { |key| key.end_with?(unresolved.key) }
+      @scanners.grep(RubyScanner).flat_map(&:unresolved_relative_keys).uniq.reject do |unresolved|
+        @comment_keys.any? { |key| key.end_with?(unresolved.key) }
       end
+    end
+
+    private
+
+    # The keys in the comments of other files, e.g. `-# i18n-tasks-use t("users.show.title")` in HAML
+    def pattern_comment_keys(keys)
+      keys.select { |k| k.occurrences.any? { |o| o.line&.include?(RubyScanner::MAGIC_COMMENT_MARKER) } }.map(&:key)
     end
   end
 end

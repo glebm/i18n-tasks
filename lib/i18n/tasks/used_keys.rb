@@ -156,6 +156,7 @@ module I18n::Tasks
       scanner.respond_to?(:unresolved_relative_keys) ? scanner.unresolved_relative_keys : []
     end
 
+    # @api private
     # @param unresolved [Array<Scanners::RubyScanner::UnresolvedKey>] not empty
     # @param limit [Integer] how many places to list
     # @return [String] which keys cannot be resolved, and what to do about it

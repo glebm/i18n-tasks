@@ -119,6 +119,59 @@ RSpec.describe "Warning about relative keys that Prism cannot resolve" do
     expect(warning.scan(/ (\.\S+)$/).flatten.uniq).to contain_exactly(".third", ".fourth")
   end
 
+  it "does not warn about a key that a HAML or Slim comment names" do
+    write(
+      "app/helpers/a_helper.rb" => "module AHelper\n  def a = [t('.haml'), t('.slim'), t('.used')]\nend\n",
+      "app/views/users/show.html.haml" => "-# i18n-tasks-use t('users.show.haml')\n= t('other.used')\n",
+      "app/views/users/edit.html.slim" => "/ i18n-tasks-use t('users.edit.slim')\n"
+    )
+
+    expect(warning.scan(/ (\.\S+)$/).flatten).to eq([".used"])
+  end
+
+  it "resolves a relative key in a comment anywhere in an action" do
+    write("app/controllers/users_controller.rb" => <<~RUBY)
+      class UsersController < ApplicationController
+        def show
+          if x
+            # i18n-tasks-use t(".a")
+          end
+          [
+            # i18n-tasks-use t(".b")
+            1
+          ]
+          load
+        end
+
+        private
+
+        def load
+          each do
+            # i18n-tasks-use t(".c")
+          end
+        end
+      end
+    RUBY
+
+    expect(warning).not_to include("Could not resolve")
+    expect(I18n::Tasks::BaseTask.new.scanner.keys.map(&:key)).to contain_exactly("users.show.a", "users.show.b", "users.show.c")
+  end
+
+  it "warns about `.subject` in a comment on a `mail` call that no action reaches" do
+    write("app/mailers/user_mailer.rb" => <<~RUBY)
+      class UserMailer < ApplicationMailer
+        private
+
+        def send_it
+          # i18n-tasks-use t(".subject")
+          mail(to: "a@example.com")
+        end
+      end
+    RUBY
+
+    expect(warning).to include("Could not resolve 1 relative key.").and include(" .subject\n")
+  end
+
   # Passes without the warning too: it guards against false alarms
   it "does not warn where the source has no relative key that could be resolved" do
     write(

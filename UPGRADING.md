@@ -66,7 +66,7 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
    | `t(".key")` in a private controller method | Rails uses the action that calls it. If that key is now missing, the app was missing it before too: add it |
    | Nowhere | It is unused, and can be removed |
 
-   Write keys in `ignore_unused` without the locale: `posts.index.title`, not `en.posts.index.title`. Then repeat step 4,
+   Write the keys in comments without the locale: `posts.index.title`, not `en.posts.index.title`. Then repeat step 4,
    until the only `>` lines left for `unused` are keys that can be removed.
 
    **If your locale files have reference keys** (`alias: :section`), do this before you run `add-missing`, which can
@@ -103,7 +103,7 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
 ## From 1.4 to 2.0
 
 **Upgrade to 1.4 first, and follow the steps above.** 2.0 removes what 1.4 warns about, and has no `check-prism` to compare
-the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only three things can change:
+the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only these things can change:
 
 - **You translate with OpenAI, and set `openai_model` to anything but `gpt-6-luna` without an `openai_reasoning_effort`:**
   2.0 no longer sends `temperature: 0` for you. Set `openai_temperature: 0` to keep it. Leave it out for models that always

@@ -20,7 +20,7 @@
 ### Added
 
 - Prism: `health` fails if there are relative keys it cannot resolve, and other commands that scan the source warn once about them, such as `t(".title")` in a cell, a helper or a controller concern. The full keys may look unused, so `remove-unused` could delete them. [#930](https://github.com/glebm/i18n-tasks/pull/930)
-  - To fix it, use the full key, name it in an `i18n-tasks-use` comment in any Ruby or ERB file, or add an extension with `scopes`.
+  - To fix it, use the full key, name it in an `i18n-tasks-use` comment in any searched file, or add an extension with `scopes`.
 
 ### Changed
 

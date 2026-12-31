@@ -40,6 +40,13 @@ module I18n::Tasks::Scanners::PrismScanners
       @calls << node
     end
 
+    # @param offset [Integer] in the parsed code
+    # @return [Root] the innermost class, module, method or before_action around the offset, or this node.
+    def enclosing(offset)
+      child = @children.find { |c| (c.node.location.start_offset...c.node.location.end_offset).cover?(offset) }
+      child ? child.enclosing(offset) : self
+    end
+
     # The names of the methods called here without a receiver.
     def called_names
       @calls.reject(&:receiver).map(&:name)
@@ -219,7 +226,7 @@ module I18n::Tasks::Scanners::PrismScanners
     private
 
     def implicit_subject?
-      @key == ".subject" && @node.is_a?(Prism::CallNode) && SUBJECT_CALLS.include?(@node.name)
+      @key == ".subject" && !@comment && @node.is_a?(Prism::CallNode) && SUBJECT_CALLS.include?(@node.name)
     end
 
     def copy(**changes)
