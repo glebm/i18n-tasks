@@ -92,4 +92,56 @@ RSpec.describe "Reads and scans" do
       task.missing_locale_forest(locales: ["en"]).to_siblings
     end
   end
+
+  describe "used keys, with models that need the model hierarchy" do
+    in_test_app(
+      "config/i18n-tasks.yml" => {
+        "base_locale" => "en", "locales" => %w[en],
+        "search" => {"paths" => ["app/"], "mode" => "rails"}
+      }.to_yaml,
+      "config/locales/en.yml" => {"en" => {}}.to_yaml,
+      "app/models/animal.rb" => <<~RUBY,
+        class Animal < Being
+          # i18n-tasks-use t("magic")
+          validates :name, format: {with: /a/, message: :odd_name}
+          def label = I18n.t("label")
+        end
+      RUBY
+      "app/models/being.rb" => "class Being < ApplicationRecord\nend\n",
+      "app/models/cat.rb" => "class Cat < Animal\n  validates :name, presence: true\nend\n",
+      "app/services/greeter.rb" => "class Greeter\n  def call = I18n.t('hello')\nend\n"
+    )
+
+    it "parses only the files that need it again, and finds each usage once" do
+      parsed = Hash.new(0)
+      allow(Prism).to receive(:parse).and_wrap_original do |original, source, **options|
+        parsed[source[/class (\w+)/, 1]] += 1
+        original.call(source, **options)
+      end
+      scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {paths: ["app/"], only: ["*.rb"], mode: "rails", strict: true})
+      keys = scanner.keys
+
+      expect(keys.map(&:key)).to eq(%w[magic activerecord.errors.models.animal.attributes.name.odd_name label hello])
+      expect(keys.map { |key| key.occurrences.size }).to eq([1, 1, 1, 1])
+      expect(keys[1].occurrences.first.candidate_chains.map(&:first)).to eq(
+        %w[activerecord.errors.models.animal.attributes.name.odd_name activerecord.errors.models.cat.attributes.name.odd_name]
+      )
+      expect(parsed.except(nil)).to eq("Animal" => 2, "Being" => 1, "Cat" => 1, "Greeter" => 1)
+    end
+
+    it "takes the classes of files that the scanner does not read" do
+      scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {paths: ["app/"], only: ["*/animal.rb"], mode: "rails", strict: true})
+
+      expect(scanner.keys.map(&:key)).to eq(%w[magic activerecord.errors.models.animal.attributes.name.odd_name label])
+    end
+
+    it "scans only the files that a subclass of the scanner traverses" do
+      subclass = Class.new(I18n::Tasks::Scanners::RubyScanner) do
+        def traverse_files(&) = find_files.reverse.reject { |path| path.end_with?("greeter.rb") }.map(&)
+      end
+      scanner = subclass.new(config: {paths: ["app/"], only: ["*.rb"], mode: "rails", strict: true})
+
+      expect(scanner.keys.map(&:key)).to eq(%w[magic activerecord.errors.models.animal.attributes.name.odd_name label])
+    end
+  end
 end

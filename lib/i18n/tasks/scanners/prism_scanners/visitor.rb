@@ -378,7 +378,7 @@ module I18n::Tasks::Scanners::PrismScanners
         rails_handle_controller_call_node(node, &)
       elsif @current_class&.mailer?
         rails_handle_mailer_call_node(node, &)
-      elsif model_error_call?(node) && active_record_model?
+      elsif @current_class_key && model_error_call?(node)
         rails_handle_model_call_node(node)
       else
         false
@@ -395,27 +395,28 @@ module I18n::Tasks::Scanners::PrismScanners
       wrong_length
     ].freeze
 
-    # Checked before the class, as looking the class up in the hierarchy costs more, and most calls are others.
+    # The class is checked later, in {#add_model_error_call}, for calls with a message of the app: looking it up needs the
+    # model hierarchy, so that the file is scanned again after the others.
     def model_error_call?(node)
       case node.name
       when :add then errors_on_self?(node.receiver)
-      when :validates, :validates!, VALIDATES_OF_CALL then on_self?(node.receiver)
-      else false
+      when :validates, :validates! then on_self?(node.receiver)
+      else
+        # Most calls are others, and `start_with?` is much faster than the regexp
+        node.name.start_with?("validates_") && VALIDATES_OF_CALL.match?(node.name) && on_self?(node.receiver)
       end
     end
 
     # Only ActiveRecord models: Active Model classes, whose messages are under `activemodel.errors`, and other
     # classes (services, jobs, POROs), which may have an unrelated `errors` or `validates`, are not scanned.
     def active_record_model?
-      return false if @current_class_key.nil?
-
       hierarchy = resolved_model_hierarchy
       hierarchy.present? && hierarchy.active_record?(@current_class_key)
     end
 
     VALIDATES_OF_CALL = /\Avalidates_(?:\w+_of|associated)\z/
 
-    # The calls of {#model_error_call?} in a model, see ActiveModel::Error#generate_message.
+    # The calls of {#model_error_call?}, see ActiveModel::Error#generate_message.
     # Always returns false so traversal continues into the arguments (e.g. `if: -> { ... }`).
     def rails_handle_model_call_node(node)
       case node.name
@@ -479,7 +480,7 @@ module I18n::Tasks::Scanners::PrismScanners
     # Rails looks the message up from the class of the record, which may be a subclass of the current class.
     # An abstract class has no records: a message found nowhere is reported under the key that all its subclasses read.
     def add_model_error_call(node, attribute, type)
-      return if RAILS_DEFAULT_ERROR_TYPES.include?(type)
+      return if RAILS_DEFAULT_ERROR_TYPES.include?(type) || !active_record_model?
 
       # Rails drops an index, e.g. `errors.add("tags[0]", :invalid_tag)`
       attribute = attribute.gsub(/\[\d+\]/, "")
