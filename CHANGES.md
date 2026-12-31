@@ -16,6 +16,11 @@
 - If you translate with Google and set `translation.api_key`, rename it to `google_translate_api_key`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If your locale files have [reference keys](https://github.com/glebm/i18n-tasks/blob/main/README.md#reference-keys), `missing` and `unused` may list more keys. Run `add-missing` before `remove-unused`. See [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20). [#928](https://github.com/glebm/i18n-tasks/pull/928)
+- `health` now fails on relative keys that it cannot resolve, such as `t(".title")` in a helper. See [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20). [#930](https://github.com/glebm/i18n-tasks/pull/930)
+
+### Added
+
+- Prism: commands that scan the source warn about relative keys they cannot resolve, as `remove-unused` could delete keys that are in use. [#930](https://github.com/glebm/i18n-tasks/pull/930)
 
 ### Changed
 

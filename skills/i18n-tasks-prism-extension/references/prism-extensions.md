@@ -193,7 +193,8 @@ end
 
 `scopes` says what a relative key is relative to. It gets the same `Context` as `match`, for the place where
 the key is used, and returns the scopes, most specific first, each a list of key parts; or `nil` when it does not
-apply, to let the next extension decide. An empty list means the key is not used.
+apply, to let the next extension decide. An empty list means the key is not used. `i18n-tasks` warns about relative
+keys that no extension resolves, except where your own extension returns an empty list.
 
 ```ruby
 # Cells (cells-rails): Decidim::HeroCell and its templates in app/cells/decidim/hero/ resolve ".title" to
