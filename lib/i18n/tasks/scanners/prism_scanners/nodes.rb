@@ -43,7 +43,8 @@ module I18n::Tasks::Scanners::PrismScanners
     # @param offset [Integer] in the parsed code
     # @return [Root] the innermost class, module, method or before_action around the offset, or this node.
     def enclosing(offset)
-      child = @children.find { |c| (c.node.location.start_offset...c.node.location.end_offset).cover?(offset) }
+      # The last one: a method in a module in a class is a child of the class, after the module
+      child = @children.reverse_each.find { |c| (c.node.location.start_offset...c.node.location.end_offset).cover?(offset) }
       child ? child.enclosing(offset) : self
     end
 

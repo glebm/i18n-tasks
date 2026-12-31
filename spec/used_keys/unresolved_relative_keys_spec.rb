@@ -157,6 +157,26 @@ RSpec.describe "Warning about relative keys that Prism cannot resolve" do
     expect(I18n::Tasks::BaseTask.new.scanner.keys.map(&:key)).to contain_exactly("users.show.a", "users.show.b", "users.show.c")
   end
 
+  it "resolves a relative key in a comment that is all a method has" do
+    write("app/controllers/users_controller.rb" => <<~RUBY)
+      class UsersController < ApplicationController
+        # i18n-tasks-use t(".above")
+        def show
+          # i18n-tasks-use t(".a")
+        end
+
+        private
+
+        def unreached
+          # i18n-tasks-use t(".b")
+        end
+      end
+    RUBY
+
+    expect(warning.scan(/ (\.\S+)$/).flatten).to eq([".b"])
+    expect(I18n::Tasks::BaseTask.new.scanner.keys.map(&:key)).to contain_exactly("users.above", "users.show.a")
+  end
+
   it "warns about `.subject` in a comment on a `mail` call that no action reaches" do
     write("app/mailers/user_mailer.rb" => <<~RUBY)
       class UserMailer < ApplicationMailer

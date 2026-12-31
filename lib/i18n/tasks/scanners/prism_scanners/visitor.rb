@@ -318,6 +318,10 @@ module I18n::Tasks::Scanners::PrismScanners
 
       node.comments.each do |comment|
         next unless MagicComment.match?(comment)
+        # Prism 2.0 attaches the comment in a method without code to the method. RubyScanner resolves it there, like other
+        # comments inside a method. A comment above the method belongs to the class.
+        next if node.is_a?(Prism::DefNode) && node.location.start_offset < comment.location.start_offset &&
+          comment.location.start_offset < node.location.end_offset
 
         @processed_magic_comment_ids << comment.object_id
 
