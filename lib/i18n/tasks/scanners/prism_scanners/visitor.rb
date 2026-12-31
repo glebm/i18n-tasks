@@ -89,7 +89,6 @@ module I18n::Tasks::Scanners::PrismScanners
       handle_comments(node)
 
       previous_class_key = @current_class_key
-      # The class's full constant key, as ModelHierarchy names it. nil for a dynamic constant path.
       @current_class_key = nil
       with_lexical_scope(node.constant_path) do
         @current_class_key = @lexical_scopes.last if ModelHierarchy.extract_constant(node.constant_path)
@@ -382,8 +381,7 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    # Error types that Rails translates itself (activemodel and activerecord `errors.messages`).
-    # A model may override them, but their default text lives in Rails, not in the app's locale files.
+    # Rails has the texts of these
     RAILS_DEFAULT_ERROR_TYPES = %w[
       accepted blank confirmation empty equal_to even exclusion greater_than greater_than_or_equal_to in
       inclusion invalid less_than less_than_or_equal_to model_invalid not_a_number not_an_integer odd
@@ -392,20 +390,17 @@ module I18n::Tasks::Scanners::PrismScanners
       wrong_length
     ].freeze
 
-    # The class is checked later, in {#add_model_error_call}, for calls with a message of the app: looking it up needs the
-    # model hierarchy, so that the file is scanned again after the others.
+    # Does not check the class: that needs the model hierarchy, so the file would be scanned twice.
     def model_error_call?(node)
       case node.name
       when :add then errors_on_self?(node.receiver)
       when :validates, :validates! then on_self?(node.receiver)
       else
-        # Most calls are others, and `start_with?` is much faster than the regexp
+        # `start_with?` is much faster than the regexp
         node.name.start_with?("validates_") && VALIDATES_OF_CALL.match?(node.name) && on_self?(node.receiver)
       end
     end
 
-    # Only ActiveRecord models: Active Model classes, whose messages are under `activemodel.errors`, and other
-    # classes (services, jobs, POROs), which may have an unrelated `errors` or `validates`, are not scanned.
     def active_record_model?
       hierarchy = resolved_model_hierarchy
       hierarchy.present? && hierarchy.active_record?(@current_class_key)
@@ -413,8 +408,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     VALIDATES_OF_CALL = /\Avalidates_(?:\w+_of|associated)\z/
 
-    # The calls of {#model_error_call?}, see ActiveModel::Error#generate_message.
-    # Always returns false so traversal continues into the arguments (e.g. `if: -> { ... }`).
+    # Returns false so that the arguments are visited, e.g. `if: -> { ... }`
     def rails_handle_model_call_node(node)
       case node.name
       when :add
@@ -427,10 +421,9 @@ module I18n::Tasks::Scanners::PrismScanners
       false
     end
 
-    # Options that name a message: `message:` for every validator, the rest for `length:` / `validates_length_of`.
     MESSAGE_OPTIONS = %i[message too_long too_short wrong_length].freeze
 
-    # `errors.add(:attr, :type, message: :custom)`. Without a type Rails uses `:invalid`.
+    # `errors.add(:attribute, :type, message: :custom)`
     def rails_handle_errors_add(node)
       args = node.arguments&.arguments || []
       attribute = static_symbol_or_string(args[0])
@@ -464,8 +457,7 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    # @return [Array<Array(Boolean, Prism::HashNode)>] for each validator with options in a `validates` call, whether it
-    #   is `confirmation:`, and its options.
+    # @return [Array<Array(Boolean, Prism::HashNode)>] whether each validator is `confirmation:`, and its options
     def nested_validator_options(options)
       options.elements.filter_map do |element|
         next unless element.is_a?(Prism::AssocNode) && element.value.is_a?(Prism::HashNode)
@@ -474,8 +466,7 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    # Rails looks the message up from the class of the record, which may be a subclass of the current class.
-    # An abstract class has no records: a message found nowhere is reported under the key that all its subclasses read.
+    # The record may be of a subclass. An abstract class has no records: report its missing messages under a shared key.
     def add_model_error_call(node, attribute, type)
       return if RAILS_DEFAULT_ERROR_TYPES.include?(type) || !active_record_model?
 
@@ -500,19 +491,17 @@ module I18n::Tasks::Scanners::PrismScanners
       )
     end
 
-    # @return [Array<String>] the keys of the model and its parents, in Rails' lookup order
+    # In the order of ActiveModel::Error.generate_message
     def model_error_keys(model, attribute, type)
       model_lookup_keys(model).flat_map do |key_part|
         ["activerecord.errors.models.#{key_part}.attributes.#{attribute}.#{type}", "activerecord.errors.models.#{key_part}.#{type}"]
       end
     end
 
-    # `errors` or `self.errors`, not `record.errors` (e.g. in a validator, where the model is unknown).
     def errors_on_self?(receiver)
       receiver.is_a?(Prism::CallNode) && receiver.name == :errors && receiver.arguments.nil? && on_self?(receiver.receiver)
     end
 
-    # No receiver or `self`: `User.validates ...` in another class is about User, not the current class.
     def on_self?(receiver)
       receiver.nil? || receiver.is_a?(Prism::SelfNode)
     end
@@ -525,7 +514,7 @@ module I18n::Tasks::Scanners::PrismScanners
       end&.value
     end
 
-    # Only a symbol names a translation: a string message is literal text.
+    # A string message is literal text
     def symbol_value(node)
       node.unescaped if node.is_a?(Prism::SymbolNode)
     end

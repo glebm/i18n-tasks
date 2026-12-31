@@ -124,7 +124,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
     # @param raw_key [String, nil] the key as written in the source, if it differs from key.
     # @param default_arg [String, Hash, nil] the literal `default:` text, from {Arguments.default_text}.
-    # @param candidate_chains [Array<Array<String>>, nil] absolute keys. See Results::Occurrence#candidate_chains.
+    # @param candidate_chains [Array<Array<String>>, nil] see Results::Occurrence#candidate_chains.
     # @param plural [Boolean, nil] whether the call passes `count:`, or nil if that is unknown.
     # @param hint [Boolean] whether the call only may look the key up with `count:`. See Results::Occurrence#hint.
     def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, raw_key: nil, default_arg: nil, # rubocop:disable Metrics/ParameterLists

@@ -41,14 +41,12 @@ module I18n::Tasks::Scanners
 
     protected
 
-    # A file that needs the model hierarchy is put off until the others are scanned: they then have been parsed, which
-    # gives the hierarchy its classes without parsing every file twice. Only the files put off are, as keeping their ASTs
-    # costs more in garbage collection.
+    # Files that need the model hierarchy are scanned again after the others, as the scan collects the classes for it.
+    # Keeping their ASTs instead costs more in garbage collection.
     def scan_files
       return super if !prism_rails? || config[:paths].blank? || prism_model_hierarchy_builder.complete?
 
       @put_off_for_model_hierarchy = true
-      # `throw` gives nil for a file put off
       results = traverse_files { |path| [path, catch(:needs_model_hierarchy) { scan_file(path) }] }
       @put_off_for_model_hierarchy = false
       results.map { |path, result| result || scan_file(path) }
@@ -123,7 +121,6 @@ module I18n::Tasks::Scanners
       prism_model_hierarchy_builder.hierarchy
     end
 
-    # Shared by the scanners of a task that read the same files.
     def prism_model_hierarchy_builder
       @prism_model_hierarchy_builder ||=
         @parse_cache.fetch_persistent([PrismScanners::ModelHierarchyBuilder, config[:paths], config[:exclude]]) do

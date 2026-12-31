@@ -34,7 +34,7 @@ module I18n::Tasks::Scanners
 
     protected
 
-    # @return [Array<Array<[key, Results::KeyOccurrence]>>] the occurrences of each file, in the order of the files
+    # @return [Array<Array<[key, Results::KeyOccurrence]>>] the occurrences of each file
     def scan_files
       traverse_files { |path| scan_file(path) }
     end

@@ -77,7 +77,6 @@ RSpec.describe "Prism scanner: error messages added in a parent or abstract mode
     end
 
     it "counts the first text of each class as used" do
-      # Every record of Car and SportsCar uses the text of the attribute
       expect(task.unused_locale_forest.to_siblings.key_names).to eq ["activerecord.errors.models.car.broken"]
       expect(task.missing_locale_forest(types: [:used]).to_siblings.key_names).to be_empty
     end

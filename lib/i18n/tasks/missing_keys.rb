@@ -66,8 +66,11 @@ module I18n::Tasks
     # @return [Data::LocaleForest]
     def missing_used_locale_forest(locales, base = base_locale)
       used = missing_used_key_tree
+      calls = used_key_calls(used)
+      base_lookup = key_lookup(base)
       locales.each_with_object(Data::LocaleForest.new) do |locale, forest|
-        forest.merge! locale => missing_used_keys(locale, used, base)
+        lookup = (locale == base) ? base_lookup : key_lookup(locale)
+        forest.merge! locale => missing_used_keys(locale, used, calls: calls, lookup: lookup, base_lookup: base_lookup)
       end
     end
 
@@ -110,14 +113,13 @@ module I18n::Tasks
     # keys present in compared_to, but not in locale
     # @return [Siblings] a key tree (no locale root), its nodes' data pointing at `locale`.
     def missing_diff_keys(locale, compared_to = base_locale)
-      locale_nodes = locale_tree_view(locale)
-      external_nodes = data.external(locale)[locale.to_s]&.children
+      lookup = key_lookup(locale)
       # Copies only the selected nodes of the stored tree, so their data can be changed below
       locale_tree_view(compared_to).select_key_paths do |path, node|
         # a plural form is present if its group is
         path = plural_group_of(path, node) || path
-        !stored_value?(locale_nodes.dig(*path)) && !external_nodes&.dig(*path) &&
-          !ignore_key?(path.to_s, :missing, locale)
+        # Adding a key below a reference would replace the reference
+        !lookup.key?(path) && !lookup.below_reference?(path) && !ignore_key?(path.to_s, :missing, locale)
       end.tap do |tree|
         tree.leaves do |node|
           # change path and locale to base
@@ -131,33 +133,29 @@ module I18n::Tasks
     end
 
     # keys used in the code missing translations in locale
-    # @param used [Siblings] the key tree from {#used_key_tree}.
-    # @param base [String] a usage that several keys can satisfy is reported under the one `base` has, if any, as
-    #   {#missing_diff_keys} does: translating a more specific key would hide a later translation of that one.
+    #
+    # A call is reported under the keys that the base locale reads for it, if any, as {#missing_diff_keys} does:
+    # translating a more specific key would hide a later translation of those.
+    # @param used [Siblings] the key tree from {#used_key_tree}, with `references: false`.
     # @return [Siblings] a key tree
-    def missing_used_keys(locale, used = used_key_tree, base = base_locale)
-      locale_nodes = locale_tree_view(locale)
-      external_nodes = data.external(locale)[locale.to_s]&.children
-      used.select_key_paths do |path, node|
-        occurrences = node.data[:occurrences] || []
-        scanned_path = nil
+    def missing_used_keys(locale, used = used_key_tree(references: false), calls: used_key_calls(used),
+      lookup: key_lookup(locale), base_lookup: key_lookup(base_locale))
+      kept = {}.compare_by_identity
+      moved = {}
+      calls.each do |path, node, occurrence, candidates|
+        result = lookup.resolve(candidates)
+        next if result.found || missing_ignored?(locale, candidates, result)
 
-        # An occurrence may carry candidate keys (for relative lookups). If any candidate key exists in the locale,
-        # the usage is considered present. An occurrence is missing iff all its candidates are missing.
-        occurrences.all? do |occ|
-          if occ.respond_to?(:candidate_keys) && occ.candidate_keys.present?
-            occ.candidate_keys.all? do |candidate|
-              used_key_missing?(locale, KeyPath.parse(candidate), candidate, locale_nodes, external_nodes)
-            end
-          else
-            # fallback to the scanned key, split on its dots again as I18n does: a used key's path may end in a blank
-            # segment (`t(".title..")`), which I18n drops
-            scanned_path ||= KeyPath.parse(path.to_s)
-            used_key_missing?(locale, scanned_path, path.to_s, locale_nodes, external_nodes)
-          end
+        missing_keys_to_add(path, candidates, result, lookup, base_lookup).each do |key|
+          next if ignore_key?(key.to_s, :missing, locale)
+          next (kept[node] ||= []) << occurrence if key == path
+
+          data = (moved[key] ||= {occurrences: []})
+          data[:occurrences] |= [occurrence]
+          data.merge!(ref_type: :reference_usage_resolved, ref_info: result.ref_info) if key == result.target
         end
-      end.then { |tree| (locale == base) ? tree : move_to_base_keys(tree, base) }
-        .tap { |tree| tree.leaves { |node| node.data[:type] = :missing_used } }
+      end
+      missing_calls_tree(used, kept, moved)
     end
 
     # @param base_tree [Siblings] the tree to compare with, e.g. `locale_tree_view(base_locale)`.
@@ -190,11 +188,6 @@ module I18n::Tasks
       end
     end
 
-    # Like {#key_value?}, for a node already found: whether it has a value or children.
-    def stored_value?(node)
-      !node.nil? && (!node.children.nil? || !node.value.nil?)
-    end
-
     # @param path [KeyPath] the path of `node`, without the locale
     # @return [Siblings] a key tree (no locale root) with `node` at `path`. Unlike `tree[path.to_s] = node`, keeps a
     #   blank or dotted segment as it is.
@@ -202,43 +195,6 @@ module I18n::Tasks
       path.parent.segments.reverse_each { |segment| node = Data::Tree::Node.new(key: segment, children: [node]) }
       Data::Tree::Siblings.new(nodes: [node])
     end
-
-    # Whether the locale has no value for a used key. Looks it up by path in the locale's stored tree and its external
-    # tree, without reading the locale's forest again or building the hash of a subtree.
-    # @param path [KeyPath] the key, as {KeyPath.parse} splits it: the same segments as `key_value?` looks up
-    # @param key [String] the key as written, for the ignore patterns
-    def used_key_missing?(locale, path, key, locale_nodes, external_nodes)
-      !stored_value?(locale_nodes.dig(*path)) && !external_nodes&.dig(*path) &&
-        !ignore_key?(key, :missing, locale)
-    end
-    private :used_key_missing?
-
-    # Moves the occurrences with candidate keys to the first candidate that the base locale has, if any.
-    # @param tree [Siblings] the key tree of the used keys that a locale misses
-    # @return [Siblings] a key tree
-    def move_to_base_keys(tree, base)
-      base_nodes = locale_tree_view(base)
-      moved = Hash.new { |hash, path| hash[path] = [] }
-      kept = tree.select_key_paths do |path, node|
-        by_target = (node.data[:occurrences] || []).group_by do |occ|
-          candidates = occ.candidate_keys if occ.respond_to?(:candidate_keys)
-          candidates&.lazy&.map { |key| KeyPath.parse(key) }&.find { |key| stored_value?(base_nodes.dig(*key)) } || path
-        end
-        own = by_target.delete(path)
-        next true if by_target.empty?
-
-        by_target.each { |target, occurrences| moved[target].concat(occurrences) }
-        node.data[:occurrences] = own if own
-        own
-      end
-      moved.each do |path, occurrences|
-        present = kept.dig(*path)
-        occurrences = (present.data[:occurrences] || []) | occurrences if present
-        kept.merge!(key_tree_at(path, Data::Tree::Node.new(key: path.last, data: {occurrences: occurrences})), warn: false)
-      end
-      kept
-    end
-    private :move_to_base_keys
 
     # No longer used by i18n-tasks: reports group keys with {Reports::Base#missing_rows} instead.
     # @param [::I18n::Tasks::Data::Tree::Siblings] forest
@@ -273,6 +229,60 @@ module I18n::Tasks
 
     private
 
+    # @return [Array<Array(KeyPath, Node, Occurrence, Array<KeyPath>)>] each call, with the keys it may read
+    def used_key_calls(used)
+      used.key_paths.flat_map do |path, node|
+        (node.data[:occurrences] || []).map { |occurrence| [path, node, occurrence, KeyLookup.candidates(occurrence, path)] }
+      end
+    end
+
+    def missing_ignored?(locale, candidates, result)
+      if result.broken
+        warn_broken_reference(locale, result.steps.first)
+        return true
+      end
+      candidates.any? { |key| ignore_key?(key.to_s, :missing, locale) }
+    end
+
+    def missing_keys_to_add(path, candidates, result, lookup, base_lookup)
+      unless lookup.equal?(base_lookup)
+        # Circular references are read more than once
+        steps = base_lookup.resolve(result.target ? [result.target] : candidates).steps.uniq
+        # `link` and `target`, when the base locale has `link: :target` and this locale has neither
+        return steps.reject { |key| lookup.key?(key) || lookup.below_reference?(key) } if steps.any? && !lookup.key?(steps.first)
+      end
+      [result.target || path]
+    end
+
+    # @param kept [Hash{Node => Array<Occurrence>}] the calls to report under their key in the source
+    # @param moved [Hash{KeyPath => Hash}] node data of the other keys to report
+    def missing_calls_tree(used, kept, moved)
+      nodes = Set.new.compare_by_identity
+      kept.each_key { |node| Data::Tree::Traversal.add_with_ancestors(nodes, node) }
+      tree = used.select_nodes { |node| nodes.include?(node) }
+      kept.each do |node, occurrences|
+        next if occurrences.size == node.data[:occurrences].size
+
+        tree.dig(*node_path(node)).data[:occurrences] = occurrences
+      end
+      moved.each do |path, data|
+        present = tree.dig(*path)
+        data[:occurrences] = (present.data[:occurrences] || []) | data[:occurrences] if present
+        tree.merge!(key_tree_at(path, Data::Tree::Node.new(key: path.last, data: data)), warn: false)
+      end
+      tree.tap { tree.leaves { |node| node.data[:type] = :missing_used } }
+    end
+
+    def node_path(node)
+      node.walk_to_root.map(&:key).reverse
+    end
+
+    def warn_broken_reference(locale, reference)
+      return unless (@broken_references ||= Set.new).add?([locale, reference])
+
+      log_warn "The reference #{reference.to_s.inspect} in #{locale.inspect} leads to no key: it is empty or circular"
+    end
+
     # @return [PluralUsage, nil] the plural groups that the source never uses with `count:`, or nil when none can be
     #   skipped: with `search.plural_usage: false`, or when the base locale has all plural forms.
     def plural_usage(base)
@@ -284,6 +294,7 @@ module I18n::Tasks
       PluralUsage.new(
         candidates:,
         used: missing_used_key_tree,
+        lookups: locales.map { |locale| key_lookup(locale) },
         hints: plural_hint_occurrences,
         replace_key_exp: method(:replace_key_exp),
         log: ->(message) { log_verbose message }
@@ -292,9 +303,9 @@ module I18n::Tasks
 
     # @return [Data::Tree::Siblings] the used key tree, kept while {#missing_locale_forest} runs, as it only reads it
     def missing_used_key_tree
-      return used_key_tree unless @reuse_missing_used_key_tree
+      return used_key_tree(references: false) unless @reuse_missing_used_key_tree
 
-      @missing_used_key_tree ||= used_key_tree
+      @missing_used_key_tree ||= used_key_tree(references: false)
     end
 
     # @return [Set<String>] the plural groups of the locale that lack some of its plural forms

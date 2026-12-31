@@ -109,18 +109,14 @@ module I18n::Tasks::Scanners::PrismScanners
       constant_key
     end
 
-    # Whether `class_key` inherits from ApplicationRecord or ActiveRecord::Base.
-    # A class whose chain leaves the scanned code before reaching either is not.
     def active_record?(class_key)
       superclass_chain(class_key).any? { |key| ACTIVE_RECORD_BASE_KEYS.include?(key) }
     end
 
-    # Whether the class has no records of its own, so that Rails never looks up translations under its key.
     def abstract?(class_key)
       ACTIVE_RECORD_BASE_KEYS.include?(class_key) || @abstract_classes.include?(class_key)
     end
 
-    # @return [Array<String>] the direct and indirect subclasses of the class defined in the scanned files, sorted.
     def descendants_for(class_key)
       @subclasses ||= @superclasses.keys.group_by { |key| superclass_of(key) }
       found = Set.new

@@ -111,6 +111,23 @@ RSpec.describe "Keys used in Ruby and ERB files" do
     end
   end
 
+  # Mailers and components look up one key, so each spelling has a single candidate
+  describe "relative keys of mailers and components whose acronym only the autoloader may know" do
+    let(:files) do
+      {
+        "app/mailers/oauth_mailer.rb" => "class OAuthMailer < ApplicationMailer\n  def hi = mail(subject: t('.title'))\nend\n",
+        "app/components/oauth_component.rb" => "class OAuthComponent < ViewComponent::Base\n  def call = t('.title')\nend\n",
+        "config/locales/en.yml" => {
+          "en" => {"o_auth_mailer" => {"hi" => {"title" => "T"}}, "o_auth_component" => {"title" => "T", "dead" => "T"}}
+        }.to_yaml
+      }
+    end
+
+    it "count as used in the class's spelling" do
+      expect(I18n::Tasks::BaseTask.new.unused_locale_forest.to_siblings.key_names(root: true)).to eq(%w[en.o_auth_component.dead])
+    end
+  end
+
   describe "human on other receivers than model_name" do
     let(:files) { {"app/models/user.rb" => "'x'.human\n[1].human\n(a || b).human\ndef f(model_name) = model_name.human\nt('k')\n"} }
 

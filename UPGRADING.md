@@ -69,8 +69,8 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
    Write keys in `ignore_unused` without the locale: `posts.index.title`, not `en.posts.index.title`. Then repeat step 4,
    until the only `>` lines left for `unused` are keys that can be removed.
 
-   **If your locale files have reference keys** (`alias: :section`), do this before you run `add-missing`, which can
-   replace existing translations when Prism is on. A fix is planned for 2.0.
+   **If your locale files have reference keys** (`alias: :section`), do this before you run `add-missing` with 1.4,
+   which can replace existing translations when Prism is on. 2.0 fixes this.
 
    - If your code reads keys below a reference, such as `t("alias.title")`, add `alias.*` to `ignore_missing`. Otherwise
      `missing` lists `alias` and `section.title` although they exist, and `add-missing` replaces both.
@@ -103,7 +103,7 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
 ## From 1.4 to 2.0
 
 **Upgrade to 1.4 first, and follow the steps above.** 2.0 removes what 1.4 warns about, and has no `check-prism` to compare
-the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only three things can change:
+the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only these things can change:
 
 - **You translate with OpenAI, and set `openai_model` to anything but `gpt-6-luna` without an `openai_reasoning_effort`:**
   2.0 no longer sends `temperature: 0` for you. Set `openai_temperature: 0` to keep it. Leave it out for models that always
@@ -113,6 +113,13 @@ the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only three things 
   to `ignore_missing`. If a model's name has a custom acronym (`inflect.acronym "OAuth"`), such as `OAuthApp`,
   i18n-tasks looks for its keys under another name: add them to `ignore_missing` as `missing` lists them (`o_auth_app`), and
   to `ignore_unused` as your locale files have them (`oauth_app`).
+- **`missing` may list more keys:** a key that a reference (`alias: :section`) leads to and that does not exist, or a key
+  without a translation that another call only finds under a fallback key. If you added `alias.*` to `ignore_missing` in
+  step 5, you can remove it: 2.0 follows references in each locale.
+- **`unused` may list more keys**, if your locale files have references: those that no call reads in that locale. With
+  `link: :a` in `en` and `link: :b` in `de`, 2.0 lists `en.b` and `de.a`.
+  Add what `missing` lists before you run `remove-unused`. If a locale lacks a reference or a text, `unused` can list a
+  text that `add-missing` would still use.
 - **You have code that uses i18n-tasks from Ruby**, such as a custom scanner or task: see the last table below.
 
 2.0 stops with an error that names the setting, the method or the locale if you missed one of these:

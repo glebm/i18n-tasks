@@ -5,11 +5,8 @@ require "prism"
 require "set"
 
 module I18n::Tasks::Scanners::PrismScanners
-  # Builds the {ModelHierarchy} of all Ruby files in the search paths. Takes the classes of a file from the scan if that
-  # has parsed it, and parses only the other files, when the hierarchy is first needed.
+  # Collects the classes of the files that the scan parses, and parses the other files when the hierarchy is first needed.
   class ModelHierarchyBuilder
-    # @param file_finder [Files::FileFinder] finds the Ruby files
-    # @param file_reader [Files::FileReader]
     def initialize(file_finder:, file_reader:)
       @file_finder = file_finder
       @file_reader = file_reader
@@ -29,7 +26,6 @@ module I18n::Tasks::Scanners::PrismScanners
       @hierarchy.add_ast(yield) if (source.valid_encoding? ? source : source.b).match?(/\bclass\b/)
     end
 
-    # @return [ModelHierarchy]
     def hierarchy
       unless @complete
         @file_finder.find_files.each do |path|
