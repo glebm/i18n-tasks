@@ -148,7 +148,8 @@ For each method call, the Prism scanner asks, in this order:
 
 1. The built-in `TranslationMethod`.
 2. The extensions in `extensions` that implement `match`: first those whose `messages` include the method name, then those with `messages`
-   `nil`, each in the order listed.
+   `nil`, each in the order listed. The built-in `LocalizeMethod`, for `l`, `localize` and `time_tag` with a Symbol as
+   `format:`, is asked between the two.
 3. In Rails mode, the built-in Rails rules (`before_action`, `human_attribute_name`, `model_name.human`, `mail`,
    `default_i18n_subject`).
 

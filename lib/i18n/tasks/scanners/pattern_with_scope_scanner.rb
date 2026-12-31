@@ -1,13 +1,44 @@
 # frozen_string_literal: true
 
+require "i18n/tasks/date_time_formats"
 require "i18n/tasks/scanners/pattern_scanner"
 
 module I18n::Tasks::Scanners
   # Scans for I18n.t(key, scope: ...) usages
   # both scope: "literal", and scope: [:array, :of, 'literals'] forms are supported
   # Caveat: scope is only detected when it is the first argument
+  #
+  # Also finds the formats of dates and times, as in `l(date, format: :short)`.
   class PatternWithScopeScanner < PatternScanner
+    FORMAT_ARG_RE = /(?:\bformat:|:format\s*=>)\s*(?<format>:(?:\w+|"[^"\n]+"|'[^'\n]+'))/
+    # The arguments before the format may have calls with their own arguments, as in `l(at(1, 2), format: :short)`, but
+    # the format is not one of a call around this one or inside it, as in `link_to(l(date), path(format: :csv))`.
+    LOCALIZE_RE = /
+      (?<=^|[^\p{L}_'\-.]|[^\p{L}'-]I18n\.|I18n\.) (?:l(?:ocalize)?|time_tag) [( ]
+      (?:[^()\n]|(?<parens>\((?>[^()\n]+|\g<parens>)*\)))+? ,\s* #{FORMAT_ARG_RE}
+    /x
+
     protected
+
+    def scan_file(path)
+      super + scan_formats(path)
+    end
+
+    # @return [Array<[key, Results::Occurrence]>]
+    def scan_formats(path)
+      text = read_file(path)
+      # Most files, such as large JavaScript files, have no such argument
+      return [] unless text.include?("format") && text.match?(FORMAT_ARG_RE)
+
+      text.to_enum(:scan, LOCALIZE_RE).filter_map do
+        match = Regexp.last_match
+        format = strip_literal(match[:format])
+        keys = I18n::Tasks::DateTimeFormats.keys(format)
+        location = occurrence_from_position(path, text, match.begin(0), raw_key: format, candidate_keys: keys,
+          candidate_chains: keys.map { |key| [key] }, plural: false)
+        [keys.first, location] if valid_key?(keys.first) && !exclude_line?(location.line, path)
+      end
+    end
 
     def default_pattern
       # capture the first argument and scope argument if present

@@ -17,7 +17,9 @@ module I18n::Tasks::Scanners
     #   the key in reports.
     # @!attribute plural [Boolean, nil] whether the call passes `count:`, or nil if that is unknown. `missing` skips the
     #   missing plural forms of a key only when every call that uses it is known not to pass `count:`.
-    Match = Struct.new(:key, :options, :candidate_keys, :raw_key, :default_arg, :plural, keyword_init: true)
+    # @!attribute candidate_chains [Array<Array<String>>, nil] see {Results::Occurrence#candidate_chains}.
+    Match = Struct.new(:key, :options, :candidate_keys, :raw_key, :default_arg, :plural, :candidate_chains,
+      keyword_init: true)
 
     # Base class for extensions of the Prism scanner, listed in `search.extensions`. An extension implements {#match},
     # {#scopes}, or both:

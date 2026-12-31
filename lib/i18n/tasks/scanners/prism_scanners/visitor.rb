@@ -7,6 +7,7 @@ require_relative "magic_comment"
 require_relative "model_hierarchy"
 require_relative "../extensions/extension_set"
 require_relative "../extensions/translation_method"
+require_relative "../extensions/localize_method"
 
 # Implementation of Prism::Visitor (https://ruby.github.io/prism/rb/Prism/Visitor.html)
 # It processes the parsed AST from Prism and creates a new AST with the nodes defined in prism_scanners/nodes.rb
@@ -14,7 +15,7 @@ require_relative "../extensions/translation_method"
 # The argument `rails` is used to determine if the scanner should handle Rails specific calls, such as
 # `before_action`, `human_attribute_name`, and `model_name.human`.
 # Calls are matched by `extensions`, an Extensions::ExtensionSet: TranslationMethod, then the extensions listed
-# in `search.extensions`.
+# in `search.extensions`, then LocalizeMethod.
 
 module I18n::Tasks::Scanners::PrismScanners
   class Visitor < Prism::Visitor # rubocop:disable Metrics/ClassLength
@@ -24,7 +25,8 @@ module I18n::Tasks::Scanners::PrismScanners
     TRANSLATE_CALLS = %i[t t! translate translate!].freeze
     SEND_CALLS = %i[send public_send __send__].freeze
     BUILT_IN_EXTENSIONS = I18n::Tasks::Scanners::Extensions::ExtensionSet.new(
-      [I18n::Tasks::Scanners::Extensions::TranslationMethod.new(scanner: nil)]
+      [I18n::Tasks::Scanners::Extensions::TranslationMethod.new(scanner: nil),
+        I18n::Tasks::Scanners::Extensions::LocalizeMethod.new(scanner: nil)]
     )
 
     # @param extensions [Extensions::ExtensionSet] the translation calls (TranslationMethod), then the extensions from
@@ -233,6 +235,7 @@ module I18n::Tasks::Scanners::PrismScanners
             receiver: nil,
             options: match.options || {},
             candidate_keys: match.candidate_keys,
+            candidate_chains: match.candidate_chains,
             default_arg: match.default_arg,
             plural: match.plural,
             parent: parent

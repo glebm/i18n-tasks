@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "i18n/tasks/date_time_formats"
+
 module I18n::Tasks::IgnoreKeys
   # whether to ignore the key
   # will also apply global ignore rules
@@ -25,6 +27,7 @@ module I18n::Tasks::IgnoreKeys
         global + (type_ignore["all"] || []) +
           type_ignore.select { |k, _v| k.to_s =~ /\b#{locale}\b/ }.values.flatten(1).compact
       end
+      patterns += I18n::Tasks::DateTimeFormats::USED_BY_LIBRARIES if type.to_s == "unused"
       compile_patterns_re patterns
     end
   end

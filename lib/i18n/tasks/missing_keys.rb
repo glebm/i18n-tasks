@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "set"
+require "i18n/tasks/date_time_formats"
 require "i18n/tasks/plural_usage"
 module I18n::Tasks
   module MissingKeys # rubocop:disable Metrics/ModuleLength
@@ -146,6 +147,8 @@ module I18n::Tasks
         # the usage is considered present. An occurrence is missing iff all its candidates are missing.
         occurrences.all? do |occ|
           if occ.respond_to?(:candidate_keys) && occ.candidate_keys.present?
+            next false if DateTimeFormats.provided?(occ.candidate_keys)
+
             occ.candidate_keys.all? do |candidate|
               used_key_missing?(locale, KeyPath.parse(candidate), candidate, locale_nodes, external_nodes)
             end
