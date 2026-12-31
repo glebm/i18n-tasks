@@ -88,7 +88,8 @@ Also read the helper's definition, so `match` returns the keys it really looks u
   check that an argument is there before you pass it. Do not use `prism_node`: it is private and will change.
 - Do not evaluate code. A value that is not a literal is `nil`: skip the call or return only the keys you
   can know.
-- No state between calls, and no file or network access: `match` runs for every matching call in every file.
+- No state between calls, and no file or network access: `match` runs for every matching call in every file, and may run again for
+  the same call.
 
 The scanner asks, for each call: the built-in `TranslationMethod`, then the extensions in `extensions` that implement `match` (first those whose
 `messages` include the method name, then those with `messages` `nil`, each in the order listed), then (Rails mode)
