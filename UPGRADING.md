@@ -113,6 +113,8 @@ the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only these things 
   step 5, you can remove it: 2.0 follows references in each locale.
 - **`unused` may list more keys**, if your locale files have references: those that no call reads in that locale. With
   `link: :a` in `en` and `link: :b` in `de`, 2.0 lists `en.b` and `de.a`.
+  Add what `missing` lists before you run `remove-unused`. If a locale lacks a reference or a text, `unused` can list a
+  text that `add-missing` would still use.
 - **You have code that uses i18n-tasks from Ruby**, such as a custom scanner or task: see the last table below.
 
 2.0 stops with an error that names the setting, the method or the locale if you missed one of these:
