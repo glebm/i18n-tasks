@@ -143,6 +143,28 @@ RSpec.describe "References in missing and unused" do
         end
       end
 
+      context "with a chain of references that continues in the other locale" do
+        let(:en) { {"link" => :"alias.title"} }
+        let(:de) { {"alias" => :section, "section" => {"title" => "Titel"}} }
+        let(:calls) { %w[link] }
+
+        it "keeps the rest of the chain" do
+          expect(unused).to be_empty
+          run("add-missing")
+          expect(locale("de")).to eq("link" => :"alias.title", "alias" => :section, "section" => {"title" => "Titel"})
+        end
+      end
+
+      context "with references that lead from one locale to the other and back" do
+        let(:en) { {"link" => :"alias.title"} }
+        let(:de) { {"alias" => :"link.text", "text" => "Text"} }
+        let(:calls) { %w[link] }
+
+        it "stops following them" do
+          expect(silence_stderr { unused }).to contain_exactly("de.text")
+        end
+      end
+
       context "with circular references" do
         let(:en) { {"a" => :b, "b" => :a} }
         let(:de) { {"a" => :b, "b" => :a} }

@@ -163,7 +163,11 @@ module I18n
           result = lookup.resolve(candidates)
           steps = result.steps
           # Another locale has a reference that this one lacks: once it is added, this locale's text for the target is used
-          steps |= @steps_in_any_locale[result.target ? [result.target] : candidates] unless result.found
+          unless result.found
+            others = @steps_in_any_locale[result.target ? [result.target] : candidates]
+            # Those keys may be below a reference in this locale
+            steps |= others | others.flat_map { |step| lookup.resolve([step]).steps }
+          end
           steps.each do |step|
             used_paths << step
             add_section_references(used_paths, step, lookup, sections) if sections.add?(step)
