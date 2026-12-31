@@ -6,6 +6,7 @@ require "i18n/tasks/scanners/extensions/translation_method"
 require "i18n/tasks/scanners/extensions/rails_extensions"
 require "i18n/tasks/scanners/prism_scanners/magic_comment"
 require "i18n/tasks/scanners/prism_scanners/model_hierarchy"
+require "i18n/tasks/scanners/prism_scanners/model_hierarchy_builder"
 require "i18n/tasks/scanners/prism_scanners/visitor"
 require "prism"
 
@@ -40,6 +41,21 @@ module I18n::Tasks::Scanners
 
     protected
 
+    # A file that needs the model hierarchy is put off until the others are scanned: they then have been parsed, which
+    # gives the hierarchy its classes without parsing every file twice. Only the files put off are, as keeping their ASTs
+    # costs more in garbage collection.
+    def scan_files
+      return super if !prism_rails? || config[:paths].blank? || prism_model_hierarchy_builder.built?
+
+      @put_off_for_model_hierarchy = true
+      results = traverse_files { |path| catch(:needs_model_hierarchy) { scan_file(path) } }
+      @put_off_for_model_hierarchy = false
+      # `throw` gives nil for a file put off
+      find_files.zip(results).map { |path, result| result || scan_file(path) }
+    ensure
+      @put_off_for_model_hierarchy = false
+    end
+
     # Extract all occurrences of translate calls from the file at the given path.
     #
     # @return [Array<[key, Results::KeyOccurrence]>] each occurrence found in the file
@@ -54,7 +70,9 @@ module I18n::Tasks::Scanners
     def prism_parse_file(path)
       source = read_file(path)
       options = source.include?(MAGIC_COMMENT_MARKER) ? PRISM_PARSE_OPTIONS : {}
-      process_prism_results(path, Prism.parse(source, filepath: path, **options))
+      parse_results = Prism.parse(source, filepath: path, **options)
+      prism_model_hierarchy_builder.record(path, source, parse_results.value) if @put_off_for_model_hierarchy
+      process_prism_results(path, parse_results)
     end
 
     # This method handles only parsing to be able to test it properly.
@@ -101,17 +119,19 @@ module I18n::Tasks::Scanners
     def prism_model_hierarchy(parsed)
       return PrismScanners::ModelHierarchy.new.add_ast(parsed) if config[:paths].blank?
 
-      @parse_cache.fetch_persistent([PrismScanners::ModelHierarchy, config[:paths], config[:exclude]]) do
-        hierarchy = PrismScanners::ModelHierarchy.new
-        finder = @file_finder_provider.get(**config.slice(:paths, :exclude), only: %w[*.rb])
-        finder.find_files.each do |file_path|
-          source = read_file(file_path)
-          next unless (source.valid_encoding? ? source : source.b).match?(/\bclass\b/)
+      throw :needs_model_hierarchy if @put_off_for_model_hierarchy
+      prism_model_hierarchy_builder.hierarchy
+    end
 
-          hierarchy.add_ast(Prism.parse(source).value)
+    # Shared by the scanners of a task that read the same files.
+    def prism_model_hierarchy_builder
+      @prism_model_hierarchy_builder ||=
+        @parse_cache.fetch_persistent([PrismScanners::ModelHierarchyBuilder, config[:paths], config[:exclude]]) do
+          PrismScanners::ModelHierarchyBuilder.new(
+            file_finder: @file_finder_provider.get(**config.slice(:paths, :exclude), only: %w[*.rb]),
+            file_reader: @file_reader
+          )
         end
-        hierarchy
-      end
     end
 
     def prism_rails?
