@@ -5,25 +5,12 @@ require "set"
 module I18n
   module Tasks
     module UnusedKeys
-      # @deprecated Use {#unused_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
-      # @return [Data::Tree::Siblings] a forest whose roots are the locales. Adapter for {#unused_locale_forest}.
-      #   Specs that apps copied from the templates before they used {#unused_locale_forest} call it.
-      def unused_keys(locales: nil, strict: nil)
-        warn_deprecated_method "unused_keys", "unused_locale_forest (same keyword arguments)",
-          I18n::Tasks::Logging::SIBLINGS_ADAPTER_NOTE
-        unused_locale_forest(locales: locales, strict: strict).to_siblings
-      end
-
       # @param [Boolean, nil] strict if true, do not match dynamic keys. Defaults to `search.strict`.
       # @return [Data::LocaleForest] per locale, the keys no source file uses. A locale's files may also hold keys
       #   of a locale that is not configured (e.g. `en-GB` keys in `en.yml`): those are under that locale.
       def unused_locale_forest(locales: nil, strict: nil)
         locales = Array(locales).presence || self.locales
-        strict = strict?(strict)
-        return unused_forest(locales, strict: strict) if strict
-
-        # `used_in_expr?` scans the source again, non-strictly
-        parse_cache.retain { unused_forest(locales, strict: strict) }
+        unused_forest(locales, strict: strict?(strict))
       end
 
       # @param [String] locale

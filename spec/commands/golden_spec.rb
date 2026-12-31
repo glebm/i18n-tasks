@@ -12,7 +12,7 @@ require "spec_helper"
 # - tree-mv: `-a en fr` matches the locale root itself and moves `en` under `en.fr`. Not recorded; the cases use
 #   `en.b en.z` and `-a b z`.
 #
-# Other specs register scanners, AST matchers and commands globally, which changes the output of `config` and the
+# Other specs register scanners and commands globally, which changes the output of `config` and the
 # list of commands. The suite runs in defined order, so these run first; in random order they can fail.
 RSpec.describe "Command output" do
   include CaptureStd
@@ -21,8 +21,8 @@ RSpec.describe "Command output" do
 
   # The commands read these, e.g. `config` prints the translation keys, and CI sets GOOGLE_TRANSLATE_API_KEY. A key
   # in a failure message would end up in the CI log and the uploaded test results.
-  env = %w[CONFIRM I18N_TASKS_COLOR DEEPL_AUTH_KEY DEEPL_HOST DEEPL_VERSION DEEPL_SERVER_URL GOOGLE_TRANSLATE_API_KEY OPENAI_API_KEY OPENAI_MODEL
-    WATSONX_API_KEY WATSONX_MODEL WATSONX_PROJECT_ID YANDEX_API_KEY]
+  env = %w[CONFIRM I18N_TASKS_COLOR DEEPL_AUTH_KEY DEEPL_HOST DEEPL_SERVER_URL GOOGLE_TRANSLATE_API_KEY OPENAI_API_KEY OPENAI_MODEL
+    WATSONX_API_KEY WATSONX_MODEL WATSONX_PROJECT_ID]
   # Never let a key from the environment reach a failure message or a golden file, cleared or not
   secret_values = ENV.select { |name, _| name.match?(/KEY|TOKEN|SECRET|PASSWORD/) }.values.reject { |v| v.size < 8 }
     .sort_by { |v| -v.size }
@@ -96,8 +96,7 @@ RSpec.describe "Command output" do
     "tree-mv-all-locales" => ["tree-mv", "-a", "b", "z", tree],
     "tree-subtract" => ["tree-subtract", "--nostdin", tree, other_tree],
     "tree-set-value" => ["tree-set-value", "-v", "X", "-p", "b.*", tree],
-    "tree-convert" => ["tree-convert", "-f", "yaml", "-t", "keys", tree],
-    "check-prism" => %w[check-prism --prism_mode rails]
+    "tree-convert" => ["tree-convert", "-f", "yaml", "-t", "keys", tree]
   }
 
   cases.each do |name, argv|

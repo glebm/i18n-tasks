@@ -7,7 +7,7 @@ RSpec.describe "Stored locale trees" do
   # do to those copies (set values, adopt them under locale roots, select or remove keys) may reach the stored trees:
   # before each write, the stored trees must still be what the files hold.
   describe "Commands and the stored locale trees" do
-    let(:config) { {"base_locale" => "en", "locales" => %w[en de]} }
+    let(:config) { {"base_locale" => "en", "locales" => %w[en de], "search" => {"mode" => "rails"}} }
 
     in_test_app do
       {
@@ -113,7 +113,6 @@ RSpec.describe "Stored locale trees" do
     it "leaves them unchanged, and returns nothing that shares state with them" do
       before = stored_nodes_snapshot(task)
       results = [
-        # `.to_siblings` is what the deprecated Siblings adapters (`eq_base_keys`, `missing_keys`, ...) return
         task.eq_base_locale_forest, task.eq_base_locale_forest.to_siblings,
         task.equal_values_keys("de", task.locale_tree_view("en")),
         task.inconsistent_interpolations_locale_forest, task.inconsistent_interpolations_locale_forest.to_siblings,

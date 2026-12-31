@@ -34,8 +34,8 @@ search:
     - exclude:
       - "*.erb"
       - "*.rb"
+  mode: rails
   extensions: []
-  ast_matchers: []
   strict: true
 translation:
   backend: :google

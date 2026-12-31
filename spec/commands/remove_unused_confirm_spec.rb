@@ -6,7 +6,7 @@ RSpec.describe "remove-unused confirmation" do
   include CaptureStd
 
   in_test_app(
-    "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de fr]}.to_yaml,
+    "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de fr], "search" => {"mode" => "rails"}}.to_yaml,
     "config/locales/en.yml" => {"en" => {"used" => "U", "a.b" => "dotted"}}.to_yaml,
     "config/locales/de.yml" => {"de" => {"used" => "U", "other" => "O"}}.to_yaml,
     "config/locales/fr.yml" => {"fr" => {"used" => "U"}}.to_yaml,

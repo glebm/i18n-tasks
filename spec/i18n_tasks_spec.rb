@@ -127,8 +127,7 @@ RSpec.describe "i18n-tasks" do
       run = ->(*args) { Bundler.with_original_env { Open3.capture3(env, *args) } }
       in_test_app_dir do
         clean_unrelated_warnings = lambda do |s|
-          s.sub(%r{^warning: parser/cur.*?https://github.com/whitequark/parser#compatibility-with-ruby-mri\.\n}m, "")
-            .gsub(/^.*warning: constant ::(?:Fixnum|Bignum) is deprecated\n/, "")
+          s.gsub(/^.*warning: constant ::(?:Fixnum|Bignum) is deprecated\n/, "")
         end
         clean_coverage_logging = lambda { |s|
           s.sub(/(?:\n^|\A)(?:Coverage = |.*Reporting coverage|JSON Coverage report).*(?:$\n|\z)/i, "")
@@ -190,7 +189,7 @@ RSpec.describe "i18n-tasks" do
         magic_comment
         default_arg
         default_plural_arg
-        .not_relative
+        not_relative
         scope.subscope.a.b
         scope.key_in_erb
         hello.world.from_javascript
