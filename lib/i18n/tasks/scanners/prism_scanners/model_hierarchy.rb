@@ -165,7 +165,15 @@ module I18n::Tasks::Scanners::PrismScanners
     def error_messages?(class_key)
       return true if active_record?(class_key)
 
-      active_model?(class_key) && lookup_classes(class_key).none? { |key| @dynamic_errors.include?(key) }
+      active_model?(class_key) && !unknown_superclass?(class_key) &&
+        lookup_classes(class_key).none? { |key| @dynamic_errors.include?(key) }
+    end
+
+    # Whether a superclass is not defined in the scanned files, e.g. with `search.paths` for one engine: it may have its
+    # own `model_name` or `errors`, which an `include ActiveModel::Validations` in the class does not replace.
+    private def unknown_superclass?(class_key)
+      last = superclass_chain(class_key).last
+      last && !@defined_classes.include?(last) && !BASE_CLASS_KEYS.include?(last)
     end
 
     # @return [Array<String>] the class and its superclasses, nearest first. For an Active Model class, only up to the
@@ -296,8 +304,10 @@ module I18n::Tasks::Scanners::PrismScanners
           return
         end
 
-        @hierarchy.mark_dynamic_errors(@current_class_key) if @current_class_key && delegates_errors?(node)
+        @hierarchy.mark_dynamic_errors(@current_class_key) if @current_class_key && delegates_lookup?(node)
 
+        # e.g. `private def errors = user.errors`
+        node.arguments&.arguments&.each { |argument| visit(argument) if argument.is_a?(Prism::DefNode) }
         visit(node.block) if node.block
       end
 
@@ -307,6 +317,9 @@ module I18n::Tasks::Scanners::PrismScanners
       CLASS_LOOKUP_METHODS = %i[i18n_scope model_name lookup_ancestors].freeze
       private_constant :CLASS_LOOKUP_METHODS
 
+      DELEGATE_METHODS = %i[delegate def_delegator def_delegators].freeze
+      private_constant :DELEGATE_METHODS
+
       # @return [String, nil] the Symbol or String that is all the method has.
       def literal_result(node)
         statements = node.body.body if node.body.is_a?(Prism::StatementsNode)
@@ -314,10 +327,20 @@ module I18n::Tasks::Scanners::PrismScanners
         result.unescaped if result.is_a?(Prism::SymbolNode) || result.is_a?(Prism::StringNode)
       end
 
-      # e.g. `delegate :errors, to: :user`
-      def delegates_errors?(node)
-        node.name == :delegate && node.receiver.nil? &&
-          node.arguments&.arguments&.any? { |argument| argument.is_a?(Prism::SymbolNode) && argument.unescaped == "errors" }
+      # e.g. `delegate :errors, to: :user`, or `delegate :model_name, to: :User` in `class << self`
+      def delegates_lookup?(node)
+        return false unless DELEGATE_METHODS.include?(node.name) && node.receiver.nil?
+
+        arguments = node.arguments&.arguments || []
+        # With `prefix:`, the method has another name
+        return false if arguments.last.is_a?(Prism::KeywordHashNode) && arguments.last.elements.any? { |element|
+          element.is_a?(Prism::AssocNode) && element.key.is_a?(Prism::SymbolNode) && element.key.unescaped == "prefix"
+        }
+
+        methods = @in_singleton_class ? CLASS_LOOKUP_METHODS : [:errors]
+        arguments.any? do |argument|
+          (argument.is_a?(Prism::SymbolNode) || argument.is_a?(Prism::StringNode)) && methods.include?(argument.unescaped.to_sym)
+        end
       end
 
       def constant_name(node)
