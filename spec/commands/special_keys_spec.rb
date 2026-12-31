@@ -9,7 +9,7 @@ RSpec.describe "Commands with blank and dotted key segments" do
 
   describe "a blank top-level key" do
     in_test_app(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de]}.to_yaml,
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de], "search" => {"mode" => "rails"}}.to_yaml,
       "config/locales/en.yml" => {"en" => {"" => "Blank", "title" => "Title"}}.to_yaml,
       "config/locales/de.yml" => {"de" => {"title" => "Titel"}}.to_yaml
     )
@@ -30,7 +30,7 @@ RSpec.describe "Commands with blank and dotted key segments" do
 
   describe "a blank key next to a used key" do
     in_test_app(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "ignore_unused" => ["other.*"]}.to_yaml,
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "ignore_unused" => ["other.*"], "search" => {"mode" => "rails"}}.to_yaml,
       "config/locales/en.yml" => {"en" => {"nested" => {"" => "Blank", "used" => "Used"}}}.to_yaml,
       "app/a.rb" => 't("nested.used")'
     )
@@ -130,7 +130,7 @@ RSpec.describe "Commands with blank and dotted key segments" do
 
   describe "unused with blank and dotted keys" do
     in_test_app(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en]}.to_yaml,
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en], "search" => {"mode" => "rails"}}.to_yaml,
       "config/locales/en.yml" => {"en" => {
         "a.b" => "dotted",
         "a" => {"b" => "nested"},

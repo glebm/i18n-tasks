@@ -4,6 +4,7 @@ data:
   read:
     - config/locales/%{locale}.yml
 search:
+  mode: "rails"
   paths:
     - app/
 ignore_unused:

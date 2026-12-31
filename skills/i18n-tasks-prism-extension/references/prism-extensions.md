@@ -12,30 +12,23 @@ implements:
   extension, `TranslationMethod`, and a project's own translation methods are subclasses of it;
 - `scopes`: it says what a relative key (`t(".title")`) is relative to in a file,
   class or method. The Rails mode's rules for views, ViewComponent, controllers and mailers are built-in extensions
-  that implement it. `scopes` replaces `search.relative_roots`, which the Prism scanner does not read;
+  that implement it. `scopes` replaces `search.relative_roots`, which is only for files that are not Ruby or ERB;
 - or both, e.g. for cells: `match` for a cell helper and `scopes` for the cell's relative keys.
-
-The Prism scanner does not read `search.ast_matchers` or `search.receiver_messages`, which are for the
-whitequark/parser scanner. Both are deprecated, and i18n-tasks 2.0 removes them with that scanner.
 
 The agent skill in [SKILL.md](../SKILL.md) uses this reference for
 writing, registering and checking an extension.
 
-## Built-in extensions and parser matchers
+## Porting from the parser scanner
 
-| Class                       | `mode: "rails"`                                                  | `mode: "ruby"`                                  |
-|-----------------------------|-------------------------------------------------------------------|--------------------------------------------------|
-| `Extensions::TranslationMethod` | Always runs: `t`, `t!`, `translate`, `translate!` without a receiver or on `I18n` | Same |
-| `AstMatchers::RailsModelMatcher` | No-op: the visitor handles `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. An extension can replace it for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Ignored: model translations need the Rails mode |
-| `AstMatchers::DefaultI18nSubjectMatcher` | No-op: the visitor handles `default_i18n_subject` (and `mail` without `subject:`) in mailers | Ignored: relative keys in mailers need the Rails mode |
+i18n-tasks 1.x also had a scanner based on whitequark/parser, with its own `search.ast_matchers` and
+`search.receiver_messages`. 2.0 stops with an error if they are set. Replace them:
 
-The Prism scanner does not read `ast_matchers`, and warns that it is deprecated. Port a parser matcher to a subclass
-of `TranslationMethod` (for `MessageReceiversMatcher` subclasses) or `Extension`.
-
-Differences from the parser scanner, kept as they are:
-
-- The parser `DefaultI18nSubjectMatcher` resolves `.subject` from the file path anywhere (e.g. in a module included in
-  mailers); Prism only in mailers: classes named `*Mailer`, with such a superclass, or in `app/mailers/`.
+| In `ast_matchers` or `receiver_messages` | `mode: "rails"` | `mode: "ruby"` |
+|---|---|---|
+| `AstMatchers::RailsModelMatcher` | Nothing: the Rails rules handle `human_attribute_name` and `model_name.human`, including `self.class`, calls inside the model and STI. An extension can replace them for some models, see [ActiveModel attributes](#activemodel-attributes-attrjson) | Not supported: model translations need the Rails mode |
+| `AstMatchers::DefaultI18nSubjectMatcher` | Nothing: the Rails rules handle `default_i18n_subject` (and `mail` without `subject:`) in mailers: classes named `*Mailer`, with such a superclass, or in `app/mailers/`. The matcher also read modules included in mailers | Not supported: relative keys in mailers need the Rails mode |
+| A `MessageReceiversMatcher` subclass, or `receiver_messages` | A subclass of `TranslationMethod` | Same |
+| Another matcher of your own | A subclass of `Extension` with `match` | Same |
 
 ## Translation calls
 
@@ -43,7 +36,7 @@ Differences from the parser scanner, kept as they are:
 `::I18n`. For a project's own translation methods, subclass it and set `messages` and `receivers`:
 
 ```ruby
-# `I18nUtils.optional_t(key)`, e.g. ported from a parser-scanner MessageReceiversMatcher subclass:
+# `I18nUtils.optional_t(key)`:
 class OptionalTMethod < I18n::Tasks::Scanners::Extensions::TranslationMethod
   def messages = %i[optional_t]
   def receivers = ["I18nUtils"]
@@ -65,9 +58,6 @@ search:
 - Magic comments (`# i18n-tasks-use it("key")`) use the same extensions.
 - A call with a configured name but another receiver, e.g. `Service.translate(...)`, is not a translation call, and
   translation calls in its arguments are found.
-
-`search.receiver_messages` is deprecated with the parser scanner. The Prism scanner does not read it: subclass
-`TranslationMethod` instead.
 
 ## match
 
@@ -97,7 +87,7 @@ search:
     - PageTitleExtension
 ```
 
-- `Extension.new(scanner:)`, as for parser matchers; `scanner.config` gives the search config (e.g. `strict`).
+- `Extension.new(scanner:)`; `scanner.config` gives the search config (e.g. `strict`).
 - `messages` returns method names as Symbols or Strings, or `nil` for every call. It is read once, when the scanner
   is set up; anything else raises an `ArgumentError` naming the extension.
 - `match(call, context)` receives a [`Call`](#the-call) and a `Context`, and returns `nil` (or `false`), one `Match`,
@@ -292,7 +282,7 @@ end
 ## Porting from PrismExtensions
 
 i18n-tasks 1.3 had these classes in `I18n::Tasks::Scanners::PrismExtensions`, and `match` got a `Prism::CallNode`. Such
-extensions still work in 1.4, next to new ones, and print a deprecation warning. i18n-tasks 2.0 will remove them.
+extensions still work in 1.4, next to new ones, and print a deprecation warning. i18n-tasks 2.0 removed them.
 
 1. Change `PrismExtensions` to `Extensions` in the superclass. An extension without its own `match`, i.e. one with only
    `scopes`, or a `TranslationMethod` with only `messages` and `receivers`, is done.
@@ -317,4 +307,4 @@ extensions still work in 1.4, next to new ones, and print a deprecation warning.
    error, and the extension would stop finding keys.
 3. Compare `bundle exec i18n-tasks unused` and `missing` before and after. They must not change.
 
-An extension that must also run on 1.3 stays on `PrismExtensions` until the project no longer needs 1.3.
+An extension that must also run on 1.3 stays on `PrismExtensions`, and on i18n-tasks before 2.0, until the project no longer needs 1.3.

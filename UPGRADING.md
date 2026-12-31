@@ -98,12 +98,58 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
 
 8. **Run your specs and `bundle exec i18n-tasks health`.** You are done when neither prints `[DEPRECATED]`. If you have
    custom tasks or other code that calls i18n-tasks, run it too, and look its warnings up in
-   [DEPRECATIONS.md](https://github.com/glebm/i18n-tasks/blob/main/DEPRECATIONS.md).
+   [DEPRECATIONS.md](https://github.com/glebm/i18n-tasks/blob/v1.4.0/DEPRECATIONS.md).
 
 ## From 1.4 to 2.0
 
-_Planned, not final._ Upgrade to the latest 1.x first and follow the steps above, because 2.0 has no `check-prism`. A
-project without `[DEPRECATED]` warnings needs no other change.
+**Upgrade to 1.4 first, and follow the steps above.** 2.0 removes what 1.4 warns about, and has no `check-prism` to compare
+the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only three things can change:
 
-2.0 scans Ruby and ERB files with Prism only, and `mode` is `"rails"` when it is not set. Without Rails, set
-`mode: "ruby"`. It stops with an error if `search.prism`, `ast_matchers` or `receiver_messages` is still set.
+- **You translate with OpenAI, and set `openai_model` to anything but `gpt-6-luna` without an `openai_reasoning_effort`:**
+  2.0 no longer sends `temperature: 0` for you. Set `openai_temperature: 0` to keep it. Leave it out for models that always
+  reason, which reject it.
+- **Your models have error messages given as symbols**, such as `errors.add(:base, :too_many)`, and you use
+  `mode: "rails"`: `missing` now lists those without a text, which can fail your i18n spec. Add the texts, or add the keys
+  to `ignore_missing`. If a model's name has a custom acronym (`inflect.acronym "OAuth"`), such as `OAuthApp`, add its keys
+  to both `ignore_missing` and `ignore_unused`: i18n-tasks looks for them under another name.
+- **You have code that uses i18n-tasks from Ruby**, such as a custom scanner or task: see the last table below.
+
+2.0 stops with an error that names the setting, the method or the locale if you missed one of these:
+
+| Removed | Use instead |
+| --- | --- |
+| `search.prism` | `search.mode`, with the same value: `"rails"` or `"ruby"`. For `prism: false`, steps 1 to 5 above, then set `mode` to one of them |
+| `search.ast_matchers`, `search.receiver_messages` | Nothing for the built-in matchers with `mode: "rails"`, otherwise a [Prism extension](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md) |
+| `I18n::Tasks.add_ast_matcher`, in the config or in Ruby code | As for `search.ast_matchers` |
+| `search.relative_roots` with folders of your own, such as `app/cells`, or `search.relative_exclude_method_name_paths`, and no `search.mode` | Steps 1 to 5 above, then set `mode` |
+| `RubyAstScanner` or `PrismScanner` in `search.scanners` | `::I18n::Tasks::Scanners::RubyScanner` |
+| `remove-unused` without `search.mode` | Steps 1 to 5 above, then set `mode`. `unused` still runs without it |
+| `search.scanner` | `search.scanners`, a list of `[ScannerClass, options]` |
+| `search.include` | `search.only` |
+| `search.ignore_lines` | The `ignore_lines` option of the pattern scanner, in `search.scanners` |
+| `search.exclude_method_name_paths` | `search.relative_exclude_method_name_paths` |
+| `relative_roots` at the top level | `search.relative_roots` |
+| `missing_keys`, `unused_keys` and `inconsistent_interpolations`, in a copied spec | Step 6 above |
+| `translation.backend: yandex` | Another backend |
+| `deepl-rb` 3.x | `deepl-rb` 4.x |
+| DeepL with a target locale `en` or `pt` | A variant such as `en-US` or `pt-BR`, in `deepl_locale_aliases` |
+
+It ignores these, so look for them yourself:
+
+| Removed | Use instead |
+| --- | --- |
+| No `search.mode` in a project without Rails | Set `mode: "ruby"`. The default is now `"rails"` |
+| `search.relative_roots` and `search.relative_exclude_method_name_paths` for Ruby and ERB files, when `mode` is set | Nothing with `mode: "rails"`, or an extension with `scopes`. Slim, Haml and other files still use it |
+| `# i18n-tasks-skip-prism` comments | Remove them. The file is scanned |
+| `translation.api_key` for Google Translate | `google_translate_api_key` |
+| `deepl_version`, `DEEPL_VERSION` | Remove them |
+
+In Ruby code, these are gone:
+
+| Removed | Use instead |
+| --- | --- |
+| `PrismScanner`, `RubyAstScanner` | `RubyScanner`, with `mode: "rails"` or `"ruby"` |
+| `PrismExtensions` | [`Extensions`](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md#porting-from-prismextensions) |
+| `AstMatchers` | An extension, in `search.extensions` or added with `I18n::Tasks.add_extension` |
+| `RubyAstCallFinder`, `LocalRubyParser`, `RubyParserFactory`, `Occurrence.from_range` | Nothing. If your own code uses the `parser` or `ast` gem, add it to your `Gemfile` |
+| Other `BaseTask` methods that 1.4 warns about, such as `missing_diff_forest` or `data_forest` | The replacement in the [list of 1.4](https://github.com/glebm/i18n-tasks/blob/v1.4.0/DEPRECATIONS.md) |

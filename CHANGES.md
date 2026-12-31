@@ -1,14 +1,36 @@
 ## Unreleased
 
+### Highlights
+
+- i18n-tasks 2.0 removes everything that 1.4 warns about. Upgrade to 1.4 first: a project without `[DEPRECATED]` warnings there needs few or no changes. [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20) lists them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- Ruby and ERB files are scanned with Prism only, and `search.mode` is `"rails"` unless you set it.
+
 ### Upgrading
 
-- If you use `search.mode: "rails"`, `missing` may report error messages of your models that have no translation, which can fail your i18n spec. Translate them, or add them to `ignore_missing`. See _Added_. [#826](https://github.com/glebm/i18n-tasks/pull/826)
+- If you do not set `search.mode` yet, stay on 1.4 until you have followed [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20): keys your app uses can become unused. `remove-unused` stops with an error until `mode` is set, so that it cannot delete them. Without Rails, set `mode: "ruby"`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- Commands that scan the source stop with an error if the config still has `search.prism`, `ast_matchers`, `receiver_messages`, `scanner`, `include`, `ignore_lines` or `exclude_method_name_paths`, or `relative_roots` at the top level, or calls `I18n::Tasks.add_ast_matcher`. The error says what to use instead. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+  - They also stop if `search.relative_roots` lists a folder of your own, such as `app/cells`, or `search.relative_exclude_method_name_paths` is set, and `search.mode` is not: Prism does not read these settings, and relative keys in such folders need an extension now. Set `mode` once you have followed the steps.
+- If `spec/i18n_spec.rb` or `test/i18n_test.rb` calls `missing_keys`, `unused_keys` or `inconsistent_interpolations`, it fails with an error that names the replacement. Copy the template again. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If you set `openai_model` to anything but `gpt-6-luna`, without `openai_reasoning_effort`, set `openai_temperature: 0` to keep the requests as they were. Without it, the API's own default applies, which is 1 at OpenAI, and translations may vary more between runs. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If you translate with DeepL, use `deepl-rb` 4.x, and map the target locales `en` and `pt` to a variant such as `en-US` in `deepl_locale_aliases`. Both now stop with an error. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If you translate with Google and set `translation.api_key`, rename it to `google_translate_api_key`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- With `search.mode: "rails"`, the default, `missing` may report error messages of your models that have no translation, which can fail your i18n spec. Translate them, or add them to `ignore_missing`. See _Added_. [#826](https://github.com/glebm/i18n-tasks/pull/826)
   - i18n-tasks does not know the custom acronyms of your app (`inflect.acronym "OAuth"`). If a model's name has one, such as `OAuthApp`, add its error messages to both `ignore_missing` and `ignore_unused`: `remove-unused` would delete texts that Rails uses, as it did before.
 
 ### Added
 
-- Prism (`rails` mode): symbol messages in model validations and `errors.add` are now found, e.g. `validates :subject, uniqueness: {message: :is_already_muted}` and `errors.add(:base, :custom_error)`. Each one counts as found and used under any key of Rails' lookup chain: `activerecord.errors.models.<model>.attributes.<attribute>.<message>`, `activerecord.errors.models.<model>.<message>` (also for each STI parent and subclass), `activerecord.errors.messages.<message>`, `errors.attributes.<attribute>.<message>` and `errors.messages.<message>`. String messages, Rails' own message types such as `:blank`, and `record.errors.add` in validator classes, where the model is unknown, are skipped. [#599](https://github.com/glebm/i18n-tasks/issues/599) [#321](https://github.com/glebm/i18n-tasks/issues/321)
+- `search.mode: "rails"`: symbol messages in model validations and `errors.add` are now found, e.g. `validates :subject, uniqueness: {message: :is_already_muted}` and `errors.add(:base, :custom_error)`. Each one counts as found and used under any key of Rails' lookup chain: `activerecord.errors.models.<model>.attributes.<attribute>.<message>`, `activerecord.errors.models.<model>.<message>` (also for each STI parent and subclass), `activerecord.errors.messages.<message>`, `errors.attributes.<attribute>.<message>` and `errors.messages.<message>`. String messages, Rails' own message types such as `:blank`, and `record.errors.add` in validator classes, where the model is unknown, are skipped. [#599](https://github.com/glebm/i18n-tasks/issues/599) [#321](https://github.com/glebm/i18n-tasks/issues/321)
   - Not found yet: messages of Active Model classes (`activemodel.errors`), in concerns, in `with_options`, and for attributes given as a splat (`validates(*NAMES, ...)`). `unused` still reports their texts, so keep them in `ignore_unused`.
+
+### Changed
+
+- `remove-unused` stops with an error if `search.mode` is not set. The config template sets it. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- `search.mode` defaults to `"rails"`. The scanner based on whitequark/parser is gone, with `check-prism`, `add_ast_matcher`, `RubyAstScanner`, `PrismScanner` and `i18n-tasks-skip-prism` comments. `search.relative_roots` applies only to files that are not Ruby or ERB. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- `PrismExtensions`, the extension format of 1.3, is gone: use `Extensions`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- `translate-missing --backend=openai` sends a temperature only if `openai_temperature` is set or the reasoning effort is `none`, so that models that always reason work with `openai_model` alone. See _Upgrading_. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- The `yandex` backend is gone. Yandex turned off its free API in 2020. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- The `BaseTask` methods that 1.3 and 1.4 deprecated are gone. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 
 ## v1.4.0
 

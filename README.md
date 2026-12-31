@@ -42,14 +42,13 @@ Thus addressing the two main problems of [i18n gem][i18n-gem] design:
     - [Custom adapters](#custom-adapters)
     - [Rails credentials](#rails-credentials)
   - [Usage search](#usage-search)
-    - [Prism-based scanner](#prism-based-scanner)
+    - [Ruby and ERB files](#ruby-and-erb-files)
   - [Fine-tuning](#fine-tuning)
     - [JavaScript and other files read by the regexp scanner](#javascript-and-other-files-read-by-the-regexp-scanner)
   - [Environment variables & dotenv](#environment-variables--dotenv)
 - [Translation backends](#translation-backends)
   - [Google Translate](#google-translate)
   - [DeepL](#deepl)
-  - [Yandex](#yandex)
   - [OpenAI](#openai)
   - [watsonx](#watsonx)
   - [Your own backend](#your-own-backend)
@@ -182,7 +181,6 @@ Available backends:
 
 - `google` – [Google Translate](#google-translate)
 - `deepl` – [DeepL](#deepl)
-- `yandex` – [Yandex](#yandex) (deprecated)
 - `openai` – [OpenAI](#openai)
 - `watsonx` – [watsonx](#watsonx)
 - a class of your own – [Your own backend](#your-own-backend)
@@ -193,6 +191,8 @@ Available backends:
 $ bundle exec i18n-tasks unused
 $ bundle exec i18n-tasks remove-unused
 ```
+
+`remove-unused` needs [`search.mode`](#ruby-and-erb-files) in your config, which the [config template][config] sets.
 
 These tasks can infer [dynamic keys](#dynamic-keys) such as `t("category.\#{category.name}")` if you set
 `search.strict` to false, or pass `--no-strict` on the command line.
@@ -439,22 +439,18 @@ translation:
 
 ### Usage search
 
-i18n-tasks uses an AST scanner for `.rb` and `.erb` files, and a regexp scanner for all other files.
+i18n-tasks parses `.rb` and `.erb` files with [Prism](https://github.com/ruby/prism), and uses a regexp scanner for all other files.
 New scanners can be added easily: please refer to [this example](https://github.com/glebm/i18n-tasks/wiki/A-custom-scanner-example).
 
 See the `search` section in the [config file][config] for all available configuration options.
 NB: By default, only the `app/` directory is searched.
 
-#### Prism-based scanner
+#### Ruby and ERB files
 
-There is a scanner based on [Prism](https://github.com/ruby/prism), usable in two different modes.
-Setting `search.mode` to `"rails"` or `"ruby"` turns it on, as the [config template][config] does.
+`search.mode` says how to read Ruby and ERB files:
 
-_Deprecated_: when `search.mode` is not set, a scanner based on whitequark/parser is used. i18n-tasks 2.0 will remove it, with `ast_matchers`, `receiver_messages`, `relative_roots` for Ruby and ERB files, and `i18n-tasks-skip-prism` comments. Follow [UPGRADING.md](UPGRADING.md) to switch: it compares the keys before and after. `search.prism`, the name of `search.mode` before 1.4.0, still works, but is deprecated too.
-
-- `rails` mode parses Rails code and handles context such as controllers, before_actions, model translations and more.
-- `ruby` mode parses Ruby code only, and works similar to the existing whitequark/parser-implementation.
-- The parser is used for both ruby and ERB files.
+- `rails`, the default, parses Rails code and handles context such as controllers, before_actions, model translations and more.
+- `ruby` finds translation calls only. Set it for a project without Rails.
 
 ##### `rails` mode
 
@@ -469,16 +465,9 @@ It handles the following cases:
   inheritance is followed for both.
 - Symbol error messages in models: `validates :email, uniqueness: {message: :already_taken}`, `validates_*_of ..., message: :custom` and `errors.add(:base, :custom)`. Any key in Rails' lookup chain counts, from `activerecord.errors.models.<model>.attributes.<attribute>.<message>` to `errors.messages.<message>`. Rails' own messages such as `:blank` and `:taken` are skipped. Messages of Active Model classes (`activemodel.errors`), in concerns, in `with_options`, and for attributes given as a splat are not found: list them in `ignore_unused`.
 
-Enable it by adding the following to your `config/i18n-tasks.yml`:
-
-```yaml
-search:
-  mode: "rails"
-```
-
 ##### `ruby` mode
 
-It finds all `I18n.t`, `I18n.translate`, `t` and `translate` calls in Ruby code. Enable it by adding:
+It finds all `I18n.t`, `I18n.translate`, `t` and `translate` calls in Ruby code. Set it in your `config/i18n-tasks.yml`:
 
 ```yaml
 search:
@@ -510,11 +499,7 @@ Keep the file out of `lib/` and `app/`: new Rails apps load everything there in 
 
 For other calls, subclass `I18n::Tasks::Scanners::Extensions::Extension` and implement `match(call, context)`, which gets the call (its name, receiver and arguments) and where it is: the file, class and method. Extensions from the config run before the Rails rules, so one can take over `human_attribute_name` for some models.
 
-The Prism scanner does not read `ast_matchers` or `receiver_messages`, which are for the whitequark/parser scanner. The Rails mode handles what the built-in `RailsModelMatcher` and `DefaultI18nSubjectMatcher` do on its own.
-
-The Prism scanner does not read `relative_roots` either. Relative keys (`t(".title")`) are resolved by extensions that implement `scopes`: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. For cells, or components in another folder, implement `scopes(context)` in an `Extension` subclass. One class can implement both `match` and `scopes`.
-
-_Deprecated_: subclasses of `I18n::Tasks::Scanners::PrismExtensions`, the format of 1.3, still work. Their `match` gets a Prism node instead of a call. i18n-tasks 2.0 will remove them: see [how to port one](skills/i18n-tasks-prism-extension/references/prism-extensions.md#porting-from-prismextensions).
+Relative keys (`t(".title")`) are resolved by extensions that implement `scopes`: in Rails mode, built-in ones for views (under the last `app/views/`, so engines work too), ViewComponent, controllers and mailers. `search.relative_roots` applies only to files read with the regexp scanner, such as Slim and Haml. For cells, or components in another folder, implement `scopes(context)` in an `Extension` subclass. One class can implement both `match` and `scopes`.
 
 See [the Prism extensions reference](skills/i18n-tasks-prism-extension/references/prism-extensions.md). The agent skill [i18n-tasks-prism-extension](skills/i18n-tasks-prism-extension/SKILL.md) writes, ports and checks extensions. To install it in Claude Code from this repository's plugin marketplace:
 
@@ -524,12 +509,6 @@ See [the Prism extensions reference](skills/i18n-tasks-prism-extension/reference
 ```
 
 The plugin follows the `main` branch, not the version of the gem. Claude Code doesn't update plugins from third-party marketplaces by default: run `/plugin marketplace update i18n-tasks` to get the latest, or turn on auto-update under `/plugin` → Marketplaces. Other agents can use the `skills/i18n-tasks-prism-extension` folder from this repository as it is.
-
-##### Help us out with testing
-
-Please install the latest version of the gem and run `bundle exec i18n-tasks check-prism` which will parse everything with the whitequark/parser-based scanner and then everything with the Prism-scanner and try to compare the results.
-
-Open up issues with any parser crashes, missed translations or false positives.
 
 ### Fine-tuning
 
@@ -632,7 +611,6 @@ translation:
   backend: deepl
   deepl_api_key: <DeepL API key>
   deepl_host: <optional, see note below>
-  deepl_version: <optional, deepl-rb 3.x only (deprecated)>
   deepl_glossary_ids:
     - uuid
   deepl_options:
@@ -647,10 +625,9 @@ or via environment variables:
 ```bash
 DEEPL_AUTH_KEY=<DeepL API key>
 DEEPL_HOST=<optional, see note below>
-DEEPL_VERSION=<optional, see note below>
 ```
 
-`deepl-rb` 3.x is deprecated and will be removed in the next major release; upgrade to `deepl-rb` 4.x. `deepl_version` is deprecated and only used with `deepl-rb` 3.x; `deepl-rb` 4.x has no API version setting and warns when it is set.
+The backend needs `deepl-rb` 4.x. DeepL translates to a variant of English and Portuguese, not to `en` or `pt`: map these locales to one in `deepl_locale_aliases`, as above.
 
 > **Free API:** If you are using a DeepL Free account, set `deepl_host` to `https://api-free.deepl.com` (or set the `DEEPL_HOST` environment variable).
 >
@@ -659,25 +636,6 @@ DEEPL_VERSION=<optional, see note below>
 >   deepl_api_key: "your-free-api-key"
 >   deepl_host: "https://api-free.deepl.com"
 > ```
-
-### Yandex
-
-_Deprecated_: the Yandex backend will be removed in the next major release. Yandex stopped its free Translate API in 2020, and the `yandex-translator` gem it uses has had no release since. Use another backend.
-
-`i18n-tasks translate-missing` requires a Yandex API key, get it at [Yandex](https://tech.yandex.com/translate).
-
-```yaml
-# config/i18n-tasks.yml
-translation:
-  backend: yandex
-  yandex_api_key: <Yandex API key>
-```
-
-or via environment variable:
-
-```sh
-YANDEX_API_KEY=<Yandex API key>
-```
 
 ### OpenAI
 
@@ -702,7 +660,7 @@ OPENAI_MODEL=<optional>
 
 The model defaults to `gpt-6-luna`, with `openai_reasoning_effort: none`. With any other `openai_model`, no reasoning effort is sent unless you set one.
 
-The translator sends temperature as usual when `openai_reasoning_effort` is unset or `none`. With other reasoning efforts, it omits temperature; do not configure `openai_temperature` at the same time. Some newer models reason by default and reject the temperature unless `openai_reasoning_effort` is set.
+A temperature is sent only if you set `openai_temperature`, or with `openai_reasoning_effort: none`, where it is 0 by default. Otherwise the API's own default applies, which is 1 at OpenAI: set `openai_temperature: 0` for translations that vary less between runs. Models reject a temperature while they reason, so with other reasoning efforts it is not sent; do not set `openai_temperature` then.
 
 Each text is sent with its key, such as `orders.status.open`, so that the model knows where the text is used. Interpolations such as `%{name}` are sent as they are. Instructions about both, and about the answer format, are added to your own `openai_system_prompt` or `openai_locale_prompts` too.
 

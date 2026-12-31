@@ -23,7 +23,7 @@ ru:
           out_format: 'Формат вывода: %{valid_text}.'
           pattern_router: 'Использовать pattern_router: ключи распределятся по файлам согласно data.write'
           strict: Не угадывать динамические использования ключей, например `t("category.#{category.key}")`
-          translation_backend: Движок перевода [google, deepl, openai, watsonx, yandex (устарел)]
+          translation_backend: Движок перевода [google, deepl, openai, watsonx]
           value: >-
             Значение, интерполируется с %%{value}, %%{human_key}, %%{key}, %%{default}, %%{value_or_human_key},
             %%{value_or_default_or_human_key}
@@ -32,8 +32,6 @@ ru:
         check_consistent_interpolations: убедитесь, что во всех переводах используются правильные
           интерполяционные переменные
         check_normalized: проверить, что все файлы переводов нормализованы
-        check_prism: убедитесь, что Prism-scanner выдает те же (или лучшие) результаты, что и анализатор
-          по умолчанию
         check_reserved_interpolations: проверьте, что все переводы обходятся без зарезервированных
           интерполяционных переменных
         config: показать конфигурацию
@@ -102,8 +100,9 @@ ru:
           Задайте ключ API DeepL через переменную окружения DEEPL_AUTH_KEY или translation.deepl_api_key
           Получите ключ через https://www.deepl.com/pro.
         no_results: DeepL не дал результатов.
-        specific_target_missing: You must supply a specific variant for the given target language
-          e.g. en-us instead of en.
+        specific_target_missing: >-
+          Для перевода на %{target} DeepL требует конкретный вариант языка. Задайте его в translation.deepl_locale_aliases
+          в config/i18n-tasks.yml, например en: en-US или pt: pt-BR.
     google_translate:
       errors:
         no_api_key: >-
@@ -164,9 +163,3 @@ ru:
           Установите идентификатор проекта watsonx через переменную среды WATSONX_PROJECT_ID или translation.watsonx_api_key
           в config/i18n-tasks.yml. Получите ключ на https://www.ibm.com/products/watsonx-ai.
         no_results: watsonx не вернул результатов.
-    yandex_translate:
-      errors:
-        no_api_key: |-
-          Установить ключ API Яндекса с помощью переменной среды YANDEX_API_KEY или translation.yandex_api_key
-           в config / i18n-tasks.yml. Получите ключ по адресу https://tech.yandex.com/translate/.
-        no_results: Яндекс не дал результатов.

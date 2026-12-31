@@ -9,7 +9,7 @@ RSpec.describe "Files holding several locales" do
 
   def setup_app(config, files)
     TestCodebase.setup(
-      {"config/i18n-tasks.yml" => {"base_locale" => "en"}.merge(config).to_yaml,
+      {"config/i18n-tasks.yml" => {"base_locale" => "en", "search" => {"mode" => "rails"}}.merge(config).to_yaml,
        "app/views/index.html.erb" => %(<%= t("hello") %>\n<%= t("a") %>\n)}
         .merge(files.to_h { |name, data| ["config/locales/#{name}", data.to_yaml] })
     )

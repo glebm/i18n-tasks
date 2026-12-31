@@ -28,7 +28,7 @@ module I18n::Tasks
       end
 
       # Each locale once, with its stored root, or a merged copy of its roots when several files hold it.
-      # Reads and merges the locales in order, as `data_forest` did, so that merge warnings come in the same order.
+      # Reads and merges the locales in order, so that merge warnings come in that order.
       # @return [Array<Tree::Node>] the roots. Do not modify them.
       def roots
         @roots ||= begin
@@ -63,8 +63,8 @@ module I18n::Tasks
         end.tap { @roots = @merged_roots = nil }
       end
 
-      # @return [Tree::Siblings] a forest whose roots are the locales, as `data_forest` returned it, but holding the
-      #   stored roots where a locale has only one. Do not modify it.
+      # @return [Tree::Siblings] a forest whose roots are the locales, holding the stored roots where a locale
+      #   has only one. Do not modify it.
       def to_siblings
         Tree::Siblings.new(nodes: roots)
       end

@@ -26,4 +26,3 @@ end
 # These are only used in tests
 gem "deepl-rb", ">= 4.0"
 gem "ruby-openai"
-gem "yandex-translator", ">= 0.3.3"
