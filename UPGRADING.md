@@ -110,8 +110,9 @@ the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only three things 
   reason, which reject it.
 - **Your models have error messages given as symbols**, such as `errors.add(:base, :too_many)`, and you use
   `mode: "rails"`: `missing` now lists those without a text, which can fail your i18n spec. Add the texts, or add the keys
-  to `ignore_missing`. If a model's name has a custom acronym (`inflect.acronym "OAuth"`), such as `OAuthApp`, add its keys
-  to both `ignore_missing` and `ignore_unused`: i18n-tasks looks for them under another name.
+  to `ignore_missing`. If a model's name has a custom acronym (`inflect.acronym "OAuth"`), such as `OAuthApp`,
+  i18n-tasks looks for its keys under another name: add them to `ignore_missing` as `missing` lists them (`o_auth_app`), and
+  to `ignore_unused` as your locale files have them (`oauth_app`).
 - **You have code that uses i18n-tasks from Ruby**, such as a custom scanner or task: see the last table below.
 
 2.0 stops with an error that names the setting, the method or the locale if you missed one of these:

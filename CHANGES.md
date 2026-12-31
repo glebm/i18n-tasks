@@ -16,12 +16,12 @@
 - If you translate with Google and set `translation.api_key`, rename it to `google_translate_api_key`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - With `search.mode: "rails"`, the default, `missing` may report error messages of your models that have no translation, which can fail your i18n spec. Translate them, or add them to `ignore_missing`. See _Added_. [#826](https://github.com/glebm/i18n-tasks/pull/826)
-  - i18n-tasks does not know the custom acronyms of your app (`inflect.acronym "OAuth"`). If a model's name has one, such as `OAuthApp`, add its error messages to both `ignore_missing` and `ignore_unused`: `remove-unused` would delete texts that Rails uses, as it did before.
+  - i18n-tasks does not know the custom acronyms of your app (`inflect.acronym "OAuth"`). If a model's name has one, such as `OAuthApp`, add its error messages to `ignore_missing` as `missing` lists them (`o_auth_app`), and to `ignore_unused` as your locale files have them (`oauth_app`): `remove-unused` would delete texts that Rails uses, as it did before.
 
 ### Added
 
 - `search.mode: "rails"`: symbol messages in model validations and `errors.add` are now found, e.g. `validates :subject, uniqueness: {message: :is_already_muted}` and `errors.add(:base, :custom_error)`. Each one counts as found and used under any key of Rails' lookup chain: `activerecord.errors.models.<model>.attributes.<attribute>.<message>`, `activerecord.errors.models.<model>.<message>` (also for each STI parent and subclass), `activerecord.errors.messages.<message>`, `errors.attributes.<attribute>.<message>` and `errors.messages.<message>`. String messages, Rails' own message types such as `:blank`, and `record.errors.add` in validator classes, where the model is unknown, are skipped. [#599](https://github.com/glebm/i18n-tasks/issues/599) [#321](https://github.com/glebm/i18n-tasks/issues/321)
-  - Not found yet: messages of Active Model classes (`activemodel.errors`), in concerns, in `with_options`, and for attributes given as a splat (`validates(*NAMES, ...)`). `unused` still reports their texts, so keep them in `ignore_unused`.
+  - Not found yet: messages of Active Model classes (`activemodel.errors`), in concerns, in `with_options`, and for attributes given as a splat (`validates(*NAMES, ...)`). `unused` still reports their texts, and a model's own texts for Rails' message types, such as `activerecord.errors.models.user.attributes.email.blank`, so keep them in `ignore_unused`.
 
 ### Changed
 
