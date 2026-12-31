@@ -21,7 +21,8 @@
 ### Added
 
 - `search.mode: "rails"`: symbol messages in model validations and `errors.add` are now found, e.g. `validates :subject, uniqueness: {message: :is_already_muted}` and `errors.add(:base, :custom_error)`. Each one counts as found and used under any key of Rails' lookup chain: `activerecord.errors.models.<model>.attributes.<attribute>.<message>`, `activerecord.errors.models.<model>.<message>` (also for each STI parent and subclass), `activerecord.errors.messages.<message>`, `errors.attributes.<attribute>.<message>` and `errors.messages.<message>`. String messages, Rails' own message types such as `:blank`, and `record.errors.add` in validator classes, where the model is unknown, are skipped. [#599](https://github.com/glebm/i18n-tasks/issues/599) [#321](https://github.com/glebm/i18n-tasks/issues/321)
-  - Not found yet: messages of Active Model classes (`activemodel.errors`), in concerns, in `with_options`, and for attributes given as a splat (`validates(*NAMES, ...)`). `unused` still reports their texts, and a model's own texts for Rails' message types, such as `activerecord.errors.models.user.attributes.email.blank`, so keep them in `ignore_unused`.
+  - Active Model classes, such as form objects with `include ActiveModel::Model`, are read too, with keys under `activemodel.errors`. Not found: messages of a class (or its subclasses) that has its own `model_name`, `lookup_ancestors` or `errors` method, delegates `errors`, has an `i18n_scope` that is not a plain Symbol or String, gets `ActiveModel::Model` from a module of your own, or has a superclass outside `search.paths`. [#738](https://github.com/glebm/i18n-tasks/issues/738) [#931](https://github.com/glebm/i18n-tasks/pull/931)
+  - Not found yet: messages in concerns, in `with_options`, and for attributes given as a splat (`validates(*NAMES, ...)`). `unused` still reports their texts, and a model's own texts for Rails' message types, such as `activerecord.errors.models.user.attributes.email.blank`, so keep them in `ignore_unused`.
 
 ### Changed
 
@@ -31,6 +32,7 @@
 - `translate-missing --backend=openai` sends a temperature only if `openai_temperature` is set or the reasoning effort is `none`, so that models that always reason work with `openai_model` alone. See _Upgrading_. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - The `yandex` backend is gone. Yandex turned off its free API in 2020. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - The `BaseTask` methods that 1.3 and 1.4 deprecated are gone. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- `search.mode: "rails"`: `human_attribute_name` and `model_name.human` use the `i18n_scope` that a class defines as a plain Symbol or String, e.g. `def self.i18n_scope = :activerecord` in a form object, as Rails does. [#931](https://github.com/glebm/i18n-tasks/pull/931)
 
 ## v1.4.0
 

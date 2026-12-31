@@ -61,12 +61,6 @@ RSpec.describe "Prism scanner: model validation and error messages" do
           end
         end
       RUBY
-      "app/forms/signup_form.rb" => <<~RUBY,
-        class SignupForm
-          include ActiveModel::Model
-          validates :email, presence: {message: :bad_domain}
-        end
-      RUBY
       "app/services/import_result.rb" => <<~RUBY,
         class ImportResult
           def fail!

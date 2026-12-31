@@ -404,11 +404,10 @@ module I18n::Tasks::Scanners::PrismScanners
       end
     end
 
-    # Only ActiveRecord models: Active Model classes, whose messages are under `activemodel.errors`, and other
-    # classes (services, jobs, POROs), which may have an unrelated `errors` or `validates`, are not scanned.
-    def active_record_model?
+    # Only Active Record models and Active Model classes, see {ModelHierarchy#error_messages?}.
+    def error_messages_model?
       hierarchy = resolved_model_hierarchy
-      hierarchy.present? && hierarchy.active_record?(@current_class_key)
+      hierarchy.present? && hierarchy.error_messages?(@current_class_key)
     end
 
     VALIDATES_OF_CALL = /\Avalidates_(?:\w+_of|associated)\z/
@@ -477,15 +476,15 @@ module I18n::Tasks::Scanners::PrismScanners
     # Rails looks the message up from the class of the record, which may be a subclass of the current class.
     # An abstract class has no records: a message found nowhere is reported under the key that all its subclasses read.
     def add_model_error_call(node, attribute, type)
-      return if RAILS_DEFAULT_ERROR_TYPES.include?(type) || !active_record_model?
+      return if RAILS_DEFAULT_ERROR_TYPES.include?(type) || !error_messages_model?
 
       # Rails drops an index, e.g. `errors.add("tags[0]", :invalid_tag)`
       attribute = attribute.gsub(/\[\d+\]/, "")
-      shared = ["activerecord.errors.messages.#{type}", "errors.attributes.#{attribute}.#{type}", "errors.messages.#{type}"]
       hierarchy = resolved_model_hierarchy
       models = [@current_class_key, *hierarchy.descendants_for(@current_class_key)].reject { |model| hierarchy.abstract?(model) }
-      chains = models.map { |model| model_error_keys(model, attribute, type) + shared }
-      keys = (hierarchy.abstract?(@current_class_key) ? [shared, *chains] : chains).flatten.uniq
+      chains = models.map { |model| model_error_keys(model, attribute, type) }
+      shared = shared_error_keys(@current_class_key, attribute, type) if hierarchy.abstract?(@current_class_key)
+      keys = [*shared, *chains].flatten.uniq
 
       parent.add_translation_call(
         TranslationCall.new(
@@ -500,11 +499,18 @@ module I18n::Tasks::Scanners::PrismScanners
       )
     end
 
-    # @return [Array<String>] the keys of the model and its parents, in Rails' lookup order
+    # @return [Array<String>] all keys that Rails looks up for a record of the model, in order
     def model_error_keys(model, attribute, type)
-      model_lookup_keys(model).flat_map do |key_part|
-        ["activerecord.errors.models.#{key_part}.attributes.#{attribute}.#{type}", "activerecord.errors.models.#{key_part}.#{type}"]
+      scope = model_i18n_scope(model)
+      keys = model_lookup_keys(model).flat_map do |key_part|
+        ["#{scope}.errors.models.#{key_part}.attributes.#{attribute}.#{type}", "#{scope}.errors.models.#{key_part}.#{type}"]
       end
+      keys + shared_error_keys(model, attribute, type)
+    end
+
+    # @return [Array<String>] the keys that Rails looks up after those of the model and its parents
+    def shared_error_keys(model, attribute, type)
+      ["#{model_i18n_scope(model)}.errors.messages.#{type}", "errors.attributes.#{attribute}.#{type}", "errors.messages.#{type}"]
     end
 
     # `errors` or `self.errors`, not `record.errors` (e.g. in a validator, where the model is unknown).
@@ -752,7 +758,7 @@ module I18n::Tasks::Scanners::PrismScanners
       [model_key, *hierarchy.ancestors_for(model_key)]
     end
 
-    # @return ["activerecord", "activemodel"]
+    # @return [String] e.g. "activerecord" or "activemodel"
     def model_i18n_scope(model_key)
       resolved_model_hierarchy&.i18n_scope(model_key) || "activerecord"
     end
