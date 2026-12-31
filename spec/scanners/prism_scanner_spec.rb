@@ -1503,12 +1503,11 @@ RSpec.describe "PrismScanner" do
       }.not_to raise_error
     end
 
-    it "i18n-tasks-skip-prism" do
+    it "ignores i18n-tasks-skip-prism, which 2.0 removed" do
       scanner =
         I18n::Tasks::Scanners::RubyScanner.new(
           config: {
-            mode: "rails",
-            relative_roots: ["spec/fixtures/used_keys/app/controllers"]
+            mode: "rails"
           }
         )
 
@@ -1517,12 +1516,11 @@ RSpec.describe "PrismScanner" do
           :scan_file,
           "spec/fixtures/used_keys/app/controllers/events_controller.rb"
         )
-      # The `events.method_a.from_before_action` would not be detected by prism
       expect(occurrences.map(&:first).uniq).to match_array(
         %w[
           absolute_key
+          events.create.from_before_action
           events.create.relative_key
-          events.method_a.from_before_action
           very_absolute_key
         ]
       )

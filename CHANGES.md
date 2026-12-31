@@ -1,15 +1,41 @@
 ## Unreleased
 
+### Highlights
+
+- i18n-tasks 2.0 removes everything that 1.4 warns about. Upgrade to 1.4 first: a project without `[DEPRECATED]` warnings there needs few or no changes. [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20) lists them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- Ruby and ERB files are scanned with Prism only, and `search.mode` is `"rails"` unless you set it.
+
+### Upgrading
+
+- If you do not set `search.mode` yet, stay on 1.4 until you have followed [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20): keys your app uses can become unused. `remove-unused` stops with an error until `mode` is set, so that it cannot delete them. Without Rails, set `mode: "ruby"`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- Commands that scan the source stop with an error if the config still has `search.prism`, `ast_matchers`, `receiver_messages`, `scanner`, `include`, `ignore_lines` or `exclude_method_name_paths`, or `relative_roots` at the top level, or calls `I18n::Tasks.add_ast_matcher`. The error says what to use instead. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+  - They also stop if `search.relative_roots` lists a folder of your own, such as `app/cells`, or `search.relative_exclude_method_name_paths` is set, and `search.mode` is not: Prism does not read these settings, and relative keys in such folders need an extension now. Set `mode` once you have followed the steps.
+- If `spec/i18n_spec.rb` or `test/i18n_test.rb` calls `missing_keys`, `unused_keys` or `inconsistent_interpolations`, it fails with an error that names the replacement. Copy the template again. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If you set `openai_model` to anything but `gpt-6-luna`, without `openai_reasoning_effort`, set `openai_temperature: 0` to keep the requests as they were. Without it, the API's own default applies, which is 1 at OpenAI, and translations may vary more between runs. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If you translate with DeepL, use `deepl-rb` 4.x, and map the target locales `en` and `pt` to a variant such as `en-US` in `deepl_locale_aliases`. Both now stop with an error. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If you translate with Google and set `translation.api_key`, rename it to `google_translate_api_key`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- `missing` may report more keys: targets of [reference keys](https://github.com/glebm/i18n-tasks/blob/main/README.md#reference-keys) that do not exist, and keys that another call only finds under a fallback key. If you added `alias.*` to `ignore_missing` because of the known issue in 1.4.0, you can remove it. [#928](https://github.com/glebm/i18n-tasks/pull/928)
+
+### Changed
+
+- `remove-unused` stops with an error if `search.mode` is not set. The config template sets it. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- `search.mode` defaults to `"rails"`. The scanner based on whitequark/parser is gone, with `check-prism`, `add_ast_matcher`, `RubyAstScanner`, `PrismScanner` and `i18n-tasks-skip-prism` comments. `search.relative_roots` applies only to files that are not Ruby or ERB. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- `PrismExtensions`, the extension format of 1.3, is gone: use `Extensions`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- `translate-missing --backend=openai` sends a temperature only if `openai_temperature` is set or the reasoning effort is `none`, so that models that always reason work with `openai_model` alone. See _Upgrading_. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- The `yandex` backend is gone. Yandex turned off its free API in 2020. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- The `BaseTask` methods that 1.3 and 1.4 deprecated are gone. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+
 ### Fixed
 
 - `missing` and `unused` follow reference keys (`alias: :section`) in each locale, as I18n does. Before, the references of all locales were merged. This fixes the known issue with `add-missing` in 1.4.0. [#928](https://github.com/glebm/i18n-tasks/pull/928)
-  - Prism: `add-missing` no longer overwrites a reference and the translation it points to when the code uses a key below it, e.g. `t("alias.title")`, or when a locale lacks the reference.
+  - `add-missing` no longer overwrites a reference and the translation it points to when the code uses a key below it, e.g. `t("alias.title")`, or when a locale lacks the reference.
   - `add-missing` and `translate-missing` no longer replace a reference with a section that another locale has in its place.
   - `unused` and `remove-unused` keep the last key in a chain of references, and each locale's own target when the locales have different ones. Only `find` still warns about "Conflicting references", as it lists only the last locale's target.
   - `missing`, `unused` and `find` no longer crash when the code uses a section that contains a reference.
-  - Prism: `missing` reports references that lead to a missing key.
+  - `missing` reports references that lead to a missing key.
   - `missing` warns about circular references.
-- Prism: `missing` reports a key without a translation when another call that uses the same key finds a text under a fallback key. [#928](https://github.com/glebm/i18n-tasks/pull/928)
+- `missing` reports a key without a translation when another call that uses the same key finds a text under a fallback key. [#928](https://github.com/glebm/i18n-tasks/pull/928)
 
 ## v1.4.0
 

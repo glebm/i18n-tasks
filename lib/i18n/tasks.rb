@@ -47,17 +47,11 @@ module I18n
         self
       end
 
-      # Add a whitequark/parser AST-matcher to i18n-tasks, listed in `search.ast_matchers`. Use {.add_extension} for
-      # Prism extensions.
-      #
-      # @deprecated Will be removed in i18n-tasks 2.0 with the whitequark/parser scanner, which warns about it.
-      # @param matcher_class_name
-      # @return self
+      # Removed in 2.0. The config template of i18n-tasks before 1.1 called it, so configs copied from it still may.
       def add_ast_matcher(matcher_class_name)
-        matchers = I18n::Tasks::Configuration::DEFAULTS[:search][:ast_matchers]
-        matchers << matcher_class_name
-        matchers.uniq!
-        self
+        fail CommandError, "I18n::Tasks.add_ast_matcher was removed in i18n-tasks 2.0. Remove the call for " \
+                           "RailsModelMatcher and DefaultI18nSubjectMatcher, which `mode: \"rails\"` replaces. Port " \
+                           "#{matcher_class_name} to `search.extensions` if it is your own. See #{Logging::UPGRADING_DOC}"
       end
     end
 

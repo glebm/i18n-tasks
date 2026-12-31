@@ -37,9 +37,10 @@ module I18n::Tasks
 
     # @param occurrence [Scanners::Results::Occurrence]
     # @param path [KeyPath] the key that the occurrence is under in the used key tree
-    # @return [Array<KeyPath>] the keys that the call may read, in order
+    # @return [Array<KeyPath>] the keys that the call may read, in order. Only `path` if the scanner lists none, as in
+    #   Slim and Haml files.
     def self.candidates(occurrence, path)
-      keys = occurrence.candidate_keys if occurrence.respond_to?(:candidate_keys)
+      keys = occurrence.candidate_keys
       return keys.map { |key| KeyPath.parse(key) } if keys.present?
 
       # Split on its dots again as I18n does: a used key's path may end in a blank segment (`t(".title..")`)

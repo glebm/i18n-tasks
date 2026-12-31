@@ -99,13 +99,6 @@ module I18n::Tasks::Translators
     def api_key
       @api_key ||= begin
         key = @i18n_tasks.translation_config[:google_translate_api_key]
-        # fallback with deprecation warning
-        if @i18n_tasks.translation_config[:api_key]
-          warn_deprecated(
-            "Please rename Google Translate API Key from `api_key` to `google_translate_api_key`."
-          )
-          key ||= @i18n_tasks.translation_config[:api_key]
-        end
         fail ::I18n::Tasks::CommandError, I18n.t("i18n_tasks.google_translate.errors.no_api_key") if key.blank?
 
         key

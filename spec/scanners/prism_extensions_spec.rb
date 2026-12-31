@@ -15,8 +15,8 @@ module PrismExtensionsSpec
     end
   end
 
-  # A legacy matcher on Parser nodes that Prism cannot run.
-  class LegacyMatcher < I18n::Tasks::Scanners::AstMatchers::BaseMatcher
+  # Written as the matchers that `search.ast_matchers` listed before 2.0.
+  class LegacyMatcher
     def convert_to_key_occurrences(_send_node, _method_name, location: nil)
       nil
     end
@@ -162,7 +162,7 @@ RSpec.describe "Prism scanner extensions" do
       expect(scanner.send(:prism_scopes_extensions).first).to be(scanner.send(:prism_extensions).first)
     end
 
-    it "rejects a whitequark/parser matcher" do
+    it "rejects a class that is not an extension" do
       expect { keys("1", extensions: %w[PrismExtensionsSpec::LegacyMatcher]) }
         .to raise_error(ArgumentError, /search.extensions: PrismExtensionsSpec::LegacyMatcher must be a subclass of .*Extension/)
     end

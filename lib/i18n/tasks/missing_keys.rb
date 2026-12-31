@@ -19,16 +19,6 @@ module I18n::Tasks
     end
 
     # @param types [:used, :diff, :plural] all if `nil`.
-    # @deprecated Use {#missing_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
-    # @return [Siblings] a forest whose roots are the locales. Adapter for {#missing_locale_forest}. Specs that apps
-    #   copied from the templates before they used {#missing_locale_forest} call it.
-    def missing_keys(locales: nil, types: nil, base_locale: nil)
-      warn_deprecated_method "missing_keys", "missing_locale_forest (same keyword arguments)",
-        I18n::Tasks::Logging::SIBLINGS_ADAPTER_NOTE
-      missing_locale_forest(locales: locales, types: types, base_locale: base_locale).to_siblings
-    end
-
-    # @param types [:used, :diff, :plural] all if `nil`.
     # @return [Data::LocaleForest]
     def missing_locale_forest(locales: nil, types: nil, base_locale: nil)
       locales ||= self.locales
@@ -47,14 +37,6 @@ module I18n::Tasks
       @reuse_missing_used_key_tree = false
     end
 
-    # @deprecated Use {#eq_base_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
-    # @return [Siblings] a forest whose roots are the locales. Adapter for {#eq_base_locale_forest}.
-    def eq_base_keys(opts = {})
-      warn_deprecated_method "eq_base_keys", "eq_base_locale_forest (with the same locales: keyword argument)",
-        I18n::Tasks::Logging::SIBLINGS_ADAPTER_NOTE
-      eq_base_locale_forest(locales: opts[:locales]).to_siblings
-    end
-
     # @return [Data::LocaleForest] per locale, the keys whose value is the same as in the base locale.
     def eq_base_locale_forest(locales: nil, base_locale: nil)
       base = base_locale || self.base_locale
@@ -63,27 +45,6 @@ module I18n::Tasks
       (locales - [base]).each_with_object(Data::LocaleForest.new) do |locale, forest|
         forest.merge! locale => equal_values_keys(locale, base_tree)
       end
-    end
-
-    # @deprecated Use {#missing_diff_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
-    # @return [Siblings] Adapter for {#missing_diff_locale_forest}.
-    def missing_diff_forest(locales, base = base_locale)
-      warn_deprecated_method "missing_diff_forest", "missing_diff_locale_forest(locales, base).to_siblings"
-      missing_diff_locale_forest(locales, base).to_siblings
-    end
-
-    # @deprecated Use {#missing_used_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
-    # @return [Siblings] Adapter for {#missing_used_locale_forest}.
-    def missing_used_forest(locales, base = base_locale)
-      warn_deprecated_method "missing_used_forest", "missing_used_locale_forest(locales).to_siblings"
-      missing_used_locale_forest(locales, base).to_siblings
-    end
-
-    # @deprecated Use {#missing_plural_locale_forest}, and `to_siblings` on it for a forest whose roots are the locales.
-    # @return [Siblings] Adapter for {#missing_plural_locale_forest}.
-    def missing_plural_forest(locales, base = base_locale)
-      warn_deprecated_method "missing_plural_forest", "missing_plural_locale_forest(locales).to_siblings"
-      missing_plural_locale_forest(locales, base).to_siblings
     end
 
     # @return [Data::LocaleForest]
@@ -150,16 +111,6 @@ module I18n::Tasks
     end
 
     # keys present in compared_to, but not in locale
-    # @deprecated Use `Data::LocaleForest.new(locale => missing_diff_keys(locale, compared_to)).to_siblings`.
-    #   {#missing_diff_keys} alone is the key tree without the locale root: its keys need `root: true`.
-    # @return [Siblings] a forest with a `locale` root. Adapter for {#missing_diff_keys}.
-    def missing_diff_tree(locale, compared_to = base_locale)
-      warn_deprecated_method "missing_diff_tree",
-        "Data::LocaleForest.new(locale => missing_diff_keys(locale, compared_to)).to_siblings"
-      Data::LocaleForest.new(locale => missing_diff_keys(locale, compared_to)).to_siblings
-    end
-
-    # keys present in compared_to, but not in locale
     # @return [Siblings] a key tree (no locale root), its nodes' data pointing at `locale`.
     def missing_diff_keys(locale, compared_to = base_locale)
       lookup = key_lookup(locale)
@@ -179,20 +130,6 @@ module I18n::Tasks
           node.data.update data
         end
       end
-    end
-
-    # keys used in the code missing translations in locale
-    # @param used [Siblings] the forest from {#used_tree}, with the `used` root.
-    # @deprecated Use `Data::LocaleForest.new(locale => missing_used_keys(locale, used_keys)).to_siblings`, where
-    #   `used_keys` is a key tree such as {#used_key_tree}, not a forest with the `used` root as `used:` is here.
-    #   {#missing_used_keys} alone is the key tree without the locale root: its keys need `root: true`.
-    # @return [Siblings] a forest with a `locale` root. Adapter for {#missing_used_keys}.
-    def missing_used_tree(locale, used: nil)
-      warn_deprecated_method "missing_used_tree",
-        "Data::LocaleForest.new(locale => missing_used_keys(locale, used_keys)).to_siblings",
-        "`used_keys` is a key tree: for the `used:` forest, `Data::LocaleForest.detach(used.get(\"used\").children)`."
-      used = used ? Data::LocaleForest.detach(used.get("used")&.children) : used_key_tree(references: false)
-      Data::LocaleForest.new(locale => missing_used_keys(locale, used)).to_siblings
     end
 
     # keys used in the code missing translations in locale
@@ -222,15 +159,6 @@ module I18n::Tasks
         end
       end
       missing_calls_tree(used, kept, moved)
-    end
-
-    # @deprecated Use `Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to)))
-    #   .to_siblings`. {#equal_values_keys} alone is the key tree without the locale root: its keys need `root: true`.
-    # @return [Siblings] a forest with a `locale` root. Adapter for {#equal_values_keys}.
-    def equal_values_tree(locale, compare_to = base_locale)
-      warn_deprecated_method "equal_values_tree",
-        "Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to))).to_siblings"
-      Data::LocaleForest.new(locale => equal_values_keys(locale, locale_tree_view(compare_to))).to_siblings
     end
 
     # @param base_tree [Siblings] the tree to compare with, e.g. `locale_tree_view(base_locale)`.
@@ -269,15 +197,6 @@ module I18n::Tasks
     def key_tree_at(path, node)
       path.parent.segments.reverse_each { |segment| node = Data::Tree::Node.new(key: segment, children: [node]) }
       Data::Tree::Siblings.new(nodes: [node])
-    end
-
-    # @deprecated No longer used by i18n-tasks: `missing` looks the used keys up by path in the stored locale trees,
-    #   without calling {#key_value?} or {#external_key?}, so overriding these no longer changes what it reports.
-    def locale_key_missing?(locale, key)
-      warn_deprecated_method "locale_key_missing?",
-        "`!key_value?(key, locale) && !external_key?(key, locale) && !ignore_key?(key, :missing, locale)`",
-        "`missing` no longer calls it, nor `key_value?` or `external_key?`."
-      !key_value?(key, locale) && !external_key?(key, locale) && !ignore_key?(key, :missing, locale)
     end
 
     # No longer used by i18n-tasks: reports group keys with {Reports::Base#missing_rows} instead.
@@ -374,9 +293,9 @@ module I18n::Tasks
     end
 
     # @return [PluralUsage, nil] the plural groups that the source never uses with `count:`, or nil when none can be
-    #   skipped: without Prism, with `search.plural_usage: false`, or when the base locale has all plural forms.
+    #   skipped: with `search.plural_usage: false`, or when the base locale has all plural forms.
     def plural_usage(base)
-      return unless search_config.fetch(:plural_usage, true) && prism_scanner_active?
+      return unless search_config.fetch(:plural_usage, true)
 
       candidates = incomplete_plural_groups(base)
       return if candidates.empty?
@@ -408,11 +327,6 @@ module I18n::Tasks
         groups << path.to_s unless Set.new(node.children.map { |c| c.key.to_sym }).superset?(required_keys)
       end
       groups
-    end
-
-    def prism_scanner_active?
-      configs = search_config[:scanners].map { |(_class_name, args)| args }
-      [search_config, *configs].any? { |conf| conf && Scanners::RubyScanner.mode(conf) }
     end
   end
 end

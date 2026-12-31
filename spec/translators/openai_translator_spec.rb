@@ -179,8 +179,14 @@ RSpec.describe "OpenAI Translation" do
       it "sends no reasoning effort to another model" do
         parameters = request_parameters({openai_model: "gpt-4o"})
 
-        expect(parameters).to include(model: "gpt-4o", temperature: 0.0)
+        expect(parameters).to include(model: "gpt-4o")
         expect(parameters).not_to have_key(:reasoning_effort)
+      end
+
+      # Models that always reason reject a temperature
+      it "sends no temperature to another model unless it is configured" do
+        expect(request_parameters({openai_model: "gpt-6.2-sol"})).not_to have_key(:temperature)
+        expect(request_parameters({openai_model: "gpt-4o", openai_temperature: 0})).to include(temperature: 0)
       end
     end
 

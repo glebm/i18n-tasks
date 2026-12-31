@@ -622,12 +622,12 @@ RSpec.describe "MissingKeys" do
       end
     end
 
-    context "with a scanner listed by its class name only" do
+    context "without search.mode, with a scanner listed by its class name only" do
       let(:search) { {"paths" => ["app/"], "scanners" => ["::I18n::Tasks::Scanners::RubyScanner"]} }
       let(:app_files) { model(%(t("items"))) }
 
-      it "reports every plural group, as without Prism" do
-        expect(missing_plural_groups).to include("items")
+      it "skips groups used only without count:" do
+        expect(missing_plural_groups).not_to include("items")
       end
     end
 
@@ -639,19 +639,9 @@ RSpec.describe "MissingKeys" do
         expect(missing_plural_groups).to include("items")
       end
     end
-
-    context "without Prism" do
-      let(:search) { {"paths" => ["app/"]} }
-      let(:app_files) { model(%(t("items"))) }
-
-      it "reports every plural group" do
-        expect(missing_plural_groups).to include("items")
-      end
-    end
   end
 
-  # The Prism scanner gives each usage the keys it may use, as they are in the source
-  describe "a reference key that only the base locale has, with Prism" do
+  describe "a reference key that only the base locale has" do
     in_test_app(
       "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de fr],
                                   "search" => {"paths" => ["app/"], "mode" => "rails"}}.to_yaml,
@@ -677,7 +667,7 @@ RSpec.describe "MissingKeys" do
     end
   end
 
-  describe "references that differ between locales or have no target, with Prism" do
+  describe "references that differ between locales or have no target" do
     in_test_app(
       "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de],
                                   "search" => {"paths" => ["app/"], "mode" => "rails"}}.to_yaml,
@@ -692,7 +682,7 @@ RSpec.describe "MissingKeys" do
     end
   end
 
-  describe "a reference to a key below another reference, with Prism" do
+  describe "a reference to a key below another reference" do
     in_test_app(
       "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de],
                                   "search" => {"paths" => ["app/"], "mode" => "rails"}}.to_yaml,

@@ -27,13 +27,6 @@ RSpec.describe "Reads and scans" do
 
       expect(unused_key_names).to contain_exactly("en.unused", "es.unused")
     end
-
-    it "parses the source once for the strict and the non-strict scans" do
-      expect_any_instance_of(I18n::Tasks::Scanners::RubyScanner) # rubocop:disable RSpec/AnyInstance
-        .to receive(:path_to_ast_and_comments).once.and_call_original
-
-      task.unused_locale_forest(strict: false).to_siblings
-    end
   end
 
   describe "unused, with plural keys of a locale that is not configured" do

@@ -10,14 +10,14 @@ RSpec.describe "References in missing and unused" do
   let(:en) { {} }
   let(:de) { {} }
   let(:calls) { [] }
-  let(:search) { {"paths" => ["app/"], "mode" => "rails"} }
+  let(:source) { {"app/models/a.rb" => calls.map { |key| "I18n.t(#{key.inspect})\n" }.join} }
 
   around do |example|
     TestCodebase.setup(
-      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de], "search" => search}.to_yaml,
+      "config/i18n-tasks.yml" => {"base_locale" => "en", "locales" => %w[en de], "search" => {"paths" => ["app/"], "mode" => "rails"}}.to_yaml,
       "config/locales/en.yml" => {"en" => en}.to_yaml,
       "config/locales/de.yml" => {"de" => de}.to_yaml,
-      "app/models/a.rb" => calls.map { |key| "I18n.t(#{key.inspect})\n" }.join
+      **source
     )
     TestCodebase.in_test_app_dir { example.run }
   ensure
@@ -42,9 +42,10 @@ RSpec.describe "References in missing and unused" do
     end
   end
 
-  [{"paths" => ["app/"], "mode" => "rails"}, {"paths" => ["app/"]}].each do |search|
-    context "with search.mode #{search["mode"].inspect}" do
-      let(:search) { search }
+  # Calls in Ruby list the keys that they may read, those in Slim do not
+  {"app/models/a.rb" => "I18n.t(%p)\n", "app/views/a.html.slim" => "= t(%p)\n"}.each do |path, call|
+    context "with calls in #{path}" do
+      let(:source) { {path => calls.map { |key| format(call, key) }.join} }
 
       context "with a key below a reference" do
         let(:en) { {"alias" => :section, "section" => {"title" => "Title"}} }

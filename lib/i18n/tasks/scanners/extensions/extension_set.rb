@@ -1,14 +1,10 @@
 # frozen_string_literal: true
 
 require_relative "extension"
-require_relative "../prism_extensions/node_format"
 
 module I18n::Tasks::Scanners::Extensions
   # The extensions of a scanner that implement #match, indexed by method name, with their results checked.
   class ExtensionSet
-    NODE_FORMAT = I18n::Tasks::Scanners::PrismExtensions::NodeFormat
-    private_constant :NODE_FORMAT
-
     # @param extensions [Array<Extension>] in the order they are asked.
     # @raise [ArgumentError] if an extension's #messages is not nil or a list of method names.
     def initialize(extensions)
@@ -37,9 +33,7 @@ module I18n::Tasks::Scanners::Extensions
     def match(node, context)
       call = nil
       @by_message.fetch(node.name, @any_call).each do |extension|
-        # Extensions in the format of 1.3 get the Prism node.
-        argument = extension.is_a?(NODE_FORMAT) ? node : (call ||= Call.new(node))
-        matches = check_result(extension, extension.match(argument, context))
+        matches = check_result(extension, extension.match(call ||= Call.new(node), context))
         return matches unless matches.empty?
       end
       nil

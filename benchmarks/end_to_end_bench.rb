@@ -64,44 +64,6 @@ all_suites = []
 end
 
 # ---------------------------------------------------------------------------
-# Scanner backend comparison: parser AST vs Prism on medium fixture
-# ---------------------------------------------------------------------------
-
-BenchHelper.header("Scanner backend: parser AST vs Prism (medium used_tree)")
-
-dir = BenchmarkFixtures.generate(:medium)
-
-backend_suite = Benchmark.ips do |x|
-  x.config(warmup: 2, time: 15)
-
-  x.report("used_tree — parser AST (medium)") do
-    Dir.chdir(dir) do
-      task = I18n::Tasks::BaseTask.new(
-        config_file: File.join(dir, "config", "i18n-tasks.yml"),
-        search: {scanners: [["::I18n::Tasks::Scanners::RubyScanner", {only: %w[*.rb], mode: nil}],
-          ["::I18n::Tasks::Scanners::ErbAstScanner", {only: %w[*.erb]}]]}
-      )
-      task.used_tree
-    end
-  end
-
-  x.report("used_tree — prism (medium)") do
-    Dir.chdir(dir) do
-      task = I18n::Tasks::BaseTask.new(
-        config_file: File.join(dir, "config", "i18n-tasks.yml"),
-        search: {scanners: [["::I18n::Tasks::Scanners::RubyScanner", {only: %w[*.rb], mode: "rails"}],
-          ["::I18n::Tasks::Scanners::ErbAstScanner", {only: %w[*.erb]}]]}
-      )
-      task.used_tree
-    end
-  end
-
-  x.compare!
-end
-
-all_suites << [backend_suite, "end_to_end/backend_comparison"]
-
-# ---------------------------------------------------------------------------
 # Memory profiling on the most realistic scale (medium, opt-in via --memory)
 # ---------------------------------------------------------------------------
 

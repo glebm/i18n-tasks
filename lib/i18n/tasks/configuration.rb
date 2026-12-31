@@ -25,23 +25,7 @@ module I18n::Tasks::Configuration # rubocop:disable Metrics/ModuleLength
     # rubocop:disable Security/Eval
     config = file && YAML.load(eval(Erubi::Engine.new(File.read(file, encoding: "UTF-8")).src))
     # rubocop:enable Security/Eval
-    if config.present?
-      config.with_indifferent_access.tap do |c|
-        if c[:relative_roots]
-          warn_deprecated "Please move relative_roots under search in config/i18n-tasks.yml."
-          c[:search][:relative_roots] = c.delete(:relative_roots)
-        end
-
-        if c.dig(:search, :exclude_method_name_paths)
-          warn_deprecated(
-            "Please rename exclude_method_name_paths to relative_exclude_method_name_paths in config/i18n-tasks.yml."
-          )
-          c[:search][:relative_exclude_method_name_paths] = c[:search].delete(:exclude_method_name_paths)
-        end
-      end
-    else
-      {}.with_indifferent_access
-    end
+    config.present? ? config.with_indifferent_access : {}.with_indifferent_access
   end
 
   def config=(conf)
@@ -67,14 +51,12 @@ module I18n::Tasks::Configuration # rubocop:disable Metrics/ModuleLength
       conf[:google_translate_api_key] = ENV["GOOGLE_TRANSLATE_API_KEY"] if ENV.key?("GOOGLE_TRANSLATE_API_KEY")
       conf[:deepl_api_key] = ENV["DEEPL_AUTH_KEY"] if ENV.key?("DEEPL_AUTH_KEY")
       conf[:deepl_host] = ENV["DEEPL_HOST"] if ENV.key?("DEEPL_HOST")
-      conf[:deepl_version] = ENV["DEEPL_VERSION"] if ENV.key?("DEEPL_VERSION")
       conf[:openai_api_key] = ENV["OPENAI_API_KEY"] if ENV.key?("OPENAI_API_KEY")
       conf[:openai_model] = ENV["OPENAI_MODEL"] if ENV.key?("OPENAI_MODEL")
       conf[:openai_locale_prompts] ||= {}
       conf[:watsonx_api_key] = ENV["WATSONX_API_KEY"] if ENV.key?("WATSONX_API_KEY")
       conf[:watsonx_project_id] = ENV["WATSONX_PROJECT_ID"] if ENV.key?("WATSONX_PROJECT_ID")
       conf[:watsonx_model] = ENV["WATSONX_MODEL"] if ENV.key?("WATSONX_MODEL")
-      conf[:yandex_api_key] = ENV["YANDEX_API_KEY"] if ENV.key?("YANDEX_API_KEY")
       conf
     end
   end

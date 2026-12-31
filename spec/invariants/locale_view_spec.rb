@@ -15,13 +15,13 @@ RSpec.describe "LocaleView" do
       expect(selected.keys.map { |locale, path, _| "#{locale}:#{path}" }).to match_array(expected_keys)
     end
 
-    it "returns the same forest as data_forest" do
-      expect(task.data_view.to_siblings.to_hash).to eq silence_deprecation { task.data_forest.to_hash }
+    it "returns the same forest as merging the stored trees" do
+      expect(task.data_view.to_siblings.to_hash).to eq merged_forest(task).to_hash
     end
 
-    it "copies the same forest as data_forest with locale_forest_copy, its replacement" do
+    it "copies the same forest as merging the stored trees with locale_forest_copy" do
       expected = nil
-      silence_deprecation { capture_stderr { expected = task.data_forest } }
+      capture_stderr { expected = merged_forest(task) }
       copy = nil
       capture_stderr { copy = task.locale_forest_copy.to_siblings(keep_empty: true) }
       expect(copy.to_hash).to eq expected.to_hash
@@ -113,24 +113,24 @@ RSpec.describe "LocaleView" do
       "config/locales/de.yml" => {"de" => {"a" => {"b" => "B"}}, "am" => nil}.to_yaml
     )
 
-    it "merges the locale's roots in the order data_forest does, with the same warnings" do
+    it "merges the locale's roots in the order of the files, with the same warnings" do
       expected = nil
-      main_warnings = silence_deprecation { capture_stderr { expected = I18n::Tasks::BaseTask.new.data_forest.to_hash } }
+      merge_warnings = capture_stderr { expected = merged_forest(I18n::Tasks::BaseTask.new).to_hash }
       view = I18n::Tasks::BaseTask.new.data_view
       view_warnings = capture_stderr { expect(view.to_siblings.to_hash).to eq expected }
-      expect(view_warnings).to eq main_warnings
-      expect(main_warnings).to include "'de.a' was a leaf, now has children"
+      expect(view_warnings).to eq merge_warnings
+      expect(merge_warnings).to include "'de.a' was a leaf, now has children"
     end
 
     it "copies the merged locales into a LocaleForest with the same warnings, and merges again on next use" do
       expected = nil
-      main_warnings = silence_deprecation do
-        capture_stderr { expected = I18n::Tasks::Data::LocaleForest.from_siblings(I18n::Tasks::BaseTask.new.data_forest) }
+      merge_warnings = capture_stderr do
+        expected = I18n::Tasks::Data::LocaleForest.from_siblings(merged_forest(I18n::Tasks::BaseTask.new))
       end
       before = stored_nodes_snapshot(task)
       view = task.data_view
       forest = nil
-      expect(capture_stderr { forest = view.to_locale_forest }).to eq main_warnings
+      expect(capture_stderr { forest = view.to_locale_forest }).to eq merge_warnings
       expect(forest.to_hash).to eq expected.to_hash
       expect(forest.to_hash).to include("am" => {}, "de" => {"a" => {"b" => "B"}})
       forest.each_locale { |_locale, tree| tree.nodes { |node| node.data[:changed] = true } }
@@ -166,13 +166,9 @@ RSpec.describe "LocaleView" do
     end
   end
 
-  # data_forest is deprecated, but still the reference for how the view merges a locale's roots
-  def silence_deprecation
-    already = I18n::Tasks::Logging::DEPRECATED_METHODS_WARNED.include?("data_forest")
-    I18n::Tasks::Logging::DEPRECATED_METHODS_WARNED << "data_forest"
-    yield
-  ensure
-    I18n::Tasks::Logging::DEPRECATED_METHODS_WARNED.delete("data_forest") unless already
+  # The reference for how the view merges a locale's roots: every root, in the order the files are read
+  def merged_forest(task)
+    task.locales.inject(task.empty_forest) { |forest, locale| forest.merge! task.data[locale] }
   end
 
   def capture_stderr

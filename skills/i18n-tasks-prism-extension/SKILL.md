@@ -1,17 +1,18 @@
 ---
 name: i18n-tasks-prism-extension
-description: Write, port or debug an i18n-tasks Prism extension (its match or scopes method), so that i18n-tasks finds the translation keys used by a project's own helpers (e.g. `page_title(".title")`, `It.it("key")`, `I18nUtils.optional_t(key)`) or the relative keys of cells and components. Use when keys used through custom methods show up as unused or missing, or when porting `ast_matchers` or `receiver_messages` from the whitequark/parser scanner, which the Prism scanner does not read.
+description: Write, port or debug an i18n-tasks Prism extension (its match or scopes method), so that i18n-tasks finds the translation keys used by a project's own helpers (e.g. `page_title(".title")`, `It.it("key")`, `I18nUtils.optional_t(key)`) or the relative keys of cells and components. Use when keys used through custom methods show up as unused or missing, or when porting `ast_matchers` or `receiver_messages`, which i18n-tasks 2.0 removed.
 ---
 
 # Writing an i18n-tasks Prism extension
 
-When `search.mode` is set to `"rails"` or `"ruby"`, i18n-tasks finds used keys by scanning Ruby with Prism.
+i18n-tasks finds used keys by scanning Ruby with Prism.
 It knows `t`, `I18n.t` and, in Rails mode, Rails helpers such as `human_attribute_name`. Calls to a project's own
 helpers need an **extension**: a Ruby class listed in `search.extensions` that implements `match`. The reference is
 [references/prism-extensions.md](references/prism-extensions.md), next to this file. It describes i18n-tasks `main`.
 Check the project's version first (`bundle exec i18n-tasks --version`):
 
-- 1.4.0 or later: follow this skill. If the project has extensions that subclass `PrismExtensions`, port them as
+- 2.0 or later: follow this skill.
+- 1.4: follow this skill, and set `search.mode`: without it, 1.4 does not use Prism. If the project has extensions that subclass `PrismExtensions`, port them as
   "Porting from PrismExtensions" in the reference says.
 - 1.3.x: there is no `Extensions` module yet. Upgrade, or follow
   [the skill of 1.3.0](https://github.com/glebm/i18n-tasks/blob/v1.3.0/skills/i18n-tasks-prism-extension/SKILL.md).
@@ -114,17 +115,17 @@ apps), in production, where i18n-tasks is usually not installed: the app would c
 has extensions in `lib/i18n_tasks/`, move them and update the `require`, or add `i18n_tasks` to
 `config.autoload_lib(ignore: ...)` in `config/application.rb`.
 
-The Prism scanner does not read `ast_matchers` or `receiver_messages`, and only warns that they are deprecated. Port parser matchers (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and `receiver_messages` to the
-classes above, list those in `extensions`, and remove the old entries once `search.mode` is set. Remove `AstMatchers::RailsModelMatcher` and `DefaultI18nSubjectMatcher` then too: the Rails mode
-handles both. With `mode: "ruby"`, both are ignored: use `mode: "rails"` for Rails code.
+`ast_matchers` and `receiver_messages` were for the scanner that i18n-tasks 2.0 removed, which stops with an error if they
+are set. Port parser matchers (`AstMatchers::BaseMatcher`, `MessageReceiversMatcher`) and `receiver_messages` to the
+classes above, list those in `extensions`, and remove the old entries. Remove `AstMatchers::RailsModelMatcher` and
+`DefaultI18nSubjectMatcher` too: the Rails mode, which is the default, handles both. `mode: "ruby"` does not.
 
 ## 5. Check it
 
 1. Run `bundle exec i18n-tasks find <key>` for a key used only through the helper: it must list the call.
 2. Run `bundle exec i18n-tasks unused` and `missing` before and after adding the extension. Keys used through the
    helper should leave `unused`, and no unrelated keys should change. Explain every difference.
-3. Check that `ast_matchers` and `receiver_messages` hold nothing that the new extensions do not replace: the Prism
-   scanner ignores them, and i18n-tasks 2.0 removes them.
+3. Check that `ast_matchers` and `receiver_messages` held nothing that the new extensions do not replace.
 4. If the project has specs for its tooling, add one that scans a small file:
 
    ```ruby

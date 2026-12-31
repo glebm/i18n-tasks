@@ -55,7 +55,7 @@ data:
 # Find translate calls
 search:
   ## Scan Ruby and ERB files with Prism: "rails" also handles controllers, mailers, models and views as Rails does, and
-  ## "ruby" is for projects without Rails. Without `mode`, a deprecated scanner is used, which i18n-tasks 2.0 removes.
+  ## "ruby" is for projects without Rails. The default is "rails".
   mode: "rails"
 
   ## Paths or `Find.find` patterns to search in:
@@ -71,7 +71,7 @@ search:
   #   - app/presenters
   #   - app/views
 
-  ## Directories where method names which should not be part of a relative key resolution.
+  ## Directories where method names which should not be part of a relative key resolution, in the same files as `relative_roots`.
   # By default, if a relative translation is used inside a method, the name of the method will be considered part of the resolved key.
   # Directories listed here will not consider the name of the method part of the resolved key
   #
@@ -121,7 +121,6 @@ search:
 #   # Get an API key and subscription at https://www.deepl.com/pro to use DeepL Pro
 #   deepl_api_key: "48E92789-57A3-466A-9959-1A1A1A1A1A1A"
 #   # deepl_host: "https://api.deepl.com"
-#   # deepl_version: "v2" # deepl-rb 3.x only (deprecated)
 #   # deepl_glossary_ids:
 #   #   - uuid
 #   # add additional options to the DeepL.translate call: https://www.deepl.com/docs-api/translate-text/translate-text/
@@ -131,7 +130,7 @@ search:
 #   openai_api_key: "sk-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
 #   # openai_model: "gpt-6-luna" # see https://developers.openai.com/api/docs/models
 #   # openai_reasoning_effort: none # default: none for gpt-6-luna, not sent for other models
-#   # openai_temperature: 0.0 # Controls randomness in responses (0.0-2.0), default: 0.0
+#   # openai_temperature: 0.0 # Controls randomness in responses (0.0-2.0), default: 0.0 with reasoning effort none, otherwise not sent
 #   # may contain `%{from}` and `%{to}`, which will be replaced by source and target locale codes, respectively (using `Kernel.format`)
 #   # openai_system_prompt: >-
 #   #   You are a professional translator that translates content from the %{from} locale
