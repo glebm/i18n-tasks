@@ -102,7 +102,21 @@ module I18n
             end
           end
         end
+        override_keys(locale, root).each { |key| add_resolved_key_and_references!(extra ||= UsedPaths.new, key, locale, root) }
         extra
+      end
+
+      # Looks the keys up by path, as an app has many chains and most of their keys do not exist.
+      # @return [Array<String>] the first key that the locale has of each chain in {#optional_key_chains}
+      def override_keys(locale, root)
+        nodes = root ? root.children : locale_tree_view(locale)
+        external_nodes = data.external(locale)[locale.to_s]&.children
+        return [] if nodes.nil?
+
+        optional_key_chains.filter_map { |paths|
+          path = paths.find { |candidate| stored_value?(nodes.dig(*candidate)) || external_nodes&.dig(*candidate) }
+          path.to_s if path && stored_value?(nodes.dig(*path))
+        }.uniq
       end
 
       # The first key that exists in each chain counts as used.
