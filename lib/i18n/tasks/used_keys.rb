@@ -70,9 +70,10 @@ module I18n::Tasks
     # root, without the root.
     # @param strict [Boolean, nil] if true, dynamic keys are excluded. True by default, as missing and unused need;
     #   nil uses `search.strict`.
+    # @param references [Boolean] false for the keys as they are in the source
     # @return [Data::Tree::Siblings] a key tree (no `used` root)
-    def used_key_tree(strict: true)
-      build_used_key_tree(strict: strict)
+    def used_key_tree(strict: true, references: true)
+      references ? build_used_key_tree(strict: strict) : used_key_tree_from_source(strict: strict)
     end
 
     # @return [Data::Tree::Siblings] the keys found by the scanners, with their occurrences, under a `used` root.

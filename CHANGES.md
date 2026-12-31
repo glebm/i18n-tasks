@@ -15,6 +15,7 @@
 - If you translate with DeepL, use `deepl-rb` 4.x, and map the target locales `en` and `pt` to a variant such as `en-US` in `deepl_locale_aliases`. Both now stop with an error. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If you translate with Google and set `translation.api_key`, rename it to `google_translate_api_key`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+- If your locale files have [reference keys](https://github.com/glebm/i18n-tasks/blob/main/README.md#reference-keys), `missing` and `unused` may list more keys. Run `add-missing` before `remove-unused`. See [UPGRADING.md](https://github.com/glebm/i18n-tasks/blob/main/UPGRADING.md#from-14-to-20). [#928](https://github.com/glebm/i18n-tasks/pull/928)
 - `health` can fail on a project that did not change: it now fails if Ruby or ERB files have relative keys that it cannot resolve, such as `t(".title")` in a cell, a helper or a controller concern. It lists them. Use the full key, name it in an `i18n-tasks-use` comment, or add an extension with [`scopes`](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md#scopes). [#930](https://github.com/glebm/i18n-tasks/pull/930)
 
 ### Added
@@ -30,6 +31,11 @@
 - `translate-missing --backend=openai` sends a temperature only if `openai_temperature` is set or the reasoning effort is `none`, so that models that always reason work with `openai_model` alone. See _Upgrading_. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - The `yandex` backend is gone. Yandex turned off its free API in 2020. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - The `BaseTask` methods that 1.3 and 1.4 deprecated are gone. [#926](https://github.com/glebm/i18n-tasks/pull/926)
+
+### Fixed
+
+- `missing` and `unused` follow reference keys (`alias: :section`) in each locale, as I18n does. This fixes the known issue in 1.4.0, where `add-missing` could replace translations, and `remove-unused` deleting translations that are used through several references. [#928](https://github.com/glebm/i18n-tasks/pull/928)
+- `missing` reports a key without a translation when another call that uses the same key finds a text under a fallback key. [#928](https://github.com/glebm/i18n-tasks/pull/928)
 
 ## v1.4.0
 

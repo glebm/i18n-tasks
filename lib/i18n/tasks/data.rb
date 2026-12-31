@@ -3,6 +3,7 @@
 require "i18n/tasks/data/file_system"
 require "i18n/tasks/data/locale_forest"
 require "i18n/tasks/data/locale_view"
+require "i18n/tasks/key_lookup"
 
 module I18n::Tasks
   module Data
@@ -91,6 +92,11 @@ module I18n::Tasks
 
     def external_key?(key, locale = base_locale)
       data.external(locale)[locale.to_s][key]
+    end
+
+    # @return [KeyLookup]
+    def key_lookup(locale, stored: locale_tree_view(locale))
+      KeyLookup.new(stored: stored, external: data.external(locale)[locale.to_s]&.children)
     end
 
     # Normalize all the locale data in the store (by writing to the store).
