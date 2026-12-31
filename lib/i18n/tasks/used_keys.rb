@@ -145,6 +145,29 @@ module I18n::Tasks
                          "`mode: \"rails\"`, or `mode: \"ruby\"` without Rails, under `search`"
     end
 
+    # The relative keys in the source that cannot be resolved, for the caller to report: the scan no longer warns about them.
+    # Not those that an `i18n-tasks-use` comment names. See {Scanners::ScannerMultiplexer#unresolved_relative_keys}.
+    # @return [Array<Scanners::RubyScanner::UnresolvedKey>]
+    def unresolved_relative_keys
+      @warned_unresolved_relative_keys = true
+      used_key_occurrences(true)
+      scanner = scanner(strict: true)
+      # A scanner of your own may have only #keys
+      scanner.respond_to?(:unresolved_relative_keys) ? scanner.unresolved_relative_keys : []
+    end
+
+    # @param unresolved [Array<Scanners::RubyScanner::UnresolvedKey>] not empty
+    # @param limit [Integer] how many places to list
+    # @return [String] which keys cannot be resolved, and what to do about it
+    def unresolved_relative_keys_message(unresolved, limit: unresolved.size)
+      places = unresolved.first(limit).map { |u| "  #{u.path}:#{u.line_num} #{u.key}" }
+      places << "  and #{unresolved.size - limit} more" if unresolved.size > limit
+      "Could not resolve #{unresolved.size} relative #{(unresolved.size == 1) ? "key" : "keys"}. The full keys " \
+        "may look unused, and `remove-unused` would delete them:\n#{places.join("\n")}\n" \
+        "Use the full key, or name it in a comment: `# i18n-tasks-use t(\"users.show.title\")`. For a folder such " \
+        "as app/cells, add an extension with `scopes`: #{Scanners::RubyScanner::PRISM_EXTENSIONS_DOC}#scopes"
+    end
+
     # @return [Boolean] whether the key is potentially used in a code expression such as `t("category.#{category_key}")`
     def used_in_expr?(key)
       !!(key =~ expr_key_re)
@@ -271,12 +294,7 @@ module I18n::Tasks
       return if unresolved.empty? || @warned_unresolved_relative_keys
 
       @warned_unresolved_relative_keys = true
-      places = unresolved.first(UNRESOLVED_KEYS_SHOWN).map { |u| "  #{u.path}:#{u.line_num} #{u.key}" }
-      places << "  and #{unresolved.size - places.size} more" if unresolved.size > places.size
-      log_warn "Could not resolve #{unresolved.size} relative #{(unresolved.size == 1) ? "key" : "keys"}. The full keys " \
-               "may look unused, and `remove-unused` would delete them:\n#{places.join("\n")}\n" \
-               "Use the full key, or name it in a comment: `# i18n-tasks-use t(\"users.show.title\")`. For a folder such " \
-               "as app/cells, add an extension with `scopes`: #{Scanners::RubyScanner::PRISM_EXTENSIONS_DOC}#scopes"
+      log_warn unresolved_relative_keys_message(unresolved, limit: UNRESOLVED_KEYS_SHOWN)
     end
 
     # Puts the key tree under a `used` root in place, without copying it.

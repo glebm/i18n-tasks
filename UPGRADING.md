@@ -61,8 +61,8 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
    | --- | --- |
    | `t(".key")` in a cell, a presenter, a component outside `app/components`, or another folder of `relative_roots` | Add an extension with [`scopes`](https://github.com/glebm/i18n-tasks/blob/main/skills/i18n-tasks-prism-extension/references/prism-extensions.md#scopes). The key is in use |
    | Your own translation helper | Add an extension with `match`. The key is in use |
-   | `t(".key")` in a controller concern | Rails looks the key up under the controller and action that run it, which i18n-tasks cannot see. Add those keys to `ignore_unused`, or use full keys |
-   | `t(".key")` in a helper | Rails looks the key up under the view that calls the helper. Use a full key, or add the view's key to `ignore_unused` |
+   | `t(".key")` in a controller concern | Rails looks the key up under the controller and action that run it, which i18n-tasks cannot see. Name those keys in comments, such as `# i18n-tasks-use t("posts.index.title")`, or use full keys. With only `ignore_unused`, `health` fails in 2.0 |
+   | `t(".key")` in a helper | Rails looks the key up under the view that calls the helper. Use a full key, or name the view's key in an `i18n-tasks-use` comment. With only `ignore_unused`, `health` fails in 2.0 |
    | `t(".key")` in a private controller method | Rails uses the action that calls it. If that key is now missing, the app was missing it before too: add it |
    | Nowhere | It is unused, and can be removed |
 
@@ -103,11 +103,14 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
 ## From 1.4 to 2.0
 
 **Upgrade to 1.4 first, and follow the steps above.** 2.0 removes what 1.4 warns about, and has no `check-prism` to compare
-the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only two things can change:
+the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only three things can change:
 
 - **You translate with OpenAI, and set `openai_model` to anything but `gpt-6-luna` without an `openai_reasoning_effort`:**
   2.0 no longer sends `temperature: 0` for you. Set `openai_temperature: 0` to keep it. Leave it out for models that always
   reason, which reject it.
+- **You have relative keys that Prism cannot resolve**, such as `t(".title")` in a cell, a helper or a controller concern:
+  `health` now lists them and fails, and other commands warn. Step 5 above says what to do for each. `ignore_unused` does
+  not count, as it does not say which key the code uses.
 - **You have code that uses i18n-tasks from Ruby**, such as a custom scanner or task: see the last table below.
 
 2.0 stops with an error that names the setting, the method or the locale if you missed one of these:

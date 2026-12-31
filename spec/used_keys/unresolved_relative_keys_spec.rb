@@ -160,4 +160,30 @@ RSpec.describe "Warning about relative keys that Prism cannot resolve" do
 
     expect(warning.scan(/ (\.\S+)$/).flatten).to eq([".c"])
   end
+
+  describe "health" do
+    def health(source)
+      write("config/locales/en.yml" => {"en" => {"x" => {"a" => "A"}}}.to_yaml, "app/helpers/a_helper.rb" => source)
+      TestCodebase.run_cmd("normalize")
+      result = nil
+      stderr = TestCodebase.capture_stderr { TestCodebase.capture_stdout { result = TestCodebase.run_cli("health") } }
+      [result, stderr]
+    end
+
+    it "fails and lists every key, without the warning" do
+      result, stderr = health("t('x.a')\n#{(1..7).map { |i| "t('.k#{i}')\n" }.join}")
+
+      expect(result).to eq(:exit1)
+      expect(stderr.scan("Could not resolve 7 relative keys.").size).to eq(1)
+      expect(stderr.scan(/^  \S+:\d+ (\S+)$/).flatten).to eq((1..7).map { |i| ".k#{i}" })
+      expect(stderr).not_to include("[WARN]")
+    end
+
+    it "passes if a comment names the key" do
+      result, stderr = health("# i18n-tasks-use t('x.a')\nt('.a')\n")
+
+      expect(result).to be_nil
+      expect(stderr).not_to include("Could not resolve")
+    end
+  end
 end

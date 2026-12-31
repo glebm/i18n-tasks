@@ -107,6 +107,7 @@ Run `bundle exec i18n-tasks` to get the list of all the tasks with short descrip
 ### Check health
 
 `bundle exec i18n-tasks health` checks if any keys are missing or not used,
+that all [relative keys](#relative-keys) can be resolved,
 that interpolation variables are consistent across locales,
 and that all the locale files are normalized (auto-formatted):
 
@@ -788,7 +789,7 @@ If the host rejects `response_format`, remove that line: not every host supports
 ✔ Keys relative to `controller.action_name` in Rails controllers are supported. The closest `def` name is used.
 
 In Ruby and ERB files, `i18n-tasks` warns about relative keys that it cannot resolve, such as `t(".title")` in a cell, a
-helper or a controller concern, because `unused` may then list the full key. Use the full key, or name it in a magic
+helper or a controller concern, because `unused` may then list the full key, and `health` fails. Use the full key, or name it in a magic
 comment, such as `# i18n-tasks-use t("users.show.title")`, in any Ruby or ERB file. For a folder such as `app/cells`, add
 an [extension with `scopes`](#usage-search).
 
