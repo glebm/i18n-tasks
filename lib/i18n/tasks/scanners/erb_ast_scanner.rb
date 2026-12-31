@@ -37,7 +37,7 @@ module I18n::Tasks::Scanners
     def process_code(path, code, content, start)
       return [] if code.strip.empty? # skip empty ERB tags
 
-      process_prism_results(path, Prism.parse(code, **PRISM_PARSE_OPTIONS)).map do |key, occurrence|
+      process_prism_results(path, Prism.parse(code, **PRISM_PARSE_OPTIONS), first_line: first_line(content, start)).map do |key, occurrence|
         [
           key,
           occurrence_from_position(
@@ -61,7 +61,7 @@ module I18n::Tasks::Scanners
       # inside them are relevant. Turn every line into a Ruby comment so that
       # commented-out code (e.g. `<%# t("key") %>`) is not reported as used.
       parsed = Prism.parse(code.each_line.map { |line| "##{line.sub(/\A[ \t#]*/, "")}" }.join, **PRISM_PARSE_OPTIONS)
-      process_prism_results(path, parsed).map do |key, occurrence|
+      process_prism_results(path, parsed, first_line: first_line(content, start)).map do |key, occurrence|
         [
           key,
           occurrence_from_position(
@@ -76,6 +76,10 @@ module I18n::Tasks::Scanners
           )
         ]
       end
+    end
+
+    def first_line(content, start)
+      -> { content[0...start].count("\n") + 1 }
     end
   end
 end

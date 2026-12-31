@@ -21,6 +21,9 @@ module I18n::Tasks::Scanners
     PRISM_EXTENSIONS_DOC = "https://github.com/glebm/i18n-tasks/blob/main/" \
                            "skills/i18n-tasks-prism-extension/references/prism-extensions.md"
 
+    # A relative key that no extension resolves, as written, e.g. ".title".
+    UnresolvedKey = Struct.new(:path, :line_num, :key)
+
     MODES = %w[rails ruby].freeze
 
     # @param config [Hash] a scanner's config
@@ -36,7 +39,17 @@ module I18n::Tasks::Scanners
     def initialize(**args)
       super
       @mode = self.class.mode(config)
+      @unresolved_relative_keys = []
+      @comment_keys = []
     end
+
+    # Filled by {#keys}.
+    # @return [Array<UnresolvedKey>] the relative keys that were skipped, as nothing says what they are relative to.
+    attr_reader :unresolved_relative_keys
+
+    # Filled by {#keys}.
+    # @return [Array<String>] the keys named in `i18n-tasks-use` comments.
+    attr_reader :comment_keys
 
     protected
 
@@ -59,7 +72,8 @@ module I18n::Tasks::Scanners
 
     # This method handles only parsing to be able to test it properly.
     # Therefore it cannot handle the parsing itself.
-    def process_prism_results(path, parse_results)
+    # @param first_line [Proc] the line of the file that the parsed code starts on, read only for unresolved keys
+    def process_prism_results(path, parse_results, first_line: -> { 1 })
       if parse_results.respond_to?(:attach_comments!) && parse_results.source.source.include?(MAGIC_COMMENT_MARKER)
         parse_results.attach_comments!
       end
@@ -91,11 +105,27 @@ module I18n::Tasks::Scanners
         program.accept(comment_visitor)
 
         comment_visitor.process.each do |translation_call|
-          translation_calls << translation_call.with_node(comment).with_plural(nil)
+          translation_calls << translation_call.with_comment_node(comment)
         end
       end
 
-      translation_calls.filter_map { |translation_call| translation_call.occurrence(path) }
+      record_unresolved_relative_keys(path, translation_calls, first_line)
+      translation_calls.filter_map do |translation_call|
+        occurrence = translation_call.occurrence(path)
+        @comment_keys.concat(occurrence.last.candidate_keys) if occurrence && translation_call.comment
+        occurrence
+      end
+    end
+
+    def record_unresolved_relative_keys(path, translation_calls, first_line)
+      unresolved, others = translation_calls.select(&:relative_key?).partition(&:unresolved_relative_key?)
+      unresolved.each do |call|
+        # A call in a private method of a controller is resolved in the actions that call the method
+        next if others.any? { |other| other.node.equal?(call.node) && other.key == call.key }
+
+        line_num = first_line.call + call.node.location.start_line - 1
+        @unresolved_relative_keys << UnresolvedKey.new(path, line_num, call.key)
+      end
     end
 
     def prism_model_hierarchy(parsed)

@@ -16,6 +16,11 @@
 - If you translate with Google and set `translation.api_key`, rename it to `google_translate_api_key`. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 - If your own code uses the `parser` or `ast` gem, add it to your `Gemfile`: i18n-tasks no longer installs them. [#926](https://github.com/glebm/i18n-tasks/pull/926)
 
+### Added
+
+- Prism: commands that scan the source warn once about relative keys they cannot resolve, such as `t(".title")` in a cell, a helper or a controller concern, and list the first few. The full keys may look unused, so `remove-unused` could delete them. [#930](https://github.com/glebm/i18n-tasks/pull/930)
+  - To stop the warning, use the full key, name it in an `i18n-tasks-use` comment in any Ruby or ERB file, or add an extension with `scopes`.
+
 ### Changed
 
 - `remove-unused` stops with an error if `search.mode` is not set. The config template sets it. [#926](https://github.com/glebm/i18n-tasks/pull/926)

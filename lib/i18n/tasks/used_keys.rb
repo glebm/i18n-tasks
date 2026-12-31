@@ -50,6 +50,9 @@ module I18n::Tasks
       receiver_messages: "use an extension in `search.extensions`"
     }.freeze
 
+    # How many places the warning about unresolved relative keys lists
+    UNRESOLVED_KEYS_SHOWN = 5
+
     REMOVED_SCANNERS = /\A(?:::)?I18n::Tasks::Scanners::(?:RubyAst|Prism)Scanner\z/
 
     # Find all keys in the source and return a forest with the keys in absolute form and their occurrences.
@@ -245,7 +248,11 @@ module I18n::Tasks
       (@keys_used_in_source_tree ||= {})[strict?(strict)] ||= begin
         used = []
         hints = []
-        scanner(strict: strict).keys.each do |key_occurrences|
+        scanner = scanner(strict: strict)
+        found = scanner.keys
+        # A scanner of your own may have only #keys
+        warn_unresolved_relative_keys(scanner.unresolved_relative_keys) if scanner.respond_to?(:unresolved_relative_keys)
+        found.each do |key_occurrences|
           occurrences = key_occurrences.occurrences
           # Most keys have no hints: keep them as they are
           next used << key_occurrences if occurrences.none?(&:hint)
@@ -256,6 +263,20 @@ module I18n::Tasks
         end
         [used.freeze, hints.freeze].freeze
       end
+    end
+
+    # Warns once, although commands such as `unused` scan twice, with and without `strict`.
+    # @param unresolved [Array<Scanners::RubyScanner::UnresolvedKey>]
+    def warn_unresolved_relative_keys(unresolved)
+      return if unresolved.empty? || @warned_unresolved_relative_keys
+
+      @warned_unresolved_relative_keys = true
+      places = unresolved.first(UNRESOLVED_KEYS_SHOWN).map { |u| "  #{u.path}:#{u.line_num} #{u.key}" }
+      places << "  and #{unresolved.size - places.size} more" if unresolved.size > places.size
+      log_warn "Could not resolve #{unresolved.size} relative #{(unresolved.size == 1) ? "key" : "keys"}. The full keys " \
+               "may look unused, and `remove-unused` would delete them:\n#{places.join("\n")}\n" \
+               "Use the full key, or name it in a comment: `# i18n-tasks-use t(\"users.show.title\")`. For a folder such " \
+               "as app/cells, add an extension with `scopes`: #{Scanners::RubyScanner::PRISM_EXTENSIONS_DOC}#scopes"
     end
 
     # Puts the key tree under a `used` root in place, without copying it.

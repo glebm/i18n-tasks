@@ -787,6 +787,11 @@ If the host rejects `response_format`, remove that line: not every host supports
 
 ✔ Keys relative to `controller.action_name` in Rails controllers are supported. The closest `def` name is used.
 
+In Ruby and ERB files, `i18n-tasks` warns about relative keys that it cannot resolve, such as `t(".title")` in a cell, a
+helper or a controller concern, because `unused` may then list the full key. Use the full key, or name it in a magic
+comment, such as `# i18n-tasks-use t("users.show.title")`, in any Ruby or ERB file. For a folder such as `app/cells`, add
+an [extension with `scopes`](#usage-search).
+
 ### Plural keys
 
 ✔ Plural keys, such as `key.{one,many,other,...}` are fully supported.

@@ -330,7 +330,7 @@ module I18n::Tasks::Scanners::PrismScanners
         # Process and remap the found translation calls to be for the found comment
         visitor.process.each do |comment_node|
           parent.add_translation_call(
-            comment_node.with_parent(parent).with_node(commented_node(node, comment)).with_plural(nil)
+            comment_node.with_parent(parent).with_comment_node(commented_node(node, comment))
           )
         end
       end
