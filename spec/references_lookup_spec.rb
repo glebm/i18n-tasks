@@ -2,7 +2,6 @@
 
 require "spec_helper"
 
-# `missing` and `unused` follow the references of each locale, as I18n does
 RSpec.describe "References in missing and unused" do
   include CaptureStd
 
@@ -130,7 +129,6 @@ RSpec.describe "References in missing and unused" do
         end
       end
 
-      # The target is needed once `add-missing` copies the reference to the locale that lacks it
       context "with a reference in one locale and the text of its target only in the other" do
         let(:en) { {"link" => :target} }
         let(:de) { {"target" => "Ziel"} }

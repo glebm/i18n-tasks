@@ -94,7 +94,7 @@ module I18n::Tasks
       data.external(locale)[locale.to_s][key]
     end
 
-    # @return [KeyLookup] finds the keys that the source reads in the locale
+    # @return [KeyLookup]
     def key_lookup(locale, stored: locale_tree_view(locale))
       KeyLookup.new(stored: stored, external: data.external(locale)[locale.to_s]&.children)
     end

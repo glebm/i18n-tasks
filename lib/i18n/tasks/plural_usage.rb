@@ -18,8 +18,8 @@ module I18n::Tasks
   # cannot read: a relative key in a helper, a dynamic `scope:`, or, in HAML or Slim, anything but a literal key.
   class PluralUsage
     # @param candidates [Set<String>] the plural groups that lack forms in the base locale
-    # @param used [Data::Tree::Siblings] the used key tree (strict, with the keys in the source)
-    # @param lookups [Array<KeyLookup>] of each locale, to find the groups that are used through references
+    # @param used [Data::Tree::Siblings] the used key tree (strict, `references: false`)
+    # @param lookups [Array<KeyLookup>] of each locale
     # @param hints [Array<Scanners::Results::KeyOccurrences>] see {Scanners::Results::Occurrence#hint}
     # @param replace_key_exp [#call] replaces the interpolations of a dynamic key, e.g. UsedKeys#replace_key_exp
     # @param log [#call, nil] called with a message for each group that a dynamic key keeps in the report

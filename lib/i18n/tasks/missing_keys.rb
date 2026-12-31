@@ -118,7 +118,7 @@ module I18n::Tasks
       locale_tree_view(compared_to).select_key_paths do |path, node|
         # a plural form is present if its group is
         path = plural_group_of(path, node) || path
-        # A key below a reference in this locale (`link.title`, with `link: :section`) would replace the reference
+        # Adding a key below a reference would replace the reference
         !lookup.key?(path) && !lookup.below_reference?(path) && !ignore_key?(path.to_s, :missing, locale)
       end.tap do |tree|
         tree.leaves do |node|
@@ -134,12 +134,9 @@ module I18n::Tasks
 
     # keys used in the code missing translations in locale
     #
-    # A call is reported under the keys to add for it, the first of these that there are:
-    # - the keys that the base locale reads, references included, as {#missing_diff_keys} does: translating a more
-    #   specific key would hide a later translation of those
-    # - the key that a reference of the locale leads to (`target`, with `link: :target`)
-    # - the key in the source
-    # @param used [Siblings] the key tree from {#used_key_tree}, with `references: false`: the keys in the source.
+    # A call is reported under the keys that the base locale reads for it, if any, as {#missing_diff_keys} does:
+    # translating a more specific key would hide a later translation of those.
+    # @param used [Siblings] the key tree from {#used_key_tree}, with `references: false`.
     # @return [Siblings] a key tree
     def missing_used_keys(locale, used = used_key_tree(references: false), calls: used_key_calls(used),
       lookup: key_lookup(locale), base_lookup: key_lookup(base_locale))
@@ -232,17 +229,13 @@ module I18n::Tasks
 
     private
 
-    # @return [Array<Array(KeyPath, Node, Occurrence, Array<KeyPath>)>] the calls in the source: the path and the node
-    #   that each is under in the used key tree, and the keys it may read. Parsed once for all the locales.
+    # @return [Array<Array(KeyPath, Node, Occurrence, Array<KeyPath>)>] each call, with the keys it may read
     def used_key_calls(used)
       used.key_paths.flat_map do |path, node|
         (node.data[:occurrences] || []).map { |occurrence| [path, node, occurrence, KeyLookup.candidates(occurrence, path)] }
       end
     end
 
-    # @param result [KeyLookup::Result]
-    # @return [Boolean] whether a call without a translation is not reported: one of the keys in the source is
-    #   ignored, or the references in the locale lead to no key that could be added
     def missing_ignored?(locale, candidates, result)
       if result.broken
         warn_broken_reference(locale, result.steps.first)
@@ -251,10 +244,9 @@ module I18n::Tasks
       candidates.any? { |key| ignore_key?(key.to_s, :missing, locale) }
     end
 
-    # @return [Array<KeyPath>] the keys that the locale needs for a call without a translation
     def missing_keys_to_add(path, candidates, result, lookup, base_lookup)
       unless lookup.equal?(base_lookup)
-        # References that go in a circle are read more than once
+        # Circular references are read more than once
         steps = base_lookup.resolve(result.target ? [result.target] : candidates).steps.uniq
         # `link` and `target`, when the base locale has `link: :target` and this locale has neither
         return steps.reject { |key| lookup.key?(key) || lookup.below_reference?(key) } if steps.any? && !lookup.key?(steps.first)
@@ -262,9 +254,8 @@ module I18n::Tasks
       [result.target || path]
     end
 
-    # @param kept [Hash{Node => Array<Occurrence>}] the nodes of `used` to report, with the calls that lack a translation
-    # @param moved [Hash{KeyPath => Hash}] the data of the keys to report in place of those in the source
-    # @return [Siblings] a key tree
+    # @param kept [Hash{Node => Array<Occurrence>}] the calls to report under their key in the source
+    # @param moved [Hash{KeyPath => Hash}] node data of the other keys to report
     def missing_calls_tree(used, kept, moved)
       nodes = Set.new.compare_by_identity
       kept.each_key { |node| Data::Tree::Traversal.add_with_ancestors(nodes, node) }

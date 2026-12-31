@@ -43,9 +43,8 @@ module I18n
 
       # @return [Data::LocaleForest] the unused keys of each root in the locale's data: the locale itself, and any
       #   locale that is not configured. Reads the stored trees without copying them: only the selected keys are.
-      # @param used_keys [Data::Tree::Siblings, nil] the key tree from {#used_key_tree}, with the keys in the source.
+      # @param used_keys [Data::Tree::Siblings, nil] the key tree from {#used_key_tree}.
       # @param used_paths [UsedPaths, nil] the used keys, given instead of `used_keys`.
-      # @param calls [UsedCalls, nil] the calls in the source, for `used_keys`.
       def unused_locale_forest_for(locale, strict:, used_keys: nil, used_paths: nil,
         calls: used_keys && used_calls(used_keys))
         locale_str = locale.to_s
@@ -104,30 +103,25 @@ module I18n
         extra_used_paths&.cover?(path) || false
       end
 
-      # The calls in the source, to find the keys that they read in each locale.
+      # Finds the keys that the calls in the source read in each locale.
       class UsedCalls
-        # @param used_keys [Data::Tree::Siblings] the key tree from {UsedKeys#used_key_tree}, with the keys in the source
-        # @param lookups [Array<KeyLookup>] of all the locales
         def initialize(used_keys, lookups)
           @lookups = lookups.select(&:references?)
-          # The same for each locale, so looked up once: there may be a hundred locales with references
+          # Memoized, as there may be a hundred locales with references
           @steps_in_any_locale = Hash.new do |hash, candidates|
-            # The target too, if only this locale has a text for it
+            # Another locale may have the text of the target
             hash[candidates] = @lookups.map { |lookup| lookup.resolve(candidates) }
               .flat_map { |result| result.steps + [result.target].compact }.uniq
           end
           @references_in_any_locale = Hash.new do |hash, section|
             hash[section] = @lookups.flat_map { |lookup| lookup.references_under(section) }.uniq
           end
-          # The keys that each call reads, and whether they are others than the key in the source
+          # The value is whether the keys differ from the key in the source
           @calls = {}
           add_calls(used_keys, KeyPath::EMPTY)
         end
 
-        # The keys in the source are used as they are. These are the others: the candidate keys that the calls read in
-        # the locale, and the targets of references.
-        # @param lookup [KeyLookup] of the locale
-        # @return [UsedPaths]
+        # @return [UsedPaths] the candidate keys and the targets of references that the calls read in the locale
         def read_paths(lookup)
           used_paths = UsedPaths.new
           sections = Set.new
@@ -159,14 +153,13 @@ module I18n
           candidates.slice_before { |candidate| candidate.to_s.delete("_") == first }.each(&)
         end
 
-        # @param sections [Set<KeyPath>] the sections read so far, as their references may lead back to them
+        # @param sections [Set<KeyPath>] the sections read so far: their references may lead back to them
         def add_read_paths(used_paths, candidates, lookup, sections)
           result = lookup.resolve(candidates)
           steps = result.steps
-          # Another locale has a reference that this one lacks: once it is added, this locale's text for the target is used
+          # `add-missing` may copy a reference from another locale, and then this locale's text for its target is used
           unless result.found
             others = @steps_in_any_locale[result.target ? [result.target] : candidates]
-            # Those keys may be below a reference in this locale
             steps |= others | others.flat_map { |step| lookup.resolve([step]).steps }
           end
           steps.each do |step|
@@ -175,7 +168,6 @@ module I18n
           end
         end
 
-        # A call that reads a section uses the targets of the references in it
         def add_section_references(used_paths, section, lookup, sections)
           (lookup.references_under(section) | @references_in_any_locale[section]).each do |reference|
             add_read_paths(used_paths, [reference], lookup, sections)
