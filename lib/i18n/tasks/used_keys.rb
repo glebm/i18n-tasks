@@ -236,25 +236,44 @@ module I18n::Tasks
     # See {Scanners::Results::Occurrence#hint}.
     # @return [Array<Scanners::Results::KeyOccurrences>] frozen
     def plural_hint_occurrences
-      scanned_key_occurrences(true).last
+      scanned_key_occurrences(true)[1]
     end
 
-    # @return [Array(Array<Scanners::Results::KeyOccurrences>, Array<Scanners::Results::KeyOccurrences>)] the used keys
-    #   and the hints, frozen, kept for each strictness
+    # The keys that override a text of Rails or of the call, from the strict scan, for `unused`: only the first key that
+    # exists in each lookup chain is used. See {Scanners::Results::Occurrence#optional_chains}.
+    # @return [Hash] the keys as nested hashes, by segment. Under `nil`, the chains that a key is in, as pairs of the
+    #   number of the chain and the position of the key in it.
+    def optional_key_tree
+      @optional_key_tree ||= begin
+        chains = scanned_key_occurrences(true)[2].flat_map(&:occurrences).flat_map { |occurrence| occurrence.optional_chains.chains }.uniq
+        # Many chains end in the same keys
+        places = Hash.new { |hash, key| hash[key] = [] }
+        chains.each_with_index { |keys, chain| keys.each_with_index { |key, position| places[key] << [chain, position] } }
+        places.each_with_object({}) do |(key, key_places), tree|
+          KeyPath.parse(key).segments.inject(tree) { |hash, segment| hash[segment] ||= {} }[nil] = key_places
+        end
+      end
+    end
+
+    # @return [Array<Array<Scanners::Results::KeyOccurrences>>] the used keys, the hints and the optional keys, frozen,
+    #   kept for each strictness
     def scanned_key_occurrences(strict)
       (@keys_used_in_source_tree ||= {})[strict?(strict)] ||= begin
         used = []
         hints = []
+        optional = []
         scanner(strict: strict).keys.each do |key_occurrences|
           occurrences = key_occurrences.occurrences
-          # Most keys have no hints: keep them as they are
-          next used << key_occurrences if occurrences.none?(&:hint)
+          # Most keys have only uses: keep them as they are
+          next used << key_occurrences if occurrences.none? { |occurrence| occurrence.hint || occurrence.optional_chains }
 
-          hinted, own = occurrences.partition(&:hint)
-          used << Scanners::Results::KeyOccurrences.new(key: key_occurrences.key, occurrences: own) if own.any?
-          hints << Scanners::Results::KeyOccurrences.new(key: key_occurrences.key, occurrences: hinted)
+          hinted, rest = occurrences.partition(&:hint)
+          overrides, own = rest.partition(&:optional_chains)
+          [[used, own], [hints, hinted], [optional, overrides]].each do |list, found|
+            list << Scanners::Results::KeyOccurrences.new(key: key_occurrences.key, occurrences: found) if found.any?
+          end
         end
-        [used.freeze, hints.freeze].freeze
+        [used, hints, optional].each(&:freeze).freeze
       end
     end
 

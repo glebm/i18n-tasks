@@ -89,6 +89,7 @@ module I18n::Tasks::Scanners
         rails:,
         file_path: path,
         model_hierarchy: -> { prism_model_hierarchy(parsed) },
+        **(config[:paths].blank? ? {} : {complete_model_hierarchy: prism_complete_model_hierarchy}),
         extensions: prism_extension_set,
         scopes_extensions: prism_scopes_extensions,
         context: (@prism_match_context ||= Extensions::Context.new(node: nil))
@@ -121,6 +122,11 @@ module I18n::Tasks::Scanners
 
       throw :needs_model_hierarchy if @put_off_for_model_hierarchy
       prism_model_hierarchy_builder.hierarchy
+    end
+
+    # @return [Proc] made here, as a proc made during the scan of a file keeps the AST of that file
+    def prism_complete_model_hierarchy
+      @prism_complete_model_hierarchy ||= -> { prism_model_hierarchy_builder.hierarchy }
     end
 
     # Shared by the scanners of a task that read the same files.

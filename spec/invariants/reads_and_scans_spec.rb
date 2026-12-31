@@ -112,6 +112,11 @@ RSpec.describe "Reads and scans" do
       "app/services/greeter.rb" => "class Greeter\n  def call = I18n.t('hello')\nend\n"
     )
 
+    # Without the texts that may override those of Rails, e.g. for `presence: true`
+    def used_keys(scanner)
+      scanner.keys.reject { |key| key.occurrences.all?(&:optional_chains) }
+    end
+
     it "parses only the files that need it again, and finds each usage once" do
       parsed = Hash.new(0)
       allow(Prism).to receive(:parse).and_wrap_original do |original, source, **options|
@@ -119,7 +124,7 @@ RSpec.describe "Reads and scans" do
         original.call(source, **options)
       end
       scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {paths: ["app/"], only: ["*.rb"], mode: "rails", strict: true})
-      keys = scanner.keys
+      keys = used_keys(scanner)
 
       expect(keys.map(&:key)).to eq(%w[magic activerecord.errors.models.animal.attributes.name.odd_name label hello])
       expect(keys.map { |key| key.occurrences.size }).to eq([1, 1, 1, 1])
@@ -132,7 +137,7 @@ RSpec.describe "Reads and scans" do
     it "takes the classes of files that the scanner does not read" do
       scanner = I18n::Tasks::Scanners::RubyScanner.new(config: {paths: ["app/"], only: ["*/animal.rb"], mode: "rails", strict: true})
 
-      expect(scanner.keys.map(&:key)).to eq(%w[magic activerecord.errors.models.animal.attributes.name.odd_name label])
+      expect(used_keys(scanner).map(&:key)).to eq(%w[magic activerecord.errors.models.animal.attributes.name.odd_name label])
     end
 
     it "scans only the files that a subclass of the scanner traverses" do
@@ -141,7 +146,7 @@ RSpec.describe "Reads and scans" do
       end
       scanner = subclass.new(config: {paths: ["app/"], only: ["*.rb"], mode: "rails", strict: true})
 
-      expect(scanner.keys.map(&:key)).to eq(%w[magic activerecord.errors.models.animal.attributes.name.odd_name label])
+      expect(used_keys(scanner).map(&:key)).to eq(%w[magic activerecord.errors.models.animal.attributes.name.odd_name label])
     end
   end
 end

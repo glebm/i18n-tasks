@@ -47,6 +47,11 @@ module I18n::Tasks
         #   the key. They are not in the used keys.
         attr_reader :hint
 
+        # @return [PrismScanners::ModelErrorChains, nil] the lookup chains of errors for which the app may leave out a
+        #   text, as Rails or the call has one, e.g. `validates :email, presence: true`. `unused` keeps the texts that
+        #   override it, the first in each chain. They are not in the used keys, so `missing` does not ask for them.
+        attr_reader :optional_chains
+
         # @param path        [String]
         # @param pos         [Integer]
         # @param line_num    [Integer]
@@ -58,9 +63,10 @@ module I18n::Tasks
         # @param candidate_chains [Array<Array<String>>, nil]
         # @param plural      [Boolean, nil]
         # @param hint        [Boolean]
+        # @param optional_chains [PrismScanners::ModelErrorChains, nil]
         # rubocop:disable Metrics/ParameterLists
         def initialize(path:, pos:, line_num:, line_pos:, line:, raw_key: nil, default_arg: nil, candidate_keys: nil,
-          candidate_chains: nil, plural: nil, hint: false)
+          candidate_chains: nil, plural: nil, hint: false, optional_chains: nil)
           @path = path
           @pos = pos
           @line_num = line_num
@@ -72,17 +78,19 @@ module I18n::Tasks
           @candidate_chains = candidate_chains
           @plural = plural
           @hint = hint
+          @optional_chains = optional_chains
         end
         # rubocop:enable Metrics/ParameterLists
 
         def inspect
-          "Occurrence(#{@path}:#{@line_num}, line_pos: #{@line_pos}, pos: #{@pos}, raw_key: #{@raw_key}, candidate_keys: #{@candidate_keys}, default_arg: #{@default_arg}, plural: #{@plural}, hint: #{@hint}, line: #{@line})" # rubocop:disable Layout/LineLength
+          "Occurrence(#{@path}:#{@line_num}, line_pos: #{@line_pos}, pos: #{@pos}, raw_key: #{@raw_key}, candidate_keys: #{@candidate_keys}, default_arg: #{@default_arg}, plural: #{@plural}, hint: #{@hint}, optional: #{!@optional_chains.nil?}, line: #{@line})" # rubocop:disable Layout/LineLength
         end
 
         def ==(other)
           other.path == @path && other.pos == @pos && other.line_num == @line_num && other.line == @line &&
             other.raw_key == @raw_key && other.default_arg == @default_arg && other.candidate_keys == @candidate_keys &&
-            other.candidate_chains == @candidate_chains && other.plural == @plural && other.hint == @hint
+            other.candidate_chains == @candidate_chains && other.plural == @plural && other.hint == @hint &&
+            other.optional_chains == @optional_chains
         end
 
         def eql?(other)
@@ -90,7 +98,7 @@ module I18n::Tasks
         end
 
         def hash
-          [@path, @pos, @line_num, @line_pos, @line, @default_arg, @candidate_keys, @candidate_chains, @plural, @hint].hash
+          [@path, @pos, @line_num, @line_pos, @line, @default_arg, @candidate_keys, @candidate_chains, @plural, @hint, @optional_chains].hash
         end
       end
     end

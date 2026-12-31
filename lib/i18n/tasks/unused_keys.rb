@@ -93,6 +93,7 @@ module I18n
           extra ||= UsedPaths.new
           add_resolved_key_and_references!(extra, resolved, locale, root)
         end
+        override_keys(locale, root).each { |key| add_resolved_key_and_references!(extra ||= UsedPaths.new, key, locale, root) }
         extra
       end
 
@@ -115,6 +116,38 @@ module I18n
         chains.uniq!
         @lookup_chains = [used_keys, chains]
         chains
+      end
+
+      # Walks the keys down the locale's tree once, as an app has many chains and most of their keys do not exist.
+      # @return [Array<String>] the first key that the locale has of each chain in {#optional_key_tree}
+      def override_keys(locale, root)
+        nodes = root ? root.children : locale_tree_view(locale)
+        return [] if nodes.nil?
+
+        # The position and key of the first one in each chain, with a nil key for one that only the external data has
+        first = {}
+        found = lambda do |places, key|
+          places.each { |chain, position| first[chain] = [position, key] if first[chain].nil? || position < first[chain].first }
+        end
+        each_optional_node(nodes, optional_key_tree) { |node, places, key| found.call(places, key) if stored_value?(node) }
+        each_optional_node(data.external(locale)[locale.to_s]&.children, optional_key_tree) { |_, places, _| found.call(places, nil) }
+        first.each_value.filter_map(&:last).uniq
+      end
+
+      # @yieldparam node [Data::Tree::Node] a node at a key of {#optional_key_tree}
+      # @yieldparam places [Array<Array(Integer, Integer)>] the places of the key in the chains
+      # @yieldparam key [String]
+      def each_optional_node(nodes, tree, prefix = nil, &block)
+        return if nodes.nil?
+
+        tree.each do |segment, subtree|
+          node = nodes.key_to_node[segment] if segment
+          next if node.nil?
+
+          key = prefix ? "#{prefix}.#{segment}" : segment
+          yield node, subtree[nil], key if subtree[nil]
+          each_optional_node(node.children, subtree, key, &block)
+        end
       end
 
       # The first key that exists in each chain counts as used.
