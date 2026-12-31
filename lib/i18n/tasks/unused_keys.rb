@@ -86,6 +86,23 @@ module I18n
       # @param used_keys [Data::Tree::Siblings] the key tree from {#used_key_tree}
       def resolve_candidate_key_paths(used_keys, locale, root: nil)
         extra = nil
+        lookup_chains(used_keys).each do |keys|
+          resolved = keys.find { |key| candidate_key_value?(key, locale, root) || external_key?(key, locale) }
+          next unless resolved && candidate_key_value?(resolved, locale, root)
+
+          extra ||= UsedPaths.new
+          add_resolved_key_and_references!(extra, resolved, locale, root)
+        end
+        override_keys(locale, root).each { |key| add_resolved_key_and_references!(extra ||= UsedPaths.new, key, locale, root) }
+        extra
+      end
+
+      # Kept for the last `used_keys`, as they are the same for every locale.
+      # @return [Array<Array<String>>] the lookup chains of the usages with candidate keys, each once
+      def lookup_chains(used_keys)
+        return @lookup_chains.last if @lookup_chains&.first.equal?(used_keys)
+
+        chains = []
         used_keys.nodes do |node|
           next unless node.data?
 
@@ -93,17 +110,12 @@ module I18n
             candidates = occ.respond_to?(:candidate_keys) ? occ.candidate_keys : nil
             next if candidates.nil? || candidates.size <= 1
 
-            each_lookup_chain(occ) do |keys|
-              resolved = keys.find { |key| candidate_key_value?(key, locale, root) || external_key?(key, locale) }
-              next unless resolved && candidate_key_value?(resolved, locale, root)
-
-              extra ||= UsedPaths.new
-              add_resolved_key_and_references!(extra, resolved, locale, root)
-            end
+            each_lookup_chain(occ) { |keys| chains << keys }
           end
         end
-        override_keys(locale, root).each { |key| add_resolved_key_and_references!(extra ||= UsedPaths.new, key, locale, root) }
-        extra
+        chains.uniq!
+        @lookup_chains = [used_keys, chains]
+        chains
       end
 
       # Walks the keys down the locale's tree once, as an app has many chains and most of their keys do not exist.

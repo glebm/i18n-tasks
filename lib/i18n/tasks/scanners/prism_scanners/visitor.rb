@@ -4,6 +4,7 @@ require "prism/visitor"
 require_relative "nodes"
 require_relative "arguments"
 require_relative "magic_comment"
+require_relative "model_error_chains"
 require_relative "model_hierarchy"
 require_relative "rails_error_types"
 require_relative "../extensions/extension_set"
@@ -33,8 +34,10 @@ module I18n::Tasks::Scanners::PrismScanners
     # @param scopes_extensions [Array<Extensions::Extension>] the extensions that resolve relative keys, in order.
     # @param context [Extensions::Context, nil] reused for the calls of this visitor, e.g. one per scanner, as
     #   ERB files are scanned with a visitor for each piece of code.
-    def initialize(rails: false, file_path: nil, model_hierarchy: nil, extensions: BUILT_IN_EXTENSIONS,
-      scopes_extensions: nil, context: nil)
+    # @param complete_model_hierarchy [#call, nil] like `model_hierarchy`, but called only after the scan. It is kept with
+    #   the usages, so it must not refer to the AST.
+    def initialize(rails: false, file_path: nil, model_hierarchy: nil, extensions: BUILT_IN_EXTENSIONS, # rubocop:disable Metrics/ParameterLists
+      scopes_extensions: nil, context: nil, complete_model_hierarchy: model_hierarchy)
       @calls = []
       @extensions = extensions
 
@@ -48,6 +51,7 @@ module I18n::Tasks::Scanners::PrismScanners
 
       @rails = rails
       @model_hierarchy = model_hierarchy
+      @complete_model_hierarchy = complete_model_hierarchy
       @lexical_scopes = []
 
       # Needs to have () because the Prism::Visitor has no arguments
@@ -376,39 +380,37 @@ module I18n::Tasks::Scanners::PrismScanners
         rails_handle_controller_call_node(node, &)
       elsif @current_class&.mailer?
         rails_handle_mailer_call_node(node, &)
-      elsif model_error_call?(node) && active_record_model?
+      elsif @current_class_key && model_error_call?(node)
         rails_handle_model_call_node(node)
       else
         false
       end
     end
 
-    # Checked before the class, as looking the class up in the hierarchy costs more, and most calls are others.
+    # The class is checked later, for calls with a message of the app in {#add_model_error_call}: looking it up needs the
+    # model hierarchy, so that the file is scanned again after the others.
     def model_error_call?(node)
       case node.name
       when :add then errors_on_self?(node.receiver)
-      when :validates, :validates!, VALIDATES_OF_CALL, *IMPLICIT_VALIDATION_CALLS then on_self?(node.receiver)
-      else false
+      when :validates, :validates!, :belongs_to, :delegated_type, :has_one, :has_many, :has_and_belongs_to_many,
+          :has_secure_password, :enum
+        on_self?(node.receiver)
+      else
+        # Most calls are others, and `start_with?` is much faster than the regexp
+        node.name.start_with?("validates_") && VALIDATES_OF_CALL.match?(node.name) && on_self?(node.receiver)
       end
     end
 
     # Only ActiveRecord models: Active Model classes, whose messages are under `activemodel.errors`, and other
     # classes (services, jobs, POROs), which may have an unrelated `errors` or `validates`, are not scanned.
     def active_record_model?
-      return false if @current_class_key.nil?
-
       hierarchy = resolved_model_hierarchy
       hierarchy.present? && hierarchy.active_record?(@current_class_key)
     end
 
     VALIDATES_OF_CALL = /\Avalidates_(?:\w+_of|associated)\z/
 
-    # Calls that make Rails add errors of its own, e.g. `belongs_to :owner` adds `:required`.
-    IMPLICIT_VALIDATION_CALLS = %i[
-      belongs_to delegated_type has_one has_many has_and_belongs_to_many has_secure_password enum
-    ].freeze
-
-    # The calls of {#model_error_call?} in a model, see ActiveModel::Error#generate_message.
+    # The calls of {#model_error_call?}, see ActiveModel::Error#generate_message.
     # Always returns false so traversal continues into the arguments (e.g. `if: -> { ... }`).
     def rails_handle_model_call_node(node)
       case node.name
@@ -420,7 +422,7 @@ module I18n::Tasks::Scanners::PrismScanners
         rails_handle_secure_password(node)
       when :enum
         rails_handle_enum(node)
-      when *IMPLICIT_VALIDATION_CALLS
+      when :belongs_to, :delegated_type, :has_one, :has_many, :has_and_belongs_to_many
         rails_handle_association(node)
       else
         rails_handle_validates_of(node)
@@ -530,39 +532,39 @@ module I18n::Tasks::Scanners::PrismScanners
     def add_model_errors(node, attributes, errors)
       # Rails drops an index, e.g. `errors.add("tags[0]", :invalid_tag)`
       attributes = attributes.map { |attribute| attribute.gsub(/\[\d+\]/, "") }
-      optional_chains = []
+      optional = []
       errors.map { |type, message| [symbol_value(message) || type, !message.nil? && symbol_value(message).nil?] }.uniq.each do |type, text|
         next if type.nil?
 
         attributes.each do |attribute|
-          if text
-            # Rails uses a text given as `message:` as the default of the first key, and looks up no other
-            optional_chains.concat(model_error_chains(attribute, type).map { |chain| chain.first(1) })
-          elsif RailsErrorTypes::ALL.include?(type)
-            optional_chains.concat(model_error_chains(attribute, type))
+          # Rails uses a text given as `message:` as the default of the first key, and looks up no other
+          if text || RailsErrorTypes::ALL.include?(type)
+            optional << [attribute, type, text]
           else
             add_model_error_call(node, attribute, type)
           end
         end
       end
-      add_optional_error_call(node, optional_chains) if optional_chains.any?
+      add_optional_error_call(node, optional) if optional.any?
     end
 
-    # An error whose text the app may leave to Rails or to the call. See Results::Occurrence#optional.
-    def add_optional_error_call(node, chains)
+    # Errors whose text the app may leave to Rails or to the call. See Results::Occurrence#optional_chains.
+    # Does not read the model hierarchy: most models have such errors, and would be scanned twice.
+    def add_optional_error_call(node, errors)
+      chains = ModelErrorChains.new(@complete_model_hierarchy, @current_class_key, errors)
       parent.add_translation_call(
-        TranslationCall.new(
-          node:, key: chains.first.first, candidate_chains: chains, receiver: nil, parent:, options: {}, optional: true
-        )
+        TranslationCall.new(node:, key: chains.key, optional_chains: chains, receiver: nil, parent:, options: {})
       )
     end
 
     # An error that has no text unless the app has one.
     # An abstract class has no records: a message found nowhere is reported under the key that all its subclasses read.
     def add_model_error_call(node, attribute, type)
-      chains = model_error_chains(attribute, type)
+      return unless active_record_model?
+
+      chains = ModelErrorChains.for_error(resolved_model_hierarchy, @current_class_key, attribute, type)
       keys = chains.flatten
-      keys = shared_error_keys(attribute, type) + keys if resolved_model_hierarchy.abstract?(@current_class_key)
+      keys = ModelErrorChains.shared_keys(attribute, type) + keys if resolved_model_hierarchy.abstract?(@current_class_key)
       keys.uniq!
 
       parent.add_translation_call(
@@ -576,27 +578,6 @@ module I18n::Tasks::Scanners::PrismScanners
           options: {}
         )
       )
-    end
-
-    # Rails looks the message up from the class of the record, which may be a subclass of the current class.
-    # @return [Array<Array<String>>] the keys that each class with records looks up, in order
-    def model_error_chains(attribute, type)
-      hierarchy = resolved_model_hierarchy
-      shared = shared_error_keys(attribute, type)
-      models = [@current_class_key, *hierarchy.descendants_for(@current_class_key)].reject { |model| hierarchy.abstract?(model) }
-      models.map { |model| model_error_keys(model, attribute, type) + shared }
-    end
-
-    # @return [Array<String>] the keys that every model looks up after its own, in order
-    def shared_error_keys(attribute, type)
-      ["activerecord.errors.messages.#{type}", "errors.attributes.#{attribute}.#{type}", "errors.messages.#{type}"]
-    end
-
-    # @return [Array<String>] the keys of the model and its parents, in Rails' lookup order
-    def model_error_keys(model, attribute, type)
-      model_lookup_keys(model).flat_map do |key_part|
-        ["activerecord.errors.models.#{key_part}.attributes.#{attribute}.#{type}", "activerecord.errors.models.#{key_part}.#{type}"]
-      end
     end
 
     # `errors` or `self.errors`, not `record.errors` (e.g. in a validator, where the model is unknown).

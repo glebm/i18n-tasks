@@ -127,9 +127,9 @@ module I18n::Tasks::Scanners::PrismScanners
     # @param candidate_chains [Array<Array<String>>, nil] absolute keys. See Results::Occurrence#candidate_chains.
     # @param plural [Boolean, nil] whether the call passes `count:`, or nil if that is unknown.
     # @param hint [Boolean] whether the call only may look the key up with `count:`. See Results::Occurrence#hint.
-    # @param optional [Boolean] whether the keys may have no text in the app. See Results::Occurrence#optional.
+    # @param optional_chains [ModelErrorChains, nil] See Results::Occurrence#optional_chains.
     def initialize(node:, key:, receiver:, options:, parent:, candidate_keys: nil, raw_key: nil, default_arg: nil, # rubocop:disable Metrics/ParameterLists
-      candidate_chains: nil, plural: nil, hint: false, optional: false)
+      candidate_chains: nil, plural: nil, hint: false, optional_chains: nil)
       @node = node
       @key = key
       @raw_key = raw_key
@@ -141,7 +141,7 @@ module I18n::Tasks::Scanners::PrismScanners
       @default_arg = default_arg
       @plural = plural
       @hint = hint
-      @optional = optional
+      @optional_chains = optional_chains
     end
 
     def relative_key?
@@ -182,7 +182,7 @@ module I18n::Tasks::Scanners::PrismScanners
         candidate_chains: @candidate_chains,
         plural: @plural,
         hint: @hint,
-        optional: @optional
+        optional_chains: @optional_chains
       )
 
       [keys.first, occurrence]
@@ -219,7 +219,7 @@ module I18n::Tasks::Scanners::PrismScanners
         default_arg: @default_arg,
         plural: @plural,
         hint: @hint,
-        optional: @optional,
+        optional_chains: @optional_chains,
         **changes
       )
     end

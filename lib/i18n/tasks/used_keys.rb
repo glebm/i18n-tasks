@@ -240,12 +240,12 @@ module I18n::Tasks
     end
 
     # The keys that override a text of Rails or of the call, from the strict scan, for `unused`: only the first key that
-    # exists in each lookup chain is used. See {Scanners::Results::Occurrence#optional}.
+    # exists in each lookup chain is used. See {Scanners::Results::Occurrence#optional_chains}.
     # @return [Hash] the keys as nested hashes, by segment. Under `nil`, the chains that a key is in, as pairs of the
     #   number of the chain and the position of the key in it.
     def optional_key_tree
       @optional_key_tree ||= begin
-        chains = scanned_key_occurrences(true)[2].flat_map(&:occurrences).flat_map(&:candidate_chains).uniq
+        chains = scanned_key_occurrences(true)[2].flat_map(&:occurrences).flat_map { |occurrence| occurrence.optional_chains.chains }.uniq
         # Many chains end in the same keys
         places = Hash.new { |hash, key| hash[key] = [] }
         chains.each_with_index { |keys, chain| keys.each_with_index { |key, position| places[key] << [chain, position] } }
@@ -265,10 +265,10 @@ module I18n::Tasks
         scanner(strict: strict).keys.each do |key_occurrences|
           occurrences = key_occurrences.occurrences
           # Most keys have only uses: keep them as they are
-          next used << key_occurrences if occurrences.none? { |occurrence| occurrence.hint || occurrence.optional }
+          next used << key_occurrences if occurrences.none? { |occurrence| occurrence.hint || occurrence.optional_chains }
 
           hinted, rest = occurrences.partition(&:hint)
-          overrides, own = rest.partition(&:optional)
+          overrides, own = rest.partition(&:optional_chains)
           [[used, own], [hints, hinted], [optional, overrides]].each do |list, found|
             list << Scanners::Results::KeyOccurrences.new(key: key_occurrences.key, occurrences: found) if found.any?
           end
