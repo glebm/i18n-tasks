@@ -139,9 +139,17 @@ module I18n
           nodes.each do |node|
             path = parent_path.child(node.key)
             occurrences = node.data[:occurrences] if node.data?
-            occurrences&.each { |occurrence| each_spelling(KeyLookup.candidates(occurrence, path)) { |keys| @calls[keys] ||= keys != [path] } }
+            occurrences&.each { |occurrence| each_lookup_chain(occurrence, path) { |keys| @calls[keys] ||= keys != [path] } }
             add_calls(node.children, path) if node.children
           end
+        end
+
+        # @yieldparam keys [Array<KeyPath>] the keys that one class looks up: it uses the first that exists
+        def each_lookup_chain(occurrence, path, &)
+          chains = occurrence.candidate_chains
+          return each_spelling(KeyLookup.candidates(occurrence, path), &) unless chains
+
+          chains.each { |keys| yield keys.map { |key| KeyPath.parse(key) } }
         end
 
         # The keys of a class with an acronym come in two spellings, `oauth.show.title` and `o_auth.show.title`, and only

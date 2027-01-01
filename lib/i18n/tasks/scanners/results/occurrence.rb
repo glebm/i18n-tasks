@@ -31,6 +31,10 @@ module I18n::Tasks
         # @return [Array<String>, nil] candidate keys that may be used at runtime
         attr_reader :candidate_keys
 
+        # @return [Array<Array<String>>, nil] the `candidate_keys` of each class that the call may be on, e.g. for
+        #   `errors.add` in a parent model. nil if they are all for one class.
+        attr_reader :candidate_chains
+
         # @return [Boolean, nil] whether this key was used with a `count:` argument (plural usage).
         #   `true`  - explicitly used as plural (Prism scanner detected `count:`)
         #   `false` - explicitly used without `count:` (Prism scanner, no count)
@@ -53,7 +57,7 @@ module I18n::Tasks
         # @param hint        [Boolean]
         # rubocop:disable Metrics/ParameterLists
         def initialize(path:, pos:, line_num:, line_pos:, line:, raw_key: nil, default_arg: nil, candidate_keys: nil,
-          plural: nil, hint: false)
+          candidate_chains: nil, plural: nil, hint: false)
           @path = path
           @pos = pos
           @line_num = line_num
@@ -62,6 +66,7 @@ module I18n::Tasks
           @raw_key = raw_key
           @default_arg = default_arg
           @candidate_keys = candidate_keys
+          @candidate_chains = candidate_chains
           @plural = plural
           @hint = hint
         end
@@ -74,7 +79,7 @@ module I18n::Tasks
         def ==(other)
           other.path == @path && other.pos == @pos && other.line_num == @line_num && other.line == @line &&
             other.raw_key == @raw_key && other.default_arg == @default_arg && other.candidate_keys == @candidate_keys &&
-            other.plural == @plural && other.hint == @hint
+            other.candidate_chains == @candidate_chains && other.plural == @plural && other.hint == @hint
         end
 
         def eql?(other)
@@ -82,7 +87,7 @@ module I18n::Tasks
         end
 
         def hash
-          [@path, @pos, @line_num, @line_pos, @line, @default_arg, @candidate_keys, @plural, @hint].hash
+          [@path, @pos, @line_num, @line_pos, @line, @default_arg, @candidate_keys, @candidate_chains, @plural, @hint].hash
         end
       end
     end

@@ -88,9 +88,15 @@ module I18n::Tasks::Scanners::PrismScanners
 
       handle_comments(node)
 
-      with_lexical_scope(node.constant_path) { super }
+      previous_class_key = @current_class_key
+      @current_class_key = nil
+      with_lexical_scope(node.constant_path) do
+        @current_class_key = @lexical_scopes.last if ModelHierarchy.extract_constant(node.constant_path)
+        super
+      end
     ensure
       @current_class = previous_class
+      @current_class_key = previous_class_key
     end
 
     def visit_def_node(node)
@@ -371,9 +377,153 @@ module I18n::Tasks::Scanners::PrismScanners
         rails_handle_controller_call_node(node, &)
       elsif @current_class&.mailer?
         rails_handle_mailer_call_node(node, &)
+      elsif @current_class_key && model_error_call?(node)
+        rails_handle_model_call_node(node)
       else
         false
       end
+    end
+
+    # Rails has the texts of these
+    RAILS_DEFAULT_ERROR_TYPES = %w[
+      accepted blank confirmation empty equal_to even exclusion greater_than greater_than_or_equal_to in
+      inclusion invalid less_than less_than_or_equal_to model_invalid not_a_number not_an_integer odd
+      other_than password_too_long present record_invalid required restrict_dependent_destroy.has_many
+      restrict_dependent_destroy.has_one taken too_long too_short
+      wrong_length
+    ].freeze
+
+    # Does not check the class: that needs the model hierarchy, so the file would be scanned twice.
+    def model_error_call?(node)
+      case node.name
+      when :add then errors_on_self?(node.receiver)
+      when :validates, :validates! then on_self?(node.receiver)
+      else
+        # `start_with?` is much faster than the regexp
+        node.name.start_with?("validates_") && VALIDATES_OF_CALL.match?(node.name) && on_self?(node.receiver)
+      end
+    end
+
+    def active_record_model?
+      hierarchy = resolved_model_hierarchy
+      hierarchy.present? && hierarchy.active_record?(@current_class_key)
+    end
+
+    VALIDATES_OF_CALL = /\Avalidates_(?:\w+_of|associated)\z/
+
+    # Returns false so that the arguments are visited, e.g. `if: -> { ... }`
+    def rails_handle_model_call_node(node)
+      case node.name
+      when :add
+        rails_handle_errors_add(node)
+      when :validates, :validates!
+        rails_handle_validates(node, nested: true)
+      else
+        rails_handle_validates(node, nested: false)
+      end
+      false
+    end
+
+    MESSAGE_OPTIONS = %i[message too_long too_short wrong_length].freeze
+
+    # `errors.add(:attribute, :type, message: :custom)`
+    def rails_handle_errors_add(node)
+      args = node.arguments&.arguments || []
+      attribute = static_symbol_or_string(args[0])
+      return if attribute.nil?
+
+      options = args.find { |arg| arg.is_a?(Prism::KeywordHashNode) }
+      type_node = args[1] unless args[1].is_a?(Prism::KeywordHashNode)
+      message = hash_value(options, :message)
+      type_node = message if message
+
+      type = type_node.nil? ? "invalid" : symbol_value(type_node)
+      add_model_error_call(node, attribute, type) if type
+    end
+
+    # `validates :a, :b, presence: {message: :custom}` (nested) and `validates_presence_of :a, message: :custom`.
+    def rails_handle_validates(node, nested:)
+      args = node.arguments&.arguments || []
+      attributes = args.map { |arg| static_symbol_or_string(arg) }.take_while(&:present?)
+      options = args.find { |arg| arg.is_a?(Prism::KeywordHashNode) }
+      return if attributes.empty? || options.nil?
+
+      validators = nested ? nested_validator_options(options) : [[node.name == :validates_confirmation_of, options]]
+      validators.each do |confirmation, hash|
+        MESSAGE_OPTIONS.each do |option|
+          type = symbol_value(hash_value(hash, option))
+          next if type.nil?
+
+          # Rails adds the error of a confirmation to the confirmation attribute, e.g. `password_confirmation`
+          attributes.each { |attribute| add_model_error_call(node, confirmation ? "#{attribute}_confirmation" : attribute, type) }
+        end
+      end
+    end
+
+    # @return [Array<Array(Boolean, Prism::HashNode)>] whether each validator is `confirmation:`, and its options
+    def nested_validator_options(options)
+      options.elements.filter_map do |element|
+        next unless element.is_a?(Prism::AssocNode) && element.value.is_a?(Prism::HashNode)
+
+        [static_symbol_or_string(element.key) == "confirmation", element.value]
+      end
+    end
+
+    # The record may be of a subclass. An abstract class has no records: report its missing messages under a shared key.
+    def add_model_error_call(node, attribute, type)
+      return if RAILS_DEFAULT_ERROR_TYPES.include?(type) || !active_record_model?
+
+      # Rails drops an index, e.g. `errors.add("tags[0]", :invalid_tag)`
+      attribute = attribute.gsub(/\[\d+\]/, "")
+      shared = ["activerecord.errors.messages.#{type}", "errors.attributes.#{attribute}.#{type}", "errors.messages.#{type}"]
+      hierarchy = resolved_model_hierarchy
+      models = [@current_class_key, *hierarchy.descendants_for(@current_class_key)].reject { |model| hierarchy.abstract?(model) }
+      chains = models.map { |model| model_error_keys(model, attribute, type) + shared }
+      keys = (hierarchy.abstract?(@current_class_key) ? [shared, *chains] : chains).flatten.uniq
+
+      parent.add_translation_call(
+        TranslationCall.new(
+          node: node,
+          key: keys.first,
+          candidate_keys: keys[1..],
+          candidate_chains: chains.presence,
+          receiver: nil,
+          parent: parent,
+          options: {}
+        )
+      )
+    end
+
+    # In the order of ActiveModel::Error.generate_message
+    def model_error_keys(model, attribute, type)
+      model_lookup_keys(model).flat_map do |key_part|
+        ["activerecord.errors.models.#{key_part}.attributes.#{attribute}.#{type}", "activerecord.errors.models.#{key_part}.#{type}"]
+      end
+    end
+
+    def errors_on_self?(receiver)
+      receiver.is_a?(Prism::CallNode) && receiver.name == :errors && receiver.arguments.nil? && on_self?(receiver.receiver)
+    end
+
+    def on_self?(receiver)
+      receiver.nil? || receiver.is_a?(Prism::SelfNode)
+    end
+
+    def hash_value(hash_node, key)
+      return nil if hash_node.nil?
+
+      hash_node.elements.find do |el|
+        el.is_a?(Prism::AssocNode) && el.key.is_a?(Prism::SymbolNode) && el.key.unescaped == key.to_s
+      end&.value
+    end
+
+    # A string message is literal text
+    def symbol_value(node)
+      node.unescaped if node.is_a?(Prism::SymbolNode)
+    end
+
+    def static_symbol_or_string(node)
+      node.unescaped if node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)
     end
 
     def rails_handle_controller_call_node(node, &)

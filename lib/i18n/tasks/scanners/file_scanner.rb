@@ -27,14 +27,17 @@ module I18n::Tasks::Scanners
 
     # @return (see Scanner#keys)
     def keys
-      (traverse_files do |path|
-        scan_file(path)
-      end.reduce(:+) || []).group_by(&:first).map do |key, keys_occurrences|
+      (scan_files.reduce(:+) || []).group_by(&:first).map do |key, keys_occurrences|
         Results::KeyOccurrences.new(key: key, occurrences: keys_occurrences.map(&:second))
       end
     end
 
     protected
+
+    # @return [Array<Array<[key, Results::KeyOccurrence]>>] the occurrences of each file
+    def scan_files
+      traverse_files { |path| scan_file(path) }
+    end
 
     # Extract all occurrences of translate calls from the file at the given path.
     #
