@@ -69,8 +69,9 @@ translate with OpenAI, watsonx or DeepL, list keys per locale in `ignore_missing
    Write the keys in comments without the locale: `posts.index.title`, not `en.posts.index.title`. Then repeat step 4,
    until the only `>` lines left for `unused` are keys that can be removed.
 
-   **If your locale files have reference keys** (`alias: :section`), do this before you run `add-missing` with 1.4,
-   which can replace existing translations when Prism is on. 2.0 fixes this.
+   **If your locale files have reference keys** (`alias: :section`), act before you run `add-missing` with 1.4, which can
+   replace existing translations when Prism is on. 2.0 fixes this. We advise you to
+   [replace the references](https://github.com/glebm/i18n-tasks/blob/main/README.md#reference-keys). If you keep them:
 
    - If your code reads keys below a reference, such as `t("alias.title")`, add `alias.*` to `ignore_missing`. Otherwise
      `missing` lists `alias` and `section.title` although they exist, and `add-missing` replaces both.
@@ -115,6 +116,7 @@ the scanners with. If nothing prints `[DEPRECATED]` with 1.4, only these things 
   `link: :a` in `en` and `link: :b` in `de`, 2.0 lists `en.b` and `de.a`.
   Add what `missing` lists before you run `remove-unused`. If a locale lacks a reference or a text, `unused` can list a
   text that `add-missing` would still use.
+  We advise you to [replace the references](https://github.com/glebm/i18n-tasks/blob/main/README.md#reference-keys).
 - **You have relative keys that Prism cannot resolve**, such as `t(".title")` in a cell, a helper or a controller concern:
   `health` now lists them and fails, and other commands warn. Step 5 above says what to do for each. `ignore_unused` does
   not count, as it does not say which key the code uses.

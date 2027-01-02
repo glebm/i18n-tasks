@@ -831,8 +831,21 @@ key named `other`.
 
 ### Reference keys
 
-✔ Reference keys (keys with `:symbol` values) are fully supported. These keys are copied as-is in
-`add/translate-missing`, and can be looked up by reference or value in `find`.
+Avoid reference keys: keys whose value is a symbol that names another key, such as `alias: :section`. They hide which
+texts your app uses, and each locale can point to a different key. Instead:
+
+- Use the other key in your code: `t("section.title")`, not `t("alias.title")`.
+- If Rails or a gem chooses the key, or the locales point to different keys, write the text under each key, even if it
+  is the same.
+
+Then remove the reference from every locale. This lists the references in your locale files:
+
+```sh
+grep -rnE ': +:[^ ]' config/locales
+```
+
+If you keep them, `missing` and `unused` follow them in each locale, and `add-missing` and `translate-missing` copy
+them as-is. `find` only matches the key in your code, such as `alias.title`, and then also lists the key it leads to.
 
 ### Dynamic keys
 
