@@ -844,8 +844,8 @@ Then remove the reference from every locale. This lists the references in your l
 grep -rnE ': +:[^ ]' config/locales
 ```
 
-If you keep them, `missing` and `unused` follow them in each locale, `add-missing` and `translate-missing` copy them
-as-is, and `find` looks keys up by reference or value.
+If you keep them, `missing` and `unused` follow them in each locale, and `add-missing` and `translate-missing` copy
+them as-is. `find` only matches the key in your code, such as `alias.title`, and then also lists the key it leads to.
 
 ### Dynamic keys
 
